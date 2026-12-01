@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { TOWNS } from "@/lib/towns";
 import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
@@ -359,9 +359,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
           <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Status</p>
           <div className="flex flex-wrap gap-1.5">{Object.keys(STATUS_LABEL).map((s) => <Chip key={s} color={STATUS_COLOR[s]} on={filters.statuses.includes(s)} onClick={() => setFilters({ ...filters, statuses: tog(filters.statuses, s) })}>{STATUS_LABEL[s]}</Chip>)}</div>
           <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Operator</p>
-          <select value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} className="w-full rounded-lg bg-white/5 px-2.5 py-2 text-sm ring-1 ring-white/10" aria-label="Operator">
-            <option value="">All operators</option>{operators.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          <OperatorSelect value={filters.operator} options={operators} onChange={(v) => setFilters({ ...filters, operator: v })} />
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Chip on={filters.routes} onClick={() => setFilters({ ...filters, routes: !filters.routes })}>Route lines</Chip>
             <Chip on={filters.advisories} onClick={() => setFilters({ ...filters, advisories: !filters.advisories })}>Advisories</Chip>
@@ -450,5 +448,57 @@ function MapThumb({ kind }: { kind: keyof typeof THUMB }) {
       <circle cx="61" cy="25" r="1.8" fill={c.label} />
       <rect x="64" y="23.5" width="14" height="2.4" rx="1.2" fill={c.label} opacity=".7" />
     </svg>
+  );
+}
+
+
+/** Dark glass dropdown that matches the map UI (the native <select> list renders white and unreadable on Windows). */
+function OperatorSelect({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const all = useMemo(() => [{ v: "", l: "All operators" }, ...options.map((o) => ({ v: o, l: o }))], [options]);
+  const [hi, setHi] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    setHi(Math.max(0, all.findIndex((o) => o.v === value)));
+    const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open, all, value]);
+  useEffect(() => { list.current?.children[hi]?.scrollIntoView({ block: "nearest" }); }, [hi, open]);
+  const pick = (v: string) => { onChange(v); setOpen(false); };
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (e.key === "Escape") { if (open) { e.stopPropagation(); setOpen(false); } return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { setOpen(true); return; }
+      setHi((h) => (h + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (open) pick(all[hi].v); else setOpen(true);
+    }
+  };
+  const label = all.find((o) => o.v === value)?.l ?? "All operators";
+  return (
+    <div ref={root} className="relative" onKeyDown={onKey}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Operator"
+        className={`flex w-full items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-left text-sm ring-1 transition ${open ? "ring-mint/50 bg-white/10" : "ring-white/10 hover:bg-white/10"}`}>
+        <span className={`truncate ${value ? "text-snow" : "text-snow/80"}`}>{label}</span>
+        <I n="chev" className={`h-4 w-4 shrink-0 text-snow/50 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul ref={list} role="listbox" aria-label="Operator"
+          className="sc-glass sc-slide absolute inset-x-0 bottom-[calc(100%+6px)] z-50 max-h-60 overflow-y-auto rounded-xl p-1 ring-1 ring-white/10 [scrollbar-width:thin]">
+          {all.map((o, i) => (
+            <li key={o.v || "_all"} role="option" aria-selected={o.v === value} onPointerEnter={() => setHi(i)} onClick={() => pick(o.v)}
+              className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm ${i === hi ? "bg-white/10 text-snow" : "text-snow/75"} ${o.v === value ? "font-semibold text-mint" : ""}`}>
+              <span className="truncate">{o.l}</span>
+              {o.v === value && <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
