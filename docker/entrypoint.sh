@@ -24,7 +24,8 @@ case "${1:-web}" in
   web)
     wait_for_db
     npm run db:migrate || { echo "[entrypoint] migration failed (see error above)" >&2; exit 1; }
-    npm run db:seed || { echo "[entrypoint] seed failed (see error above)" >&2; exit 1; }
+    npm run db:seed || echo "[entrypoint] seed failed (see error above); starting the site anyway" >&2
+    echo "[entrypoint] starting web server on port ${PORT:-3000}"
     exec npm start
     ;;
   worker)

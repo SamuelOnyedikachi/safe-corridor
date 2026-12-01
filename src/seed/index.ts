@@ -4,6 +4,7 @@ import { hashPassword, superAdminUsername } from "@/lib/auth";
 
 /** Idempotent base seed: platform tenant (central 24/7 room) and the super admin from env. Safe to run on every boot. */
 export async function seedBase() {
+  console.log("[seed] checking platform tenant and super admin");
   let [platform] = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "platform"));
   if (!platform) [platform] = await db.insert(schema.tenants).values({ name: "Safe Corridor Central", slug: "platform", type: "platform", phone: process.env.CENTRAL_DUTY_PHONE || null }).returning();
   const username = superAdminUsername();
@@ -21,6 +22,9 @@ export async function seedBase() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  console.log("[seed] start");
+  const timer = setTimeout(() => { console.error("[seed] timed out after 90s; continuing without seeding"); process.exit(1); }, 90_000);
+  timer.unref();
   await seedBase();
   if ((process.env.SEED_DEMO ?? "false") === "true") { const { seedDemo } = await import("./demo"); await seedDemo(); }
   console.log("[seed] done");
