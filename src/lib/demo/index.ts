@@ -14,7 +14,7 @@ type Corridor = { stops: string[]; km: number; minutes: number; path: LngLat[] }
 const ROUTES = CORRIDORS as unknown as Corridor[];
 
 export const DEMO_TIME_SCALE = () => Math.max(1, Number(process.env.DEMO_TIME_SCALE ?? 5));
-const PUBLIC_DELAY = () => Number(process.env.PUBLIC_DELAY_MINUTES ?? 30);
+const PUBLIC_DELAY = () => { const n = Number.parseInt(String(process.env.PUBLIC_DELAY_MINUTES ?? "").trim(), 10); return Number.isFinite(n) && n > 0 ? n : 30; };
 
 const OPERATORS = [
   { name: "Kogo Express", slug: "demo-kogo", state: "Lagos" },

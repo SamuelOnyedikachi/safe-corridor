@@ -2,7 +2,12 @@ import { db, schema } from "@/db";
 import { and, desc, eq, lte } from "drizzle-orm";
 import { nearestTown } from "./towns";
 
-export const PUBLIC_DELAY_MIN = Number(process.env.PUBLIC_DELAY_MINUTES ?? 30);
+/** Minutes the public map lags behind. An empty or invalid value (e.g. a blank env var in Coolify) falls back to 30. */
+export function publicDelayMinutes(): number {
+  const n = Number.parseInt(String(process.env.PUBLIC_DELAY_MINUTES ?? "").trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : 30;
+}
+export const PUBLIC_DELAY_MIN = publicDelayMinutes();
 
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" }).format(d);
 const hourFloor = (d: Date) => { const x = new Date(d); x.setMinutes(0, 0, 0); return x; };

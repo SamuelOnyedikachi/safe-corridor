@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { PUBLIC_DELAY_MIN } from "@/lib/publicStatus";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = { title: "About and privacy" };
 
 export default function About() {
