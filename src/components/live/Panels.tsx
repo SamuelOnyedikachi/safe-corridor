@@ -141,7 +141,7 @@ export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boole
     <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-center gap-2 p-3 md:flex-nowrap md:gap-4">
       <Link href="/" className="pointer-events-auto sc-glass flex h-11 items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-white/10">
         <Mark />
-        <span className="hidden leading-none min-[420px]:block md:block"><span className="block whitespace-nowrap text-[15px] font-semibold">Safe Corridor</span><span className="hidden text-[10px] font-medium uppercase tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
+        <span className="hidden leading-none min-[420px]:block md:block"><span className="block whitespace-nowrap text-[15px] font-semibold">Safe Corridor</span><span className="mt-1 hidden text-[10px] font-medium uppercase leading-none tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
       </Link>
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
       <div className="pointer-events-auto ml-auto flex items-center gap-2 md:ml-0">
