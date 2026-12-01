@@ -145,7 +145,7 @@ export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boole
       </Link>
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
       <div className="pointer-events-auto ml-auto flex items-center gap-2 md:ml-0">
-        <Link href={signedIn ? "/control" : "/login"} className="sc-glass flex h-11 items-center rounded-2xl px-3 text-sm font-semibold ring-1 ring-white/10 hover:bg-white/10 sm:px-3.5">{signedIn ? <><span className="sm:hidden">Control</span><span className="hidden sm:inline">Control room</span></> : <><span className="sm:hidden">Sign in</span><span className="hidden sm:inline">Staff sign in</span></>}</Link>
+        {signedIn && <Link href="/control" className="sc-glass flex h-11 items-center rounded-2xl px-3 text-sm font-semibold ring-1 ring-white/10 hover:bg-white/10 sm:px-3.5"><span className="sm:hidden">Control</span><span className="hidden sm:inline">Control room</span></Link>}
       </div>
     </header>
   );
@@ -344,7 +344,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
           <div className="grid grid-cols-3 gap-2">
             {([["dark", "Night", "Our map"], ["light", "Day", "Our map"], ["osm", "OSM", "Public tiles"]] as const).map(([id, l, s]) => (
               <button key={id} onClick={() => setStyle(id)} className={`rounded-xl p-2 text-left ring-1 ${style === id ? "bg-mint/15 ring-mint/50" : "bg-white/5 ring-white/10 hover:bg-white/10"}`}>
-                <span className={`mb-1.5 block h-10 rounded-lg ${id === "dark" ? "bg-gradient-to-br from-[#1B2B47] to-[#07101F]" : id === "light" ? "bg-gradient-to-br from-[#F3EFE6] to-[#cfd8e3]" : "bg-gradient-to-br from-[#e8f0d8] to-[#a9cbe8]"}`} />
+                <MapThumb kind={id} />
                 <span className="block text-xs font-bold">{l}</span><span className="block text-[10px] text-snow/50">{s}</span>
               </button>
             ))}
@@ -420,5 +420,35 @@ export function Footer({ offline }: { offline: boolean }) {
         <span className="hidden sm:inline">{h === "ok" ? "All systems normal" : h === "degraded" ? "Map partly degraded" : "Reconnecting…"}</span>
       </span>
     </footer>
+  );
+}
+
+
+const THUMB = {
+  dark: { land: "#0E1A2E", park: "#13263A", water: "#0A2440", block: "#15233A", minor: "#22344F", major: "#3A5A86", motorway: "#4E7DBA", label: "#7F93B3" },
+  light: { land: "#F4F1EA", park: "#DDEBCF", water: "#B9D3EA", block: "#E6E1D6", minor: "#FFFFFF", major: "#F2D28B", motorway: "#E8A85F", label: "#8A8F99" },
+  osm: { land: "#F2EFE9", park: "#C8E6B0", water: "#AAD3DF", block: "#E0D8CE", minor: "#FFFFFF", major: "#F9D88C", motorway: "#E892A2", label: "#6B6B6B" },
+} as const;
+
+/** Small hand-drawn map preview (water, parks, blocks, roads) so each style tile reads as a real map. */
+function MapThumb({ kind }: { kind: keyof typeof THUMB }) {
+  const c = THUMB[kind];
+  return (
+    <svg viewBox="0 0 120 56" preserveAspectRatio="xMidYMid slice" className="mb-1.5 block h-10 w-full overflow-hidden rounded-lg" aria-hidden="true">
+      <rect width="120" height="56" fill={c.land} />
+      <path d="M0 40 C18 34 26 46 44 42 S70 30 82 38 S106 52 120 46 V56 H0Z" fill={c.water} />
+      <path d="M86 4 h22 v14 h-22z" fill={c.park} rx="3" />
+      <ellipse cx="22" cy="14" rx="11" ry="7" fill={c.park} />
+      {[[38, 6, 12, 8], [54, 6, 10, 8], [38, 18, 12, 7], [54, 18, 10, 7], [70, 8, 9, 10], [70, 22, 9, 6], [8, 26, 12, 6], [94, 24, 14, 7]].map(([x, y, w, h], i) => (
+        <rect key={i} x={x} y={y} width={w} height={h} rx="1" fill={c.block} />
+      ))}
+      <g fill="none" stroke={c.minor} strokeWidth="1" strokeLinecap="round">
+        <path d="M0 24 H120" /><path d="M52 0 V40" /><path d="M67 0 V36" /><path d="M36 0 V44" /><path d="M84 0 C84 14 90 22 120 22" /><path d="M0 34 C12 30 20 32 30 28" />
+      </g>
+      <path d="M0 50 C20 30 40 26 60 16 S98 6 120 2" fill="none" stroke={c.major} strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M10 0 C24 18 46 30 64 34 S100 30 120 36" fill="none" stroke={c.motorway} strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="61" cy="25" r="1.8" fill={c.label} />
+      <rect x="64" y="23.5" width="14" height="2.4" rx="1.2" fill={c.label} opacity=".7" />
+    </svg>
   );
 }
