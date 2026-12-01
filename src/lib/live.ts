@@ -1,0 +1,84 @@
+import { db, schema } from "@/db";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import type { Viewer } from "./auth";
+import { agencyIds, isCentral, tenantIdsWith, OPERATOR_ROLES } from "./permissions";
+import { TRIGGER_LABEL } from "./incidents";
+import type { Trigger } from "./rules";
+import { nearestTown } from "./towns";
+
+export type Scope = { all: true } | { all: false; tenantIds: string[]; incidentIds: string[] };
+
+export async function scopeFor(v: Viewer): Promise<Scope> {
+  if (v.isSuperAdmin || isCentral(v)) return { all: true };
+  const tenantIds = tenantIdsWith(v, [...OPERATOR_ROLES, "park_clerk"]);
+  const ag = agencyIds(v);
+  let incidentIds: string[] = [];
+  if (ag.length) {
+    const g = await db.select({ id: schema.agencyGrants.incidentId }).from(schema.agencyGrants)
+      .where(and(inArray(schema.agencyGrants.agencyTenantId, ag), gt(schema.agencyGrants.expiresAt, new Date())));
+    incidentIds = g.map((x) => x.id);
+  }
+  return { all: false, tenantIds, incidentIds };
+}
+
+const ACTIVE = ["open", "acknowledged", "confirmed"] as const;
+
+export async function liveSnapshot(v: Viewer) {
+  const scope = await scopeFor(v);
+  const incWhere = [inArray(schema.incidents.status, [...ACTIVE])];
+  if (!scope.all) {
+    const ors = [];
+    if (scope.tenantIds.length) ors.push(inArray(schema.incidents.tenantId, scope.tenantIds));
+    if (scope.incidentIds.length) ors.push(inArray(schema.incidents.id, scope.incidentIds));
+    if (!ors.length) ors.push(sql`false`);
+    incWhere.push(ors.length === 1 ? ors[0] : sql`(${sql.join(ors, sql` or `)})`);
+  }
+  const incidents = await db.select({ i: schema.incidents, plate: schema.vehicles.plate, tenant: schema.tenants.name, tripCode: schema.trips.code })
+    .from(schema.incidents).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.incidents.vehicleId))
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.incidents.tenantId)).leftJoin(schema.trips, eq(schema.trips.id, schema.incidents.tripId))
+    .where(and(...incWhere)).orderBy(desc(schema.incidents.createdAt)).limit(100);
+
+  const tripWhere = [inArray(schema.trips.status, ["boarding", "departed"])];
+  if (!scope.all) {
+    const tripIds = incidents.map((x) => x.i.tripId).filter(Boolean) as string[];
+    const ors = [];
+    if (scope.tenantIds.length) ors.push(inArray(schema.trips.tenantId, scope.tenantIds));
+    if (tripIds.length) ors.push(inArray(schema.trips.id, tripIds));
+    if (!ors.length) ors.push(sql`false`);
+    tripWhere.push(ors.length === 1 ? ors[0] : sql`(${sql.join(ors, sql` or `)})`);
+  }
+  const trips = await db.select({ t: schema.trips, plate: schema.vehicles.plate, tenant: schema.tenants.name, route: schema.routes })
+    .from(schema.trips).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
+    .where(and(...tripWhere)).orderBy(schema.trips.scheduledAt).limit(500);
+
+  const counts = trips.length ? await db.select({ tripId: schema.passengers.tripId, n: sql<number>`count(*)::int` }).from(schema.passengers)
+    .where(inArray(schema.passengers.tripId, trips.map((x) => x.t.id))).groupBy(schema.passengers.tripId) : [];
+  const paxBy = new Map(counts.map((c) => [c.tripId, c.n]));
+  const incByTrip = new Map<string, string>();
+  for (const x of incidents) if (x.i.tripId) incByTrip.set(x.i.tripId, x.i.severity === "high" ? "alert" : incByTrip.get(x.i.tripId) ?? "warn");
+
+  const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
+  const now = Date.now();
+  return {
+    at: new Date().toISOString(),
+    trips: trips.map(({ t, plate, tenant, route }) => {
+      const stale = t.lastFixAt ? now - t.lastFixAt.getTime() > 10 * 60_000 : true;
+      const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
+      const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
+      return {
+        id: t.id, code: t.code, status: t.status, plate, operator: tenant, route: route.name, origin: route.origin, destination: route.destination,
+        path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
+        progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
+        departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes,
+      };
+    }),
+    incidents: incidents.map(({ i, plate, tenant, tripCode }) => ({
+      id: i.id, trigger: i.trigger, label: TRIGGER_LABEL[i.trigger as Trigger], severity: i.severity, status: i.status, silent: i.silent,
+      owningRoom: i.owningRoom, escalationLevel: i.escalationLevel, ackDeadline: i.ackDeadline.toISOString(), createdAt: i.createdAt.toISOString(),
+      plate, operator: tenant, tripCode, tripId: i.tripId, lat: i.lat, lon: i.lon,
+    })),
+    corridors: corridors.map((c) => ({ id: c.id, name: c.name, severity: c.severity, polygon: c.polygon })),
+  };
+}
+export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;

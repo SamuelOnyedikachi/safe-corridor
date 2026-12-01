@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { requireViewer } from "@/lib/guard";
+import { isClerkFor } from "@/lib/permissions";
+import { decrypt, ticketToken } from "@/lib/crypto";
+import { maskPhone } from "@/lib/phone";
+import { levelInfo } from "@/lib/verification";
+import { StaffHeader } from "@/components/StaffHeader";
+import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
+
+export const dynamic = "force-dynamic";
+const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
+
+export default async function BoardingPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const v = await requireViewer(undefined, `/park/trips/${id}`);
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const [row] = await db.select({ t: schema.trips, r: schema.routes, veh: schema.vehicles, tenant: schema.tenants, driver: schema.users.displayName }).from(schema.trips)
+    .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).leftJoin(schema.users, eq(schema.users.id, schema.trips.driverUserId)).where(eq(schema.trips.id, id));
+  if (!row) notFound();
+  if (!isClerkFor(v, row.t.tenantId)) redirect("/forbidden");
+  const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, id)).orderBy(asc(schema.passengers.seatNo));
+  const rows: PaxRow[] = pax.map((p) => {
+    const lv = levelInfo(p.verificationLevel); const ph = decrypt(p.phoneEnc);
+    return { id: p.id, seatNo: p.seatNo, name: decrypt(p.nameEnc), phone: ph ? maskPhone(ph) : null, nokName: decrypt(p.nokNameEnc), nokPhone: maskPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}` };
+  });
+  const open = ["scheduled", "boarding"].includes(row.t.status);
+  const minL = row.tenant.settings?.minVerification ?? 0;
+  return (
+    <div className="min-h-screen">
+      <StaffHeader v={v} active="/park" dark={false} />
+      <main className="mx-auto max-w-5xl space-y-5 p-5">
+        <Link href="/park" className="text-sm text-ink/60">← All departures</Link>
+        <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
+          <div>
+            <p className="text-sm text-ink/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
+            <h1 className="text-2xl font-bold">{row.t.code} <span className="text-base font-medium text-ink/60">{row.r.origin} → {row.r.destination}</span></h1>
+            <p className="text-sm text-ink/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}</p>
+          </div>
+          <TripControls tripId={id} status={row.t.status} />
+        </section>
+        {open && <section className="card p-5"><h2 className="mb-4 font-bold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
+        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-bold">Manifest</h2><PaxList rows={rows} open={open} /></section>
+      </main>
+    </div>
+  );
+}

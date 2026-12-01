@@ -1,0 +1,151 @@
+"use client";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import MapView, { type LngLat, type MapVehicle } from "@/components/MapView";
+import type { MapClientConfig } from "@/lib/map/config";
+import type { LiveSnapshot } from "@/lib/live";
+import { ackIncident } from "@/app/incidents/actions";
+
+type Trip = LiveSnapshot["trips"][number];
+type Inc = LiveSnapshot["incidents"][number];
+
+const STATE_DOT: Record<string, string> = { ok: "bg-safe", warn: "bg-amber", alert: "bg-alert", stale: "bg-mute" };
+const ago = (iso: string | null, now: number) => {
+  if (!iso) return "no signal yet";
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
+};
+const lagos = (iso: string) => new Intl.DateTimeFormat("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(iso));
+
+function Countdown({ deadline, now }: { deadline: string; now: number }) {
+  const s = Math.round((new Date(deadline).getTime() - now) / 1000);
+  if (s <= 0) return <span className="font-bold text-alert">overdue</span>;
+  return <span className="tabular">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
+}
+
+export default function ControlRoom({ config, initial, roomLabel }: { config: MapClientConfig; initial: LiveSnapshot; roomLabel: string }) {
+  const [snap, setSnap] = useState(initial);
+  const [now, setNow] = useState(() => Date.now());
+  const [tab, setTab] = useState<"alerts" | "trips">(initial.incidents.length ? "alerts" : "trips");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<string | null>(null);
+  const [fit, setFit] = useState<LngLat[] | null>(null);
+  const [conn, setConn] = useState<"live" | "reconnecting">("live");
+  const [pending, start] = useTransition();
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const es = new EventSource("/api/live");
+    es.onmessage = (e) => { setSnap(JSON.parse(e.data)); setConn("live"); };
+    es.onerror = () => setConn("reconnecting");
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    const key = (e: KeyboardEvent) => { if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) { e.preventDefault(); search.current?.focus(); } if (e.key === "Escape") setSel(null); };
+    addEventListener("keydown", key);
+    return () => { es.close(); clearInterval(t); removeEventListener("keydown", key); };
+  }, []);
+
+  const trips = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = s ? snap.trips.filter((t) => [t.code, t.plate, t.operator, t.route, t.near].some((x) => x?.toLowerCase().includes(s))) : snap.trips;
+    const rank = { alert: 0, warn: 1, stale: 2, ok: 3 } as Record<string, number>;
+    return [...list].sort((a, b) => rank[a.state] - rank[b.state] || (a.status === "departed" ? -1 : 1));
+  }, [snap.trips, q]);
+  const selected = snap.trips.find((t) => t.id === sel) ?? null;
+  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"] }));
+  const openCount = snap.incidents.filter((i) => i.status === "open").length;
+  const stats = [
+    ["On the road", snap.trips.filter((t) => t.status === "departed").length, "text-snow"],
+    ["Boarding", snap.trips.filter((t) => t.status === "boarding").length, "text-snow"],
+    ["Open alerts", openCount, openCount ? "text-alert" : "text-snow"],
+    ["Signal stale", snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000)).length, "text-amber"],
+  ] as const;
+
+  const pick = (t: Trip) => { setSel(t.id); if (t.lat != null && t.lon != null) setFit([[t.lon, t.lat]]); else setFit(t.path as LngLat[]); };
+  const pickInc = (i: Inc) => { if (i.tripId) setSel(i.tripId); if (i.lat != null && i.lon != null) setFit([[i.lon, i.lat]]); };
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className="flex w-[360px] shrink-0 flex-col border-r border-line bg-panel text-snow">
+        <div className="border-b border-line p-3">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
+            <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? "Live" : "Reconnecting"}</span>
+          </div>
+          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trip, plate, town  ( / )" className="dark-field" />
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
+            <button onClick={() => setTab("alerts")} className={`rounded-md py-1.5 ${tab === "alerts" ? "bg-slate2" : "text-snow/60"}`}>Alerts {snap.incidents.length > 0 && <span className="ml-1 rounded-full bg-alert px-1.5 text-xs">{snap.incidents.length}</span>}</button>
+            <button onClick={() => setTab("trips")} className={`rounded-md py-1.5 ${tab === "trips" ? "bg-slate2" : "text-snow/60"}`}>Trips <span className="ml-1 text-snow/50">{snap.trips.length}</span></button>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {tab === "alerts" ? (
+            snap.incidents.length === 0 ? <p className="p-6 text-center text-sm text-snow/50">No active alerts. All trips are within their rules.</p> :
+            snap.incidents.map((i) => (
+              <div key={i.id} onClick={() => pickInc(i)} className={`cursor-pointer border-b border-line p-3 hover:bg-slate2/40 ${i.status === "open" ? "border-l-4 border-l-alert" : "border-l-4 border-l-amber"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${i.severity === "high" ? "bg-alert" : i.severity === "medium" ? "bg-amber" : "bg-mute"} ${i.status === "open" ? "pulse" : ""}`} /><b className="text-sm">{i.label}</b>{i.silent && <span className="pill bg-slate2 text-snow/70">silent</span>}</div>
+                    <p className="mt-1 text-xs text-snow/60">{i.tripCode ?? "—"} · {i.plate} · {i.operator}</p>
+                  </div>
+                  <div className="text-right text-xs">
+                    {i.status === "open" ? <><div className="text-snow/50">ack in</div><Countdown deadline={i.ackDeadline} now={now} /></> : <span className="pill bg-amber/20 capitalize text-amber">{i.status}</span>}
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-2 text-xs">
+                  <span className="text-snow/40">{lagos(i.createdAt)} WAT · {i.owningRoom === "central" ? "Central room" : "Operator room"}{i.escalationLevel > 0 ? ` · escalated ×${i.escalationLevel}` : ""}</span>
+                  <span className="ml-auto flex gap-1">
+                    {i.status === "open" && <button disabled={pending} onClick={(e) => { e.stopPropagation(); start(() => ackIncident(i.id)); }} className="btn btn-alert !px-2.5 !py-1 text-xs">Acknowledge</button>}
+                    <Link onClick={(e) => e.stopPropagation()} href={`/incidents/${i.id}`} className="btn btn-ghost !px-2.5 !py-1 text-xs">Open</Link>
+                  </span>
+                </div>
+              </div>
+            ))
+          ) : trips.map((t) => (
+            <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
+              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span><span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
+              <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
+              <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">
+                <div className="h-1 flex-1 overflow-hidden rounded bg-night"><div className="h-full bg-safe" style={{ width: `${Math.round((t.progress ?? 0) * 100)}%` }} /></div>
+                <span>near {t.near}</span><span>· {ago(t.lastFixAt, now)}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </aside>
+      <section className="relative min-w-0 flex-1">
+        <MapView config={config} variant="dark" data={{
+          vehicles, corridors: snap.corridors as never,
+          routes: snap.trips.map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })),
+          points: snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
+        }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} />
+        <div className="pointer-events-none absolute left-3 top-3 z-10 flex gap-2">
+          {stats.map(([l, n, c]) => (
+            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line"><div className={`text-lg font-bold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
+          ))}
+        </div>
+        {selected && (
+          <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
+            <div className="flex items-start justify-between">
+              <div><p className="text-xs text-snow/50">{selected.operator}</p><h2 className="text-lg font-bold tabular">{selected.code}</h2><p className="text-sm text-snow/70">{selected.plate} · {selected.origin} → {selected.destination}</p></div>
+              <button onClick={() => setSel(null)} className="text-snow/50 hover:text-snow" aria-label="Close">✕</button>
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div><dt className="text-xs text-snow/50">Status</dt><dd className="capitalize">{selected.status}</dd></div>
+              <div><dt className="text-xs text-snow/50">Last signal</dt><dd>{ago(selected.lastFixAt, now)}</dd></div>
+              <div><dt className="text-xs text-snow/50">Speed</dt><dd className="tabular">{selected.speed != null ? `${Math.round(selected.speed)} km/h` : "—"}</dd></div>
+              <div><dt className="text-xs text-snow/50">Off route</dt><dd className={`tabular ${(selected.offRouteM ?? 0) > 1000 ? "text-amber" : ""}`}>{selected.offRouteM != null ? `${selected.offRouteM} m` : "—"}</dd></div>
+              <div><dt className="text-xs text-snow/50">Near</dt><dd>{selected.near}</dd></div>
+              <div><dt className="text-xs text-snow/50">Passengers</dt><dd className="tabular">{selected.passengers}</dd></div>
+            </dl>
+            <div className="mt-3 h-1.5 overflow-hidden rounded bg-slate2"><div className="h-full bg-safe" style={{ width: `${Math.round((selected.progress ?? 0) * 100)}%` }} /></div>
+            <p className="mt-1 text-right text-xs text-snow/50">{Math.round((selected.progress ?? 0) * 100)}% of route</p>
+            <div className="mt-4 flex gap-2">
+              <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>
+              {snap.incidents.find((i) => i.tripId === selected.id) && <Link href={`/incidents/${snap.incidents.find((i) => i.tripId === selected.id)!.id}`} className="btn btn-alert flex-1 text-xs">Open alert</Link>}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

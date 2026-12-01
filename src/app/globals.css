@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme {
+  --color-night: #0B1426;
+  --color-slate2: #22314D;
+  --color-panel: #121E36;
+  --color-line: #2A3A5A;
+  --color-safe: #1FA45B;
+  --color-snow: #F4F6F8;
+  --color-amber: #F2A93B;
+  --color-alert: #E5484D;
+  --color-mute: #6B7280;
+  --color-paper: #F3EFE6;
+  --color-ink: #14213A;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+html, body { height: 100%; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.tabular { font-variant-numeric: tabular-nums; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; border-radius:.6rem; padding:.55rem .95rem; font-weight:600; font-size:.875rem; transition: background .15s, opacity .15s; }
+.btn:disabled { opacity:.5; }
+.btn-safe { background: var(--color-safe); color: white; } .btn-safe:hover { background:#1a8f4f; }
+.btn-alert { background: var(--color-alert); color: white; } .btn-alert:hover { background:#cc3b40; }
+.btn-amber { background: var(--color-amber); color: #1b1300; }
+.btn-ghost { background: transparent; border:1px solid var(--color-line); color: inherit; } .btn-ghost:hover { background: rgba(255,255,255,.05); }
+.btn-ink { background: var(--color-ink); color: white; }
+.field { width:100%; border-radius:.55rem; padding:.55rem .75rem; font-size:.9rem; border:1px solid #cfc8b8; background:white; color:#14213A; }
+.field:focus { outline: 2px solid var(--color-safe); outline-offset: 1px; }
+.dark-field { width:100%; border-radius:.55rem; padding:.5rem .7rem; font-size:.875rem; border:1px solid var(--color-line); background:#0E1930; color: var(--color-snow); }
+.label { display:block; font-size:.75rem; font-weight:600; letter-spacing:.02em; text-transform:uppercase; color:#6B7280; margin-bottom:.25rem; }
+.card { background:white; border:1px solid #e3dccd; border-radius:1rem; }
+.pill { display:inline-flex; align-items:center; gap:.3rem; border-radius:999px; padding:.1rem .55rem; font-size:.72rem; font-weight:600; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(229,72,77,.6);} 100% { box-shadow: 0 0 0 14px rgba(229,72,77,0);} }
+.pulse { animation: pulse-ring 1.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.maplibregl-ctrl-attrib { font-size: 10px; }
