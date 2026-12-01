@@ -11,7 +11,7 @@ const ROLE_LABEL: Record<string, string> = {
 export function navFor(v: Viewer) {
   const r = new Set(v.memberships.map((m) => m.role));
   const all = v.isSuperAdmin;
-  const items: [string, string][] = [];
+  const items: [string, string][] = [["/", "Live map"]];
   if (all || r.has("central_operator") || r.has("control_operator") || r.has("agency_officer") || r.has("owner_admin")) items.push(["/control", "Control room"]);
   if (all || r.has("park_clerk") || r.has("owner_admin")) items.push(["/park", "Park"]);
   if (all || r.has("owner_admin")) items.push(["/console", "Fleet & routes"]);
@@ -25,7 +25,7 @@ export function StaffHeader({ v, active, dark = true }: { v: Viewer; active?: st
   const roleLabel = v.isSuperAdmin ? "Super admin" : [...new Set(v.memberships.map((m) => ROLE_LABEL[m.role]))].join(", ");
   const org = [...new Set(v.memberships.map((m) => m.tenantName))].slice(0, 2).join(" · ");
   return (
-    <header className={`flex h-14 shrink-0 items-center gap-4 border-b px-4 ${dark ? "border-line bg-night text-snow" : "border-black/10 bg-white text-ink"}`}>
+    <header className={`flex h-14 shrink-0 items-center gap-4 border-b px-4 ${dark ? "border-white/5 bg-[#0B1426]/95 text-snow backdrop-blur" : "border-black/10 bg-white text-ink"}`}>
       <Link href="/control"><Logo light={dark} className="text-[15px]" /></Link>
       <nav className="ml-2 hidden items-center gap-1 text-sm md:flex">
         {navFor(v).map(([href, label]) => (

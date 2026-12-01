@@ -17,6 +17,7 @@ export const tenants = pgTable("tenants", {
   state: text("state"),
   phone: text("phone"),
   settings: jsonb("settings").$type<TenantSettings>().notNull().default({}),
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -75,6 +76,7 @@ export const riskCorridors = pgTable("risk_corridors", {
   activeFromHour: integer("active_from_hour"),
   activeToHour: integer("active_to_hour"),
   notes: text("notes"),
+  isDemo: boolean("is_demo").notNull().default(false),
   version: integer("version").notNull().default(1),
   active: boolean("active").notNull().default(true),
   updatedBy: uuid("updated_by").references(() => users.id),

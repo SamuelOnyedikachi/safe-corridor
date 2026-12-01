@@ -100,7 +100,9 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `TERMII_API_KEY` / `TERMII_SENDER_ID` | with termii | SMS provider. The sender ID must be registered with Termii and NCC. |
 | `CENTRAL_DUTY_PHONE` | no | Phone of the central room tenant, used for pages. |
 | `SEED_DEMO` / `DEMO_PASSWORD` | no | Demo data. |
-| `PUBLIC_DELAY_MINUTES` | no | Default 30. |
+| `PUBLIC_DELAY_MINUTES` | no | Default 30. Public (signed-out) map and status delay. Staff see their own vehicles live. |
+| `DEMO_TIME_SCALE` | no | Default 5. Speed-up for demo trips added with the Demo button on the home map. |
+| `SEED_ON_START` | no | Default true. The web server re-runs the idempotent base seed (platform tenant, super admin) at startup. |
 | `RETENTION_DAYS` | no | Default 90. |
 | `WORKER_TICK_MS` | no | Default 10000. |
 

@@ -3,12 +3,14 @@ import { runRuleTick } from "@/lib/ingest";
 import { flushOutbox } from "@/lib/sms";
 import { runRetention } from "@/lib/retention";
 import { sql as client } from "@/db";
+import { advanceDemo } from "@/lib/demo";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
 let lastRetention = 0;
 
 async function tick() {
+  await advanceDemo().catch((e) => console.error("[worker] demo tick failed", e));
   const esc = await runEscalations();
   const rules = await runRuleTick();
   const sent = await flushOutbox();

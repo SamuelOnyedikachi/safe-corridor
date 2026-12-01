@@ -90,3 +90,41 @@ describe("public status", () => {
     expect(await publicTripStatus("SC-NOPE")).toBeNull();
   });
 });
+
+describe("map feed and demo activity", () => {
+  it("adds demo data, keeps the public view delayed and masked, gives operators live data only for their fleet, and removes demo data cleanly", async () => {
+    const { addDemo, removeDemo, advanceDemo, demoActive } = await import("@/lib/demo");
+    const { mapFeed, invalidateFeed } = await import("@/lib/liveMap");
+    const realTrips = (await db.select().from(schema.trips)).length;
+    const added = await addDemo();
+    expect(added.added).toBe(true);
+    expect(added.trips).toBeGreaterThan(40);
+    expect(await demoActive()).toBe(true);
+    expect((await addDemo()).added).toBe(false);
+    expect(await advanceDemo()).toBeGreaterThan(20);
+
+    invalidateFeed();
+    const pub = await mapFeed(null);
+    expect(pub.viewer.mode).toBe("delayed");
+    expect(pub.demo).toBe(true);
+    expect(pub.vehicles.every((v) => v.mode === "delayed" && v.code === null && v.speedKph === null && v.state === null && v.plate.includes("•••"))).toBe(true);
+    expect(pub.advisories.every((a) => a.polygon === null && a.notes === null)).toBe(true);
+    expect(JSON.stringify(pub)).not.toMatch(/"SC-[A-Z0-9]{5}"|Ada Obi|TST-1|nok/);
+
+    const [u] = await db.select().from(schema.users).where(eq(schema.users.username, "op"));
+    const op = { user: u, isSuperAdmin: false, memberships: [{ tenantId, tenantName: "Test Motors", tenantType: "company", role: "control_operator" as const }] };
+    invalidateFeed();
+    const mine = await mapFeed(op);
+    expect(mine.viewer.mode).toBe("mixed");
+    const own = mine.vehicles.filter((v) => v.operator === "Test Motors");
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((v) => v.mode === "live" && v.code)).toBe(true);
+    expect(mine.vehicles.filter((v) => v.operator !== "Test Motors").every((v) => v.mode === "delayed" && v.code === null)).toBe(true);
+
+    const removed = await removeDemo();
+    expect(removed.tenants).toBe(8);
+    expect(await demoActive()).toBe(false);
+    expect((await db.select().from(schema.trips)).length).toBe(realTrips);
+    expect((await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "test"))).length).toBe(1);
+  });
+});

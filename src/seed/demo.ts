@@ -6,9 +6,10 @@ import { bearing, pathLengthM, pointAlong, type LngLat } from "@/lib/geo";
 import { TOWNS } from "@/lib/towns";
 import { route as companyRoute } from "@/lib/map/company";
 import { raiseIncident, acknowledge, appendEvent } from "@/lib/incidents";
-import { seedBase } from "./index";
+import { seedBase } from "./base";
 
-export const DEMO_USERS = ["central.desk", "sunrise.admin", "sunrise.control", "sunrise.clerk", "eastline.admin", "eastline.clerk", "frsc.officer", "corridor.admin", "driver.emeka", "driver.yusuf", "driver.bayo", "driver.kelechi", "driver.sani"];
+import { DEMO_USERS } from "@/lib/demo/users";
+export { DEMO_USERS };
 export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "Demo-Pass-2026";
 const T = (n: string) => TOWNS.find((t) => t.name === n)!.at;
 
@@ -41,16 +42,16 @@ export async function seedDemo() {
     await db.delete(schema.incidents).where(inArray(schema.incidents.tenantId, ids));
     await db.delete(schema.trips).where(inArray(schema.trips.tenantId, ids));
     await db.delete(schema.tenants).where(inArray(schema.tenants.id, ids));
-    await db.delete(schema.riskCorridors);
+    await db.delete(schema.riskCorridors).where(eq(schema.riskCorridors.isDemo, true));
     const demoUsers = (await db.select({ id: schema.users.id }).from(schema.users).where(inArray(schema.users.username, DEMO_USERS))).map((u) => u.id);
     if (demoUsers.length) await db.update(schema.auditLog).set({ actorUserId: null }).where(inArray(schema.auditLog.actorUserId, demoUsers));
     await db.delete(schema.users).where(inArray(schema.users.username, ["central.desk", "sunrise.admin", "sunrise.control", "sunrise.clerk", "eastline.admin", "eastline.clerk", "frsc.officer", "corridor.admin", "driver.emeka", "driver.yusuf", "driver.bayo", "driver.kelechi", "driver.sani"]));
   }
   const [platform] = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "platform"));
   const [sunrise, eastline, frsc] = await db.insert(schema.tenants).values([
-    { name: "Sunrise Motors", slug: "sunrise-motors", type: "company", state: "Lagos", phone: "2348030000101", settings: { minVerification: 0 } },
-    { name: "Eastline Transport", slug: "eastline", type: "company", state: "Enugu", phone: "2348030000202" },
-    { name: "FRSC Demo Command", slug: "frsc-demo", type: "agency", state: "FCT", phone: "2348030000303" },
+    { name: "Sunrise Motors", slug: "sunrise-motors", type: "company", state: "Lagos", phone: "2348030000101", settings: { minVerification: 0 }, isDemo: true },
+    { name: "Eastline Transport", slug: "eastline", type: "company", state: "Enugu", phone: "2348030000202", isDemo: true },
+    { name: "FRSC Demo Command", slug: "frsc-demo", type: "agency", state: "FCT", phone: "2348030000303", isDemo: true },
   ]).returning();
 
   const pw = await hashPassword(DEMO_PASSWORD);
@@ -98,10 +99,10 @@ export async function seedDemo() {
   }
 
   await db.insert(schema.riskCorridors).values([
-    { name: "Abuja–Kaduna highway (Jere–Katari)", severity: "high", polygon: band([7.33, 9.33], [7.42, 10.18], 0.09), signalLossMin: 5, longStopMin: 5, notes: "Demo corridor. Kidnapping hotspot on the A2." },
-    { name: "Okene–Lokoja stretch", severity: "high", polygon: band(T("Okene"), T("Lokoja"), 0.08), signalLossMin: 8, longStopMin: 8, activeFromHour: 17, activeToHour: 7, notes: "Demo corridor. Night travel risk." },
-    { name: "Benin–Ore expressway", severity: "medium", polygon: band(T("Benin City"), T("Ore"), 0.08), signalLossMin: 10, longStopMin: 12, notes: "Demo corridor. Road condition and robbery reports." },
-    { name: "Lafia–Makurdi road", severity: "medium", polygon: band(T("Lafia"), T("Makurdi"), 0.08), signalLossMin: 10, longStopMin: 12, notes: "Demo corridor." },
+    { name: "Abuja–Kaduna highway (Jere–Katari)", severity: "high", polygon: band([7.33, 9.33], [7.42, 10.18], 0.09), signalLossMin: 5, longStopMin: 5, notes: "Demo corridor. Kidnapping hotspot on the A2." , isDemo: true },
+    { name: "Okene–Lokoja stretch", severity: "high", polygon: band(T("Okene"), T("Lokoja"), 0.08), signalLossMin: 8, longStopMin: 8, activeFromHour: 17, activeToHour: 7, notes: "Demo corridor. Night travel risk." , isDemo: true },
+    { name: "Benin–Ore expressway", severity: "medium", polygon: band(T("Benin City"), T("Ore"), 0.08), signalLossMin: 10, longStopMin: 12, notes: "Demo corridor. Road condition and robbery reports." , isDemo: true },
+    { name: "Lafia–Makurdi road", severity: "medium", polygon: band(T("Lafia"), T("Makurdi"), 0.08), signalLossMin: 10, longStopMin: 12, notes: "Demo corridor." , isDemo: true },
   ]);
 
   const veh = await db.insert(schema.vehicles).values([

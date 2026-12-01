@@ -23,6 +23,8 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PUBLIC_DELAY_MINUTES: ${PUBLIC_DELAY_MINUTES:-30}
+      DEMO_TIME_SCALE: ${DEMO_TIME_SCALE:-5}
+      SEED_ON_START: ${SEED_ON_START:-true}
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
     depends_on:
       postgres: { condition: service_healthy }

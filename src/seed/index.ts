@@ -1,33 +1,28 @@
-import { eq } from "drizzle-orm";
-import { db, schema, sql } from "@/db";
-import { hashPassword, superAdminUsername } from "@/lib/auth";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { schema } from "@/db";
+import { seedBase } from "./base";
 
-/** Idempotent base seed: platform tenant (central 24/7 room) and the super admin from env. Safe to run on every boot. */
-export async function seedBase() {
-  console.log("[seed] checking platform tenant and super admin");
-  let [platform] = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "platform"));
-  if (!platform) [platform] = await db.insert(schema.tenants).values({ name: "Safe Corridor Central", slug: "platform", type: "platform", phone: process.env.CENTRAL_DUTY_PHONE || null }).returning();
-  const username = superAdminUsername();
-  const pw = process.env.SUPER_ADMIN_PASSWORD;
-  const [existing] = await db.select().from(schema.users).where(eq(schema.users.username, username));
-  if (!existing) {
-    if (!pw || pw.length < 10) { console.warn("[seed] SUPER_ADMIN_PASSWORD missing or under 10 chars; super admin not created"); return platform; }
-    const [u] = await db.insert(schema.users).values({ username, displayName: process.env.SUPER_ADMIN_NAME || "Oluebube Ogbonnaya", passwordHash: await hashPassword(pw), isSuperAdmin: true }).returning();
-    await db.insert(schema.memberships).values({ userId: u.id, tenantId: platform.id, role: "corridor_admin" }).onConflictDoNothing();
-    console.log(`[seed] super admin '${username}' created`);
-  } else {
-    if (!existing.isSuperAdmin) await db.update(schema.users).set({ isSuperAdmin: true }).where(eq(schema.users.id, existing.id));
-    await db.insert(schema.memberships).values({ userId: existing.id, tenantId: platform.id, role: "corridor_admin" }).onConflictDoNothing();
-  }
-  return platform;
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  console.log("[seed] start");
-  const timer = setTimeout(() => { console.error("[seed] timed out after 90s; continuing without seeding"); process.exit(1); }, 90_000);
-  timer.unref();
-  await seedBase();
+/**
+ * Boot seed (CLI). Uses its own single connection with statement and lock timeouts, so a stuck query fails fast with a clear
+ * Postgres error instead of hanging the container start. The web server repeats seedBase at startup (src/instrumentation.ts) as a backstop.
+ */
+console.log("[seed] start");
+const timer = setTimeout(() => { console.error("[seed] timed out after 90s; continuing without seeding (the web server retries at startup)"); process.exit(1); }, 90_000);
+timer.unref();
+const client = postgres(process.env.DATABASE_URL ?? "postgres://app:app@localhost:5432/safecorridor", {
+  max: 1, prepare: false, connect_timeout: 15, idle_timeout: 5, onnotice: () => {},
+  connection: { application_name: "safecorridor-seed", statement_timeout: 20_000, lock_timeout: 10_000 },
+});
+try {
+  await seedBase(drizzle(client, { schema }) as unknown as Parameters<typeof seedBase>[0]);
   if ((process.env.SEED_DEMO ?? "false") === "true") { const { seedDemo } = await import("./demo"); await seedDemo(); }
   console.log("[seed] done");
-  await sql.end();
+} catch (e) {
+  const err = e as { code?: string; message?: string };
+  console.error(`[seed] failed: ${err.code ?? ""} ${err.message ?? e}`);
+  process.exitCode = 1;
+} finally {
+  await client.end({ timeout: 5 });
+  if (process.env.SEED_DEMO === "true") { const { sql } = await import("@/db"); await sql.end({ timeout: 5 }); }
 }

@@ -1,0 +1,424 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Feed, FeedVehicle } from "@/lib/liveMap";
+import { TOWNS } from "@/lib/towns";
+import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
+import type { LngLat } from "./track";
+
+export type MapStyle = "dark" | "light" | "osm";
+export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean }
+export interface SearchPick { type: "vehicle" | "operator" | "route" | "place" | "code"; id: string; at?: LngLat; zoom?: number; routeIds?: string[] }
+
+const STATUS_LABEL: Record<string, string> = { on_route: "On route", delayed: "Running late", boarding: "At the park", arrived: "Arrived" };
+const KIND_LABEL: Record<string, string> = { coach: "Coach", bus: "Bus", minibus: "Minibus", car: "Car", truck: "Truck" };
+const fmt = (iso: string | null) => iso ? new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" }).format(new Date(iso)) : "–";
+
+/* ---------- icons ---------- */
+const P: Record<string, string> = {
+  search: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9 16-4.3-4.3",
+  layers: "M12 3 2 8l10 5 10-5-10-5zm-10 9 10 5 10-5M2 16l10 5 10-5",
+  filter: "M3 5h18M6 12h12M10 19h4",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+  plus: "M12 5v14M5 12h14", minus: "M5 12h14", x: "M6 6l12 12M18 6 6 18",
+  locate: "M12 2v3M12 19v3M2 12h3M19 12h3M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z",
+  home: "M3 11 12 4l9 7M5 10v10h14V10", expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  chev: "M6 9l6 6 6-6", bus: "M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M7 17v3M17 17v3M7 14h.01M17 14h.01",
+  route: "M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8",
+  pin: "M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zm0-9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  shield: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z", building: "M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2",
+  clock: "M12 7v5l3 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  stats: "M4 20V10M10 20V4M16 20v-7M22 20H2", alert: "M12 3 2 20h20L12 3zM12 10v4M12 17h.01", share: "M4 12v7h16v-7M12 3v12M7 8l5-5 5 5",
+};
+export function I({ n, className = "h-4 w-4" }: { n: keyof typeof P | string; className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={P[n]} /></svg>;
+}
+
+function Mark() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="9" fill="url(#scg)" />
+      <defs><linearGradient id="scg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#1B2B47" /><stop offset="1" stopColor="#0B1426" /></linearGradient></defs>
+      <path d="M7 24 C 12 18, 14 12, 25 8" stroke="#3DDC97" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <circle cx="7" cy="24" r="2.2" fill="#E8EEF6" /><circle cx="25" cy="8" r="2.2" fill="#3DDC97" />
+    </svg>
+  );
+}
+
+export function ViewerBadge({ feed, compact = false }: { feed: Feed; compact?: boolean }) {
+  const m = feed.viewer.mode;
+  const live = m !== "delayed";
+  const title = m === "live" ? "You see every vehicle in real time" : m === "mixed" ? `Your fleet is live; other operators are delayed ${feed.viewer.delayMin} min` : `Public view: positions are ${feed.viewer.delayMin} minutes old and rounded to about 2 km`;
+  return (
+    <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ring-1 ${live ? "bg-mint/15 text-mint ring-mint/30" : "bg-amber/15 text-amber ring-amber/30"}`}>
+      {live ? <span className="sc-dot" /> : <I n="clock" className="h-3.5 w-3.5" />}
+      {live ? (m === "mixed" ? (compact ? "Live*" : "Live · your fleet") : "Live") : compact ? `−${feed.viewer.delayMin}m` : `Delayed ${feed.viewer.delayMin} min`}
+    </span>
+  );
+}
+
+/* ---------- top bar + search ---------- */
+type Item = { key: string; label: string; sub: string; icon: string; pick: SearchPick };
+
+function useSearchIndex(feed: Feed) {
+  return useMemo(() => {
+    const items: Item[] = [];
+    for (const v of feed.vehicles) items.push({ key: "v" + v.id, label: v.code ? `${v.code} · ${v.plate}` : v.plate, sub: `${v.operator} · ${v.origin} → ${v.destination}`, icon: "bus", pick: { type: "vehicle", id: v.id } });
+    const ops = new Map<string, number>(); for (const v of feed.vehicles) ops.set(v.operator, (ops.get(v.operator) ?? 0) + 1);
+    for (const [o, n] of ops) items.push({ key: "o" + o, label: o, sub: `Operator · ${n} vehicle${n === 1 ? "" : "s"} on the map`, icon: "building", pick: { type: "operator", id: o } });
+    const pairs = new Map<string, string[]>();
+    for (const r of Object.values(feed.routes)) { const k = [r.origin, r.destination].sort().join(" ⇄ "); pairs.set(k, [...(pairs.get(k) ?? []), r.id]); }
+    for (const [k, ids] of pairs) items.push({ key: "r" + k, label: k, sub: "Route", icon: "route", pick: { type: "route", id: k, routeIds: ids } });
+    for (const p of feed.parks) items.push({ key: "p" + p.name, label: p.name, sub: "Motor park", icon: "pin", pick: { type: "place", id: p.name, at: [p.lon, p.lat], zoom: 13 } });
+    for (const t of TOWNS) items.push({ key: "t" + t.name, label: t.name, sub: `Town · ${t.state} State`, icon: "pin", pick: { type: "place", id: t.name, at: t.at, zoom: 10 } });
+    return items;
+  }, [feed.vehicles, feed.routes, feed.parks]);
+}
+
+function Hl({ text, q }: { text: string; q: string }) {
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return <>{text}</>;
+  return <>{text.slice(0, i)}<mark className="bg-transparent text-mint">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
+
+function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => void }) {
+  const index = useSearchIndex(feed);
+  const [q, setQ] = useState(""); const [open, setOpen] = useState(false); const [i, setI] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const results = useMemo(() => {
+    const s = q.trim().toLowerCase(); if (!s) return [];
+    const norm = (x: string) => x.toLowerCase().replace(/[•\s-]/g, "");
+    const scored = index.map((it) => {
+      const l = it.label.toLowerCase(), sub = it.sub.toLowerCase();
+      const score = l.startsWith(s) ? 0 : l.includes(s) ? 1 : norm(it.label).includes(norm(s)) && norm(s).length >= 2 ? 2 : sub.includes(s) ? 3 : 9;
+      return { it, score };
+    }).filter((x) => x.score < 9).sort((a, b) => a.score - b.score || a.it.label.localeCompare(b.it.label)).slice(0, 8).map((x) => x.it);
+    const code = s.toUpperCase().replace(/\s/g, "");
+    if (/^(SC-?)?[A-Z0-9]{5}$/.test(code) && !scored.some((x) => x.label.startsWith(code.startsWith("SC") ? code : "SC-" + code))) {
+      scored.unshift({ key: "code", label: `Find trip ${code.startsWith("SC") ? code.replace(/^SC-?/, "SC-") : "SC-" + code}`, sub: "Trip code from a ticket", icon: "search", pick: { type: "code", id: code } });
+    }
+    return scored;
+  }, [q, index]);
+  useEffect(() => { setI(0); }, [q]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); input.current?.focus(); } };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, []);
+  const choose = (it: Item) => { onPick(it.pick); setOpen(false); setQ(""); input.current?.blur(); };
+  return (
+    <div className="relative w-full">
+      <div className="sc-glass flex h-11 items-center gap-2 rounded-2xl px-3.5 ring-1 ring-white/10 focus-within:ring-mint/50">
+        <I n="search" className="h-4 w-4 shrink-0 text-snow/50" />
+        <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(results.length - 1, x + 1)); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+            else if (e.key === "Enter" && results[i]) { e.preventDefault(); choose(results[i]); }
+            else if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
+          }}
+          role="combobox" aria-expanded={open && results.length > 0} aria-controls="sc-search-list" aria-activedescendant={results[i] ? `sc-opt-${i}` : undefined} aria-autocomplete="list"
+          placeholder="Search a vehicle, trip code, operator, route or town" aria-label="Search the map" className="h-full w-full min-w-0 bg-transparent text-sm text-snow placeholder:text-snow/40 focus:outline-none" />
+        <kbd className="hidden rounded-md border border-white/15 px-1.5 text-[10px] text-snow/40 md:block">/</kbd>
+      </div>
+      {open && results.length > 0 && (
+        <ul id="sc-search-list" role="listbox" className="sc-glass absolute left-0 right-0 top-12 z-50 max-h-[60vh] overflow-auto rounded-2xl p-1.5 shadow-2xl ring-1 ring-white/10">
+          {results.map((it, k) => (
+            <li key={it.key} id={`sc-opt-${k}`} role="option" aria-selected={k === i} onMouseDown={(e) => { e.preventDefault(); choose(it); }} onMouseEnter={() => setI(k)}
+              className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 ${k === i ? "bg-white/10" : ""}`}>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-mint"><I n={it.icon} /></span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold"><Hl text={it.label} q={q.trim()} /></span><span className="block truncate text-xs text-snow/50">{it.sub}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boolean; onPick: (p: SearchPick) => void }) {
+  return (
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-center gap-2 p-3 md:flex-nowrap md:gap-4">
+      <Link href="/" className="pointer-events-auto sc-glass flex h-11 items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-white/10">
+        <Mark />
+        <span className="hidden leading-none min-[420px]:block md:block"><span className="block whitespace-nowrap text-[15px] font-extrabold tracking-tight">Safe Corridor</span><span className="hidden text-[10px] font-medium uppercase tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
+      </Link>
+      <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
+      <div className="pointer-events-auto ml-auto flex items-center gap-2 md:ml-0">
+        <Link href={signedIn ? "/control" : "/login"} className="sc-glass flex h-11 items-center rounded-2xl px-3 text-sm font-semibold ring-1 ring-white/10 hover:bg-white/10 sm:px-3.5">{signedIn ? <><span className="sm:hidden">Control</span><span className="hidden sm:inline">Control room</span></> : <><span className="sm:hidden">Sign in</span><span className="hidden sm:inline">Staff sign in</span></>}</Link>
+      </div>
+    </header>
+  );
+}
+
+/* ---------- widgets ---------- */
+const WIDGETS = [
+  { id: "stats", title: "Network now", icon: "stats" },
+  { id: "busiest", title: "Busiest corridors", icon: "route" },
+  { id: "advisories", title: "Corridor advisories", icon: "shield" },
+] as const;
+type WState = { closed: string[]; collapsed: string[] };
+const WKEY = "sc.widgets.v1";
+export function useWidgetState() {
+  const [s, setS] = useState<WState>({ closed: [], collapsed: [] });
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    try { const raw = localStorage.getItem(WKEY); if (raw) setS(JSON.parse(raw)); else if (innerWidth < 768) setS({ closed: ["busiest", "advisories"], collapsed: ["stats"] }); } catch { /* ignore */ }
+    setReady(true);
+  }, []);
+  const save = (n: WState) => { setS(n); try { localStorage.setItem(WKEY, JSON.stringify(n)); } catch { /* ignore */ } };
+  return {
+    ...s, ready,
+    toggleCollapse: (id: string) => save({ ...s, collapsed: s.collapsed.includes(id) ? s.collapsed.filter((x) => x !== id) : [...s.collapsed, id] }),
+    close: (id: string) => save({ ...s, closed: [...s.closed, id] }),
+    open: (id: string) => save({ closed: s.closed.filter((x) => x !== id), collapsed: s.collapsed.filter((x) => x !== id) }),
+    restoreAll: () => save({ closed: [], collapsed: [] }),
+  };
+}
+export type WidgetState = ReturnType<typeof useWidgetState>;
+
+function Widget({ id, title, icon, badge, state, children }: { id: string; title: string; icon: string; badge?: ReactNode; state: WidgetState; children: ReactNode }) {
+  const collapsed = state.collapsed.includes(id);
+  return (
+    <section className="sc-glass sc-pop overflow-hidden rounded-2xl ring-1 ring-white/10" aria-label={title}>
+      <div className="flex items-center gap-2 px-3 py-2.5">
+        <span className="text-mint"><I n={icon} /></span>
+        <button onClick={() => state.toggleCollapse(id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!collapsed}>
+          <h2 className="truncate text-[13px] font-bold tracking-tight">{title}</h2>{badge}
+        </button>
+        <button onClick={() => state.toggleCollapse(id)} className="rounded-md p-1 text-snow/50 hover:bg-white/10 hover:text-snow" aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><I n="chev" className={`h-4 w-4 transition-transform ${collapsed ? "-rotate-90" : ""}`} /></button>
+        <button onClick={() => state.close(id)} className="rounded-md p-1 text-snow/50 hover:bg-white/10 hover:text-snow" aria-label={`Close ${title}`}><I n="x" className="h-3.5 w-3.5" /></button>
+      </div>
+      {!collapsed && <div className="border-t border-white/5 px-3 pb-3 pt-2">{children}</div>}
+    </section>
+  );
+}
+
+export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void }) {
+  if (!state.ready) return null;
+  const shown = WIDGETS.filter((w) => !state.closed.includes(w.id));
+  if (!shown.length) return null;
+  const max = Math.max(1, ...feed.busiest.map((b) => b.count));
+  const sev: Record<string, string> = { high: "bg-[#FF5A5F]", medium: "bg-[#F59E3B]", low: "bg-amber" };
+  return (
+    <aside className="pointer-events-none absolute left-3 top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]">
+      {shown.map((w) => (
+        <div key={w.id} className="pointer-events-auto">
+          <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
+            {w.id === "stats" && (
+              <div className="grid grid-cols-2 gap-2">
+                {[["On the road", feed.stats.onRoad], ["Trips today", feed.stats.tripsToday], ["Arrived today", feed.stats.arrivedToday], ["Operators", feed.stats.operators]].map(([l, n]) => (
+                  <div key={l as string} className="rounded-xl bg-white/[.04] px-3 py-2"><div className="tabular text-xl font-extrabold tracking-tight">{Number(n).toLocaleString("en-NG")}</div><div className="text-[11px] text-snow/50">{l}</div></div>
+                ))}
+                <div className="col-span-2 flex items-center justify-between rounded-xl bg-white/[.04] px-3 py-2 text-[12px]"><span className="text-snow/60">Boarding at parks</span><b className="tabular">{feed.stats.boarding}</b></div>
+              </div>
+            )}
+            {w.id === "busiest" && (feed.busiest.length ? (
+              <ol className="space-y-1">
+                {feed.busiest.slice(0, 5).map((b, k) => (
+                  <li key={b.name}><button onClick={() => onRoute(b.routeIds)} className="group w-full rounded-lg px-1.5 py-1.5 text-left hover:bg-white/5">
+                    <div className="flex items-center justify-between text-[13px]"><span className="truncate"><span className="mr-2 text-snow/35 tabular">{k + 1}</span>{b.name}</span><b className="tabular text-snow/80">{b.count}</b></div>
+                    <div className="mt-1 h-1 rounded-full bg-white/5"><div className="h-1 rounded-full bg-gradient-to-r from-mint/70 to-mint" style={{ width: `${(b.count / max) * 100}%` }} /></div>
+                  </button></li>
+                ))}
+              </ol>
+            ) : <p className="text-[13px] text-snow/50">No vehicles on the road right now.</p>)}
+            {w.id === "advisories" && (feed.advisories.length ? (
+              <ul className="space-y-1">
+                {feed.advisories.slice(0, 6).map((a) => (
+                  <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-white/5">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sev[a.severity]}`} />
+                    <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory"} · {a.area}{a.hours ? ` · ${a.hours}` : ""}</span></span>
+                  </button></li>
+                ))}
+                <li className="px-1.5 pt-1 text-[10.5px] leading-snug text-snow/40">Set by Safe Corridor analysts. Avoid night travel on high-risk stretches.</li>
+              </ul>
+            ) : <p className="text-[13px] text-snow/50">No active corridor advisories.</p>)}
+          </Widget>
+        </div>
+      ))}
+    </aside>
+  );
+}
+
+/* ---------- detail panel ---------- */
+export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onClose }: { v: FeedVehicle; delayMin: number; shown: () => number | null; follow: boolean; onFollow: () => void; onRoute: () => void; onClose: () => void }) {
+  const [, force] = useState(0);
+  useEffect(() => { const t = setInterval(() => force((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  const p = v.status === "arrived" ? 1 : v.status === "boarding" ? 0 : Math.min(1, shown() ?? v.progress);
+  const color = STATUS_COLOR[v.state && v.state !== "ok" ? v.state : v.status];
+  const live = v.mode === "live";
+  const [copied, setCopied] = useState(false);
+  const rows: [string, string][] = [
+    ["Vehicle", `${KIND_LABEL[kindKey(v.kind)] ?? v.kind}${v.model ? ` · ${v.model}` : ""}`],
+    ["Plate", v.plate],
+    ["Nearest town", `${v.near}, ${v.nearState}`],
+    ["Speed", live ? (v.speedKph != null ? `${v.speedKph} km/h` : "–") : "Hidden in public view"],
+    ["Departed", v.departedAt ? (live ? fmt(v.departedAt) : `about ${fmt(v.departedAt)}`) : "Not yet"],
+    ["Arrival window", v.etaFrom ? `${fmt(v.etaFrom)} – ${fmt(v.etaTo)}` : v.status === "arrived" ? "Arrived" : "–"],
+  ];
+  if (v.code) rows.unshift(["Trip code", v.code]);
+  return (
+    <aside className="sc-glass sc-slide absolute inset-x-2 bottom-[94px] z-30 max-h-[52vh] overflow-y-auto rounded-3xl ring-1 ring-white/10 md:inset-x-auto md:bottom-auto md:right-3 md:top-[70px] md:max-h-[calc(100%-170px)] md:w-[340px]" aria-label="Vehicle details">
+      <div className="relative overflow-hidden rounded-t-3xl px-4 pb-3 pt-4" style={{ background: `radial-gradient(120% 90% at 85% 0%, ${color}33, transparent 60%)` }}>
+        <button onClick={onClose} className="absolute right-3 top-3 rounded-full bg-black/30 p-1.5 text-snow/70 hover:text-snow" aria-label="Close details"><I n="x" className="h-4 w-4" /></button>
+        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
+          <span className="rounded-full px-2 py-0.5" style={{ background: color + "26", color }}>{v.state === "alert" ? "Alarm" : v.state === "stale" ? "Signal lost" : STATUS_LABEL[v.status]}</span>
+        </div>
+        <h2 className="mt-2 text-xl font-extrabold leading-tight tracking-tight">{v.origin} <span className="text-snow/40">→</span> {v.destination}</h2>
+        <p className="text-sm text-snow/60">{v.operator}</p>
+        <div className="mx-auto mt-1 h-24 w-56" dangerouslySetInnerHTML={{ __html: vehicleSvg(v.kind, color) }} />
+      </div>
+      <div className="px-4 pb-4">
+        <div className="flex justify-between text-[11px] font-semibold uppercase tracking-wide text-snow/50"><span>{v.origin}</span><span className="tabular text-snow">{Math.round(p * 100)}%</span><span>{v.destination}</span></div>
+        <div className="relative mt-1.5 h-1.5 rounded-full bg-white/10"><div className="h-1.5 rounded-full" style={{ width: `${p * 100}%`, background: color }} /><span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B1426]" style={{ left: `${p * 100}%`, background: color }} /></div>
+        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/5 text-[13px]">
+          {rows.map(([k, val]) => (<div key={k} className="bg-[#0D1729]/80 px-3 py-2.5"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">{k}</dt><dd className="mt-0.5 truncate font-semibold" title={val}>{val}</dd></div>))}
+        </dl>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <button onClick={onFollow} className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold ring-1 ${follow ? "bg-mint text-night ring-mint" : "bg-white/5 ring-white/10 hover:bg-white/10"}`}><I n="eye" />{follow ? "Following" : "Follow"}</button>
+          <button onClick={onRoute} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="route" />Whole route</button>
+          {live && v.code ? (
+            <Link href={`/status/${v.code}`} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="share" />Family link</Link>
+          ) : (
+            <button onClick={() => { navigator.clipboard?.writeText(`${location.origin}/?v=${v.id}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="share" />{copied ? "Copied" : "Share"}</button>
+          )}
+        </div>
+        <p className="mt-3 text-[11px] leading-snug text-snow/45">
+          {live ? `Live position as of ${fmt(v.asOf)}${v.estimated ? ", estimated from schedule" : ""}. Passenger details stay in the control room.`
+            : `Public view: position as of ${fmt(v.asOf)}, ${delayMin} min behind and rounded to about 2 km${v.estimated ? ", estimated from schedule" : ""}. Plates are partly hidden and passenger details are never shown.`}
+        </p>
+      </div>
+    </aside>
+  );
+}
+
+/* ---------- right controls, dock, footer ---------- */
+function RoundBtn({ n, label, onClick }: { n: string; label: string; onClick: () => void }) {
+  return <button onClick={onClick} title={label} aria-label={label} className="sc-glass grid h-10 w-10 place-items-center rounded-full ring-1 ring-white/10 hover:bg-white/10"><I n={n} /></button>;
+}
+export function MapControls({ shifted, onZoom, onHome, onLocate, onFullscreen }: { shifted: boolean; onZoom: (d: number) => void; onHome: () => void; onLocate: () => void; onFullscreen: () => void }) {
+  return (
+    <div className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 flex-col gap-2 transition-[right] md:flex ${shifted ? "md:right-[356px]" : ""}`}>
+      <div className="sc-glass flex flex-col overflow-hidden rounded-full ring-1 ring-white/10">
+        <button onClick={() => onZoom(1)} aria-label="Zoom in" title="Zoom in" className="grid h-10 w-10 place-items-center hover:bg-white/10"><I n="plus" /></button>
+        <span className="mx-2 h-px bg-white/10" />
+        <button onClick={() => onZoom(-1)} aria-label="Zoom out" title="Zoom out" className="grid h-10 w-10 place-items-center hover:bg-white/10"><I n="minus" /></button>
+      </div>
+      <RoundBtn n="locate" label="My location" onClick={onLocate} />
+      <RoundBtn n="home" label="Whole country" onClick={onHome} />
+      <RoundBtn n="expand" label="Full screen" onClick={onFullscreen} />
+    </div>
+  );
+}
+
+function Pop({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  return (
+    <div className="sc-glass sc-pop absolute bottom-[94px] left-1/2 z-40 w-[min(320px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl p-3 shadow-2xl ring-1 ring-white/10">
+      <div className="mb-2 flex items-center justify-between"><h3 className="text-[13px] font-bold">{title}</h3><button onClick={onClose} className="rounded-md p-1 text-snow/50 hover:bg-white/10" aria-label="Close"><I n="x" className="h-3.5 w-3.5" /></button></div>
+      {children}
+    </div>
+  );
+}
+function Chip({ on, onClick, children, color }: { on: boolean; onClick: () => void; children: ReactNode; color?: string }) {
+  return <button onClick={onClick} aria-pressed={on} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-white/5 text-snow/70 ring-white/10 hover:bg-white/10"}`}>{color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}{children}</button>;
+}
+
+export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, onDemo }: {
+  feed: Feed; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState; onDemo: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const tog = (arr: string[], x: string) => (arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x]);
+  const nFilters = filters.kinds.length + filters.statuses.length + (filters.operator ? 1 : 0);
+  const btn = (id: string, icon: string, label: string, extra?: ReactNode, onClick?: () => void) => (
+    <button onClick={onClick ?? (() => setOpen(open === id ? null : id))} aria-expanded={open === id}
+      className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold md:min-w-[66px] ${open === id ? "bg-white/12 text-snow" : "text-snow/70 hover:bg-white/8 hover:text-snow"}`}>
+      <I n={icon} className="h-[18px] w-[18px]" />{label}{extra}
+    </button>
+  );
+  return (
+    <>
+      {open === "style" && (
+        <Pop title="Map style" onClose={() => setOpen(null)}>
+          <div className="grid grid-cols-3 gap-2">
+            {([["dark", "Night", "Our map"], ["light", "Day", "Our map"], ["osm", "OSM", "Public tiles"]] as const).map(([id, l, s]) => (
+              <button key={id} onClick={() => setStyle(id)} className={`rounded-xl p-2 text-left ring-1 ${style === id ? "bg-mint/15 ring-mint/50" : "bg-white/5 ring-white/10 hover:bg-white/10"}`}>
+                <span className={`mb-1.5 block h-10 rounded-lg ${id === "dark" ? "bg-gradient-to-br from-[#1B2B47] to-[#07101F]" : id === "light" ? "bg-gradient-to-br from-[#F3EFE6] to-[#cfd8e3]" : "bg-gradient-to-br from-[#e8f0d8] to-[#a9cbe8]"}`} />
+                <span className="block text-xs font-bold">{l}</span><span className="block text-[10px] text-snow/50">{s}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[10.5px] text-snow/40">Satellite imagery is available to staff in the control room.</p>
+        </Pop>
+      )}
+      {open === "filters" && (
+        <Pop title="Filters" onClose={() => setOpen(null)}>
+          <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Vehicle type</p>
+          <div className="flex flex-wrap gap-1.5">{KINDS.filter((k) => k !== "truck").map((k) => <Chip key={k} on={filters.kinds.includes(k)} onClick={() => setFilters({ ...filters, kinds: tog(filters.kinds, k) })}>{KIND_LABEL[k]}</Chip>)}</div>
+          <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Status</p>
+          <div className="flex flex-wrap gap-1.5">{Object.keys(STATUS_LABEL).map((s) => <Chip key={s} color={STATUS_COLOR[s]} on={filters.statuses.includes(s)} onClick={() => setFilters({ ...filters, statuses: tog(filters.statuses, s) })}>{STATUS_LABEL[s]}</Chip>)}</div>
+          <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Operator</p>
+          <select value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} className="w-full rounded-lg bg-white/5 px-2.5 py-2 text-sm ring-1 ring-white/10" aria-label="Operator">
+            <option value="">All operators</option>{operators.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <Chip on={filters.routes} onClick={() => setFilters({ ...filters, routes: !filters.routes })}>Route lines</Chip>
+            <Chip on={filters.advisories} onClick={() => setFilters({ ...filters, advisories: !filters.advisories })}>Advisories</Chip>
+          </div>
+          {nFilters > 0 && <button onClick={() => setFilters({ ...filters, kinds: [], statuses: [], operator: "" })} className="mt-3 text-xs font-semibold text-mint">Clear filters</button>}
+        </Pop>
+      )}
+      {open === "widgets" && (
+        <Pop title="Widgets" onClose={() => setOpen(null)}>
+          <ul className="space-y-1">
+            {WIDGETS.map((w) => { const on = !widgets.closed.includes(w.id); return (
+              <li key={w.id}><button onClick={() => (on ? widgets.close(w.id) : widgets.open(w.id))} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-white/5">
+                <span className="flex items-center gap-2"><span className="text-mint"><I n={w.icon} /></span>{w.title}</span>
+                <span className={`h-5 w-9 rounded-full p-0.5 transition ${on ? "bg-mint" : "bg-white/15"}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${on ? "translate-x-4" : ""}`} /></span>
+              </button></li>
+            ); })}
+          </ul>
+          <button onClick={widgets.restoreAll} className="mt-2 text-xs font-semibold text-mint">Restore all</button>
+        </Pop>
+      )}
+      <nav className="sc-glass absolute bottom-[34px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl p-1 shadow-2xl ring-1 ring-white/10" aria-label="Map tools">
+        {btn("style", "layers", "Map")}
+        {btn("filters", "filter", "Filters", nFilters ? <span className="absolute right-1.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint px-1 text-[9px] font-extrabold text-night">{nFilters}</span> : null)}
+        {btn("widgets", "grid", "Widgets", widgets.closed.length ? <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber" /> : null)}
+        {feed.viewer.superAdmin && (
+          <>
+            <span className="mx-1 h-8 w-px bg-white/10" />
+            <button disabled={busy} onClick={async () => { setBusy(true); setOpen(null); try { await onDemo(); } finally { setBusy(false); } }} aria-pressed={feed.demo}
+              title={feed.demo ? "Remove all demo vehicles and trips" : "Add demo operators, vehicles and moving trips"}
+              className={`flex min-w-[66px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold ${feed.demo ? "bg-violet-500/25 text-violet-100" : "text-snow/70 hover:bg-white/8 hover:text-snow"} disabled:opacity-60`}>
+              <I n="spark" className={`h-[18px] w-[18px] ${busy ? "animate-spin" : ""}`} />{busy ? "Working…" : feed.demo ? "Demo on" : "Demo off"}
+            </button>
+          </>
+        )}
+      </nav>
+    </>
+  );
+}
+
+export function Footer({ offline }: { offline: boolean }) {
+  const [health, setHealth] = useState<"ok" | "degraded" | "down">("ok");
+  useEffect(() => {
+    let stop = false;
+    const check = () => fetch("/api/health", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!stop) setHealth(!j.ok ? "down" : j.companyMap === "ok" ? "ok" : "degraded"); }).catch(() => !stop && setHealth("down"));
+    check(); const t = setInterval(check, 60_000); return () => { stop = true; clearInterval(t); };
+  }, []);
+  const h = offline ? "down" : health;
+  return (
+    <footer className="absolute inset-x-0 bottom-0 z-20 flex h-[26px] items-center gap-3 overflow-x-auto whitespace-nowrap bg-[#07101F]/80 px-3 text-[11px] text-snow/50 backdrop-blur">
+      <span>© {new Date().getFullYear()} Safe Corridor</span>
+      <Link href="/about" className="hover:text-snow">About</Link>
+      <Link href="/about#privacy" className="hover:text-snow">Privacy &amp; NDPA</Link>
+      <Link href="/login" className="hidden hover:text-snow sm:inline">Staff login</Link>
+      <span className="ml-auto inline-flex items-center gap-1.5" title="Service status">
+        <span className={`h-1.5 w-1.5 rounded-full ${h === "ok" ? "bg-mint" : h === "degraded" ? "bg-amber" : "bg-[#FF5A5F]"}`} />
+        <span className="hidden sm:inline">{h === "ok" ? "All systems normal" : h === "degraded" ? "Map partly degraded" : "Reconnecting…"}</span>
+      </span>
+    </footer>
+  );
+}

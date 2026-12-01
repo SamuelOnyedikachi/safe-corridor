@@ -133,3 +133,12 @@ describe("dark map style", () => {
     expect(style.layers[0].paint["background-color"]).toBe("#fff");
   });
 });
+
+describe("public plate masking", () => {
+  it("hides the middle of a plate", async () => {
+    const { maskPlate } = await import("@/lib/liveMap");
+    expect(maskPlate("LSR-412-XA")).toBe("LSR-•••-XA");
+    expect(maskPlate("TST-1")).toBe("TST-•••");
+    expect(maskPlate("ABC123DE")).toBe("ABC•••DE");
+  });
+});

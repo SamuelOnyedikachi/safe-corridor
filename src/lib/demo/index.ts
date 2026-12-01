@@ -1,0 +1,250 @@
+import { and, eq, inArray, like, lt, or, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { bearing, pointAlong, type LngLat } from "@/lib/geo";
+import { tripCode } from "@/lib/codes";
+import { TOWNS } from "@/lib/towns";
+import CORRIDORS from "./routes.json";
+
+/**
+ * One-click demo activity. Everything it creates hangs off tenants with is_demo = true (plus is_demo risk corridors),
+ * so removeDemo() can never touch real operators, trips or corridors.
+ */
+
+type Corridor = { stops: string[]; km: number; minutes: number; path: LngLat[] };
+const ROUTES = CORRIDORS as unknown as Corridor[];
+
+export const DEMO_TIME_SCALE = () => Math.max(1, Number(process.env.DEMO_TIME_SCALE ?? 5));
+const PUBLIC_DELAY = () => Number(process.env.PUBLIC_DELAY_MINUTES ?? 30);
+
+const OPERATORS = [
+  { name: "Kogo Express", slug: "demo-kogo", state: "Lagos" },
+  { name: "Atlantic Line", slug: "demo-atlantic", state: "Lagos" },
+  { name: "Savannah Coaches", slug: "demo-savannah", state: "Kano" },
+  { name: "Delta Movers", slug: "demo-delta", state: "Rivers" },
+  { name: "Crossroads Transit", slug: "demo-crossroads", state: "Enugu" },
+  { name: "Plateau Eagle Motors", slug: "demo-plateau", state: "FCT" },
+  { name: "Harmattan Express", slug: "demo-harmattan", state: "Kaduna" },
+  { name: "Lagoon City Shuttle", slug: "demo-lagoon", state: "Lagos" },
+];
+/** corridor index → [operator indexes, vehicles per direction] */
+const ASSIGN: [number[], number][] = [
+  [[0, 7], 5], [[0, 1, 5], 5], [[1, 4], 5], [[2, 6], 4], [[3, 4], 3], [[5, 1], 3], [[4, 5], 3], [[5], 2], [[0], 2],
+  [[3], 2], [[3], 2], [[7], 2], [[3], 1], [[2], 2], [[5], 2], [[1], 1], [[4], 1],
+];
+const PLATE_PREFIX: Record<string, string[]> = {
+  Lagos: ["LSR", "KJA", "EKY", "AGL"], Abuja: ["ABJ", "BWR", "KUJ"], Enugu: ["ENU", "AGU"], Kano: ["KAN", "DAL"], "Port Harcourt": ["PHC", "RSH"],
+  Ibadan: ["IBD", "OYO"], Calabar: ["CAL"], "Benin City": ["BEN"], Akure: ["AKR"],
+};
+const KINDS = [
+  { kind: "minibus", model: "Toyota Hiace", seats: 14 }, { kind: "minibus", model: "Toyota Hiace", seats: 14 }, { kind: "bus", model: "Innoson IVM Caro", seats: 18 },
+  { kind: "coach", model: "Marcopolo coach", seats: 52 }, { kind: "car", model: "Toyota Sienna", seats: 7 }, { kind: "minibus", model: "Mercedes Sprinter", seats: 18 },
+];
+const ALPHA = "ABCDEFGHJKLMNPRSTUVWXYZ";
+
+/** Deterministic 0–1 value from a string, so a trip keeps the same pace on every tick. */
+export function hash01(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
+const paceOf = (tripId: string) => 0.82 + hash01(tripId) * 0.3;
+const town = (n: string) => TOWNS.find((t) => t.name === n)!;
+
+function band(a: LngLat, b: LngLat, w = 0.08): LngLat[] {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / len) * w, ny = (dx / len) * w;
+  const r = (p: number[]) => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))] as LngLat;
+  return [r([a[0] + nx, a[1] + ny]), r([b[0] + nx, b[1] + ny]), r([b[0] - nx, b[1] - ny]), r([a[0] - nx, a[1] - ny])];
+}
+
+export async function demoTenantIds(): Promise<string[]> {
+  return (await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.isDemo, true))).map((t) => t.id);
+}
+export async function demoActive() { return (await demoTenantIds()).length > 0; }
+
+async function uniqueCodes(n: number): Promise<string[]> {
+  const out = new Set<string>();
+  while (out.size < n) out.add(tripCode());
+  const taken = new Set((await db.select({ c: schema.trips.code }).from(schema.trips).where(inArray(schema.trips.code, [...out]))).map((r) => r.c));
+  return [...out].filter((c) => !taken.has(c)).concat(taken.size ? await uniqueCodes(taken.size) : []);
+}
+
+/** Adds demo operators, parks, routes, vehicles and moving trips. Idempotent: does nothing while demo data exists. */
+export async function addDemo(now = new Date()) {
+  const mine = await db.select({ id: schema.tenants.id }).from(schema.tenants).where(and(eq(schema.tenants.isDemo, true), like(schema.tenants.slug, "demo-%"))).limit(1);
+  if (mine.length) return { added: false, trips: 0 };
+  const scale = DEMO_TIME_SCALE();
+  const ops = await db.insert(schema.tenants).values(OPERATORS.map((o, i) => ({ name: o.name, slug: o.slug, type: "company" as const, state: o.state, phone: `23480300090${String(i).padStart(2, "0")}`, isDemo: true }))).returning();
+
+  const parkRows: (typeof schema.parks.$inferInsert)[] = [];
+  const seen = new Set<string>();
+  ASSIGN.forEach(([opIdx], ci) => {
+    const c = ROUTES[ci];
+    for (const end of [c.stops[0], c.stops[c.stops.length - 1]]) for (const oi of opIdx) {
+      const k = `${oi}:${end}`; if (seen.has(k)) continue; seen.add(k);
+      const t = town(end); const j = hash01(k) * 0.02 - 0.01;
+      parkRows.push({ tenantId: ops[oi].id, name: `${ops[oi].name} terminal, ${end}`, lat: t.at[1] + j, lon: t.at[0] - j, radiusM: 400 });
+    }
+  });
+  const parks = await db.insert(schema.parks).values(parkRows).returning();
+  const parkFor = (tenantId: string, townName: string) => parks.find((p) => p.tenantId === tenantId && p.name.endsWith(`, ${townName}`))?.id ?? null;
+
+  const routeRows: (typeof schema.routes.$inferInsert)[] = [];
+  ASSIGN.forEach(([opIdx], ci) => {
+    const c = ROUTES[ci];
+    for (const oi of opIdx) for (const dir of [1, -1]) {
+      const stops = dir === 1 ? c.stops : [...c.stops].reverse();
+      routeRows.push({ tenantId: ops[oi].id, name: `${stops[0]} – ${stops[stops.length - 1]}`, origin: stops[0], destination: stops[stops.length - 1], path: dir === 1 ? c.path : [...c.path].reverse(), bufferM: 1500, expectedMinutes: Math.max(50, Math.round(c.minutes / scale)), source: "demo" });
+    }
+  });
+  const routes = await db.insert(schema.routes).values(routeRows).returning();
+
+  const vehRows: (typeof schema.vehicles.$inferInsert)[] = [];
+  const plan: { routeId: string; tenantId: string; v: number }[] = [];
+  let n = 0;
+  ASSIGN.forEach(([opIdx, per], ci) => {
+    const c = ROUTES[ci];
+    const long = c.km > 400;
+    for (const r of routes.filter((r) => r.name === `${c.stops[0]} – ${c.stops[c.stops.length - 1]}` || r.name === `${c.stops[c.stops.length - 1]} – ${c.stops[0]}`)) {
+      if (!opIdx.some((oi) => ops[oi].id === r.tenantId)) continue;
+      const count = Math.max(1, Math.round(per / Math.max(1, opIdx.length / 1.5)));
+      for (let k = 0; k < count; k++) {
+        n++;
+        const kinds = long ? [KINDS[3], KINDS[2], KINDS[0], KINDS[5]] : [KINDS[0], KINDS[1], KINDS[4], KINDS[2], KINDS[5]];
+        const kd = kinds[n % kinds.length];
+        const pre = (PLATE_PREFIX[r.origin] ?? ["NGR"])[n % (PLATE_PREFIX[r.origin]?.length ?? 1)];
+        const plate = `${pre}-${String(100 + ((n * 137) % 900))}-${ALPHA[(n * 7) % ALPHA.length]}${ALPHA[(n * 11 + 3) % ALPHA.length]}`;
+        vehRows.push({ tenantId: r.tenantId, plate, kind: kd.kind, model: kd.model, seats: kd.seats });
+        plan.push({ routeId: r.id, tenantId: r.tenantId, v: vehRows.length - 1 });
+      }
+    }
+  });
+  const vehicles = await db.insert(schema.vehicles).values(vehRows).returning();
+  const codes = await uniqueCodes(plan.length);
+
+  const tripRows: (typeof schema.trips.$inferInsert)[] = [];
+  const nowMs = now.getTime();
+  plan.forEach((p, i) => {
+    const r = routes.find((x) => x.id === p.routeId)!;
+    const durMs = r.expectedMinutes * 60_000;
+    const roll = hash01(codes[i]);
+    const base = { tenantId: p.tenantId, vehicleId: vehicles[p.v].id, routeId: r.id, parkId: parkFor(p.tenantId, r.origin), code: codes[i] };
+    if (roll < 0.1) { tripRows.push({ ...base, status: "boarding", scheduledAt: new Date(nowMs + (1 + roll * 30) * 60_000), progress: 0 }); return; }
+    if (roll < 0.17) {
+      const arrivedAt = new Date(nowMs - (2 + roll * 40) * 60_000);
+      const end = r.path[r.path.length - 1];
+      tripRows.push({ ...base, status: "arrived", scheduledAt: new Date(arrivedAt.getTime() - durMs), departedAt: new Date(arrivedAt.getTime() - durMs), arrivedAt, progress: 1, lastLat: end[1], lastLon: end[0], lastFixAt: arrivedAt });
+      return;
+    }
+    const prog = 0.03 + hash01(codes[i] + "p") * 0.92;
+    // Pace is keyed on the trip id, which we only know after insert; use the nominal pace for the start time.
+    const departedAt = new Date(nowMs - prog * durMs);
+    tripRows.push({ ...base, status: "departed", scheduledAt: departedAt, departedAt, progress: prog });
+  });
+  const trips = await db.insert(schema.trips).values(tripRows).returning();
+
+  // Back-fill a position history so the delayed public view has something to show straight away.
+  const pos: (typeof schema.positions.$inferInsert)[] = [];
+  const windowStart = nowMs - (PUBLIC_DELAY() + 20) * 60_000;
+  for (const t of trips) {
+    if (t.status !== "departed" || !t.departedAt) continue;
+    const r = routes.find((x) => x.id === t.routeId)!;
+    const durMs = r.expectedMinutes * 60_000 / paceOf(t.id);
+    // Re-anchor so the trip's own pace gives the planned progress now.
+    const anchored = nowMs - (t.progress ?? 0) * durMs;
+    await db.update(schema.trips).set({ departedAt: new Date(anchored), scheduledAt: new Date(anchored) }).where(eq(schema.trips.id, t.id));
+    for (let at = Math.max(anchored, windowStart); at <= nowMs; at += 60_000) {
+      const f = Math.min(1, (at - anchored) / durMs);
+      const p = pointAlong(r.path as LngLat[], f), ahead = pointAlong(r.path as LngLat[], Math.min(1, f + 0.005));
+      pos.push({ vehicleId: t.vehicleId, tripId: t.id, at: new Date(at), lat: p[1], lon: p[0], speedKph: 68 + hash01(t.id + at) * 30, heading: bearing(p, ahead), source: "demo" });
+    }
+  }
+  for (let i = 0; i < pos.length; i += 2000) await db.insert(schema.positions).values(pos.slice(i, i + 2000));
+
+  const existing = new Set((await db.select({ name: schema.riskCorridors.name }).from(schema.riskCorridors)).map((c) => c.name));
+  const corr = [
+    { name: "Abuja–Kaduna highway (demo)", severity: "high" as const, polygon: band([7.33, 9.33], [7.42, 10.18], 0.09), signalLossMin: 5, longStopMin: 5, notes: "Demo advisory." },
+    { name: "Okene–Lokoja stretch (demo)", severity: "high" as const, polygon: band(town("Okene").at, town("Lokoja").at), signalLossMin: 8, longStopMin: 8, activeFromHour: 17, activeToHour: 7, notes: "Demo advisory. Night travel." },
+    { name: "Benin–Ore expressway (demo)", severity: "medium" as const, polygon: band(town("Benin City").at, town("Ore").at), signalLossMin: 10, longStopMin: 12, notes: "Demo advisory." },
+  ].filter((c) => !existing.has(c.name)).map((c) => ({ ...c, isDemo: true }));
+  if (corr.length) await db.insert(schema.riskCorridors).values(corr);
+
+  await advanceDemo(now);
+  return { added: true, trips: trips.length };
+}
+
+/** Deletes every demo row: demo tenants (cascading to their parks, routes, vehicles, trips, positions), demo corridors and demo users. */
+export async function removeDemo() {
+  const ids = await demoTenantIds();
+  if (ids.length) {
+    const tripIds = (await db.select({ id: schema.trips.id }).from(schema.trips).where(inArray(schema.trips.tenantId, ids))).map((t) => t.id);
+    await db.delete(schema.incidents).where(or(inArray(schema.incidents.tenantId, ids), inArray(schema.incidents.agencyTenantId, ids), tripIds.length ? inArray(schema.incidents.tripId, tripIds) : sql`false`));
+    await db.delete(schema.trips).where(inArray(schema.trips.tenantId, ids));
+  }
+  // Demo users: anyone (never a super admin) whose memberships are all in demo tenants, e.g. the logins from `npm run db:seed:demo`.
+  const onlyDemo = ids.length ? (await db.execute<{ id: string }>(sql`select m.user_id as id from memberships m join users u on u.id = m.user_id where u.is_super_admin = false group by m.user_id having bool_and(m.tenant_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}))`)).map((r) => r.id) : [];
+  const users = [...new Set(onlyDemo)];
+  if (users.length) {
+    await db.update(schema.auditLog).set({ actorUserId: null }).where(inArray(schema.auditLog.actorUserId, users));
+    await db.update(schema.incidentEvents).set({ actorUserId: null }).where(inArray(schema.incidentEvents.actorUserId, users));
+    await db.update(schema.incidents).set({ assignedUserId: null }).where(inArray(schema.incidents.assignedUserId, users));
+    await db.update(schema.riskCorridors).set({ updatedBy: null }).where(inArray(schema.riskCorridors.updatedBy, users));
+    await db.update(schema.corridorVersions).set({ changedBy: null }).where(inArray(schema.corridorVersions.changedBy, users));
+    await db.update(schema.passengers).set({ createdBy: null }).where(inArray(schema.passengers.createdBy, users));
+    await db.update(schema.trips).set({ driverUserId: null }).where(inArray(schema.trips.driverUserId, users));
+    await db.update(schema.agencyGrants).set({ grantedBy: null }).where(inArray(schema.agencyGrants.grantedBy, users));
+    await db.delete(schema.users).where(inArray(schema.users.id, users));
+  }
+  if (ids.length) await db.delete(schema.tenants).where(inArray(schema.tenants.id, ids));
+  const corr = await db.delete(schema.riskCorridors).where(eq(schema.riskCorridors.isDemo, true)).returning({ id: schema.riskCorridors.id });
+  return { tenants: ids.length, users: users.length, corridors: corr.length };
+}
+
+/** Called by the worker every tick: moves demo trips along their roads, lands them, and turns vehicles around. */
+export async function advanceDemo(now = new Date()) {
+  const ids = await demoTenantIds();
+  if (!ids.length) return 0;
+  const nowMs = now.getTime();
+  const rows = await db.select({ t: schema.trips, path: schema.routes.path, mins: schema.routes.expectedMinutes, origin: schema.routes.origin, destination: schema.routes.destination })
+    .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
+    .where(and(inArray(schema.trips.tenantId, ids), inArray(schema.trips.status, ["boarding", "departed", "arrived"])));
+  const posRows: (typeof schema.positions.$inferInsert)[] = [];
+  const busy = new Set(rows.filter((r) => r.t.status !== "arrived").map((r) => r.t.vehicleId));
+  let moved = 0;
+  const updates: Promise<unknown>[] = [];
+  for (const { t, path, mins } of rows) {
+    const p = path as LngLat[];
+    if (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) {
+      updates.push(db.update(schema.trips).set({ status: "departed", departedAt: now, progress: 0, lastLat: p[0][1], lastLon: p[0][0], lastFixAt: now }).where(eq(schema.trips.id, t.id)));
+      continue;
+    }
+    if (t.status === "departed" && t.departedAt) {
+      const durMs = mins * 60_000 / paceOf(t.id);
+      const f = (nowMs - t.departedAt.getTime()) / durMs;
+      if (f >= 1) {
+        const end = p[p.length - 1];
+        updates.push(db.update(schema.trips).set({ status: "arrived", arrivedAt: now, progress: 1, lastLat: end[1], lastLon: end[0], lastFixAt: now, lastSpeedKph: 0 }).where(eq(schema.trips.id, t.id)));
+        continue;
+      }
+      const pos = pointAlong(p, f), ahead = pointAlong(p, Math.min(1, f + 0.005));
+      const speed = Math.round(66 + hash01(t.id + Math.floor(nowMs / 60_000)) * 34), hd = bearing(pos, ahead);
+      updates.push(db.update(schema.trips).set({ lastLat: pos[1], lastLon: pos[0], lastHeading: hd, lastSpeedKph: speed, lastFixAt: now, progress: f, offRouteM: 15, stoppedSince: null }).where(eq(schema.trips.id, t.id)));
+      posRows.push({ vehicleId: t.vehicleId, tripId: t.id, at: now, lat: pos[1], lon: pos[0], speedKph: speed, heading: hd, source: "demo" });
+      moved++;
+      continue;
+    }
+    if (t.status === "arrived" && t.arrivedAt && nowMs - t.arrivedAt.getTime() > 4 * 60_000 && !busy.has(t.vehicleId)) {
+      // Turn the vehicle around on the operator's return route.
+      const [back] = await db.select().from(schema.routes).where(and(eq(schema.routes.tenantId, t.tenantId), eq(schema.routes.origin, rows.find((r) => r.t.id === t.id)!.destination), eq(schema.routes.destination, rows.find((r) => r.t.id === t.id)!.origin))).limit(1);
+      if (!back) continue;
+      busy.add(t.vehicleId);
+      const [code] = await uniqueCodes(1);
+      const [park] = await db.select({ id: schema.parks.id }).from(schema.parks).where(and(eq(schema.parks.tenantId, t.tenantId), sql`${schema.parks.name} like ${"%, " + back.origin}`)).limit(1);
+      updates.push(db.insert(schema.trips).values({ tenantId: t.tenantId, vehicleId: t.vehicleId, routeId: back.id, parkId: park?.id ?? null, code, status: "boarding", scheduledAt: new Date(nowMs + (1 + hash01(code) * 3) * 60_000), progress: 0 }));
+    }
+  }
+  await Promise.all(updates);
+  if (posRows.length) await db.insert(schema.positions).values(posRows);
+  // Keep demo history short, and drop finished demo trips after a while so the tables stay small.
+  const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
+  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - (PUBLIC_DELAY() + 60) * 60_000))));
+  const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - 3 * 3_600_000))));
+  await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
+  return moved;
+}
