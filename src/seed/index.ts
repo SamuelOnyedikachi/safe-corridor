@@ -15,8 +15,9 @@ export async function seedBase() {
     const [u] = await db.insert(schema.users).values({ username, displayName: process.env.SUPER_ADMIN_NAME || "Oluebube Ogbonnaya", passwordHash: await hashPassword(pw), isSuperAdmin: true }).returning();
     await db.insert(schema.memberships).values({ userId: u.id, tenantId: platform.id, role: "corridor_admin" }).onConflictDoNothing();
     console.log(`[seed] super admin '${username}' created`);
-  } else if (!existing.isSuperAdmin) {
-    await db.update(schema.users).set({ isSuperAdmin: true }).where(eq(schema.users.id, existing.id));
+  } else {
+    if (!existing.isSuperAdmin) await db.update(schema.users).set({ isSuperAdmin: true }).where(eq(schema.users.id, existing.id));
+    await db.insert(schema.memberships).values({ userId: existing.id, tenantId: platform.id, role: "corridor_admin" }).onConflictDoNothing();
   }
   return platform;
 }

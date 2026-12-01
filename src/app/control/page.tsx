@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Control room" };
 
 export default async function ControlPage() {
-  const v = await requireViewer((x) => isStaff(x) && !x.memberships.every((m) => m.role === "park_clerk" || m.role === "corridor_admin"), "/control");
+  const v = await requireViewer((x) => x.isSuperAdmin || (isStaff(x) && x.memberships.length > 0 && !x.memberships.every((m) => m.role === "park_clerk" || m.role === "corridor_admin")), "/control");
   const snap = await liveSnapshot(v);
   const room = v.isSuperAdmin ? "Super admin · all operators" : isCentral(v) ? "Central 24/7 room" : v.memberships.some((m) => m.role === "agency_officer") ? `${v.memberships.find((m) => m.role === "agency_officer")!.tenantName} · handed-over incidents` : `${v.memberships[0]?.tenantName} control room`;
   return (
