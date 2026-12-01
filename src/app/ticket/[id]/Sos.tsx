@@ -21,7 +21,7 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
         onPointerUp={() => { clearTimeout(timer.current); setState((s) => (s === "holding" ? "idle" : s)); }}
         onPointerLeave={() => { clearTimeout(timer.current); setState((s) => (s === "holding" ? "idle" : s)); }}
         disabled={state === "sending" || state === "sent"}
-        className={`h-24 w-24 select-none rounded-full text-lg font-extrabold text-white shadow-lg transition ${state === "holding" ? "scale-95 bg-alert pulse" : state === "sent" ? "bg-mute" : "bg-alert"}`}>
+        className={`h-24 w-24 select-none rounded-full text-lg font-semibold text-white shadow-lg transition ${state === "holding" ? "scale-95 bg-alert pulse" : state === "sent" ? "bg-mute" : "bg-alert"}`}>
         SOS
       </button>
       <p className="mt-2 text-xs text-ink/60">{state === "holding" ? "Keep holding…" : "Hold for 3 seconds to send a silent alert"}</p>

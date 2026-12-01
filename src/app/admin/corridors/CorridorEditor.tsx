@@ -28,7 +28,7 @@ export default function CorridorEditor({ config, corridors, routes }: { config: 
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="w-[380px] shrink-0 overflow-y-auto border-r border-line bg-panel p-4 text-snow">
-        <div className="mb-3 flex items-center justify-between"><h1 className="font-bold">Risk corridors</h1><button onClick={fresh} className="btn btn-safe !py-1.5 text-xs">New corridor</button></div>
+        <div className="mb-3 flex items-center justify-between"><h1 className="font-semibold">Risk corridors</h1><button onClick={fresh} className="btn btn-safe !py-1.5 text-xs">New corridor</button></div>
         {editing ? (
           <div className="space-y-3 rounded-xl bg-night p-3 ring-1 ring-line">
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name, e.g. Okene–Lokoja stretch" className="dark-field" />

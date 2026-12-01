@@ -19,7 +19,7 @@ const lagos = (iso: string) => new Intl.DateTimeFormat("en-NG", { hour: "2-digit
 
 function Countdown({ deadline, now }: { deadline: string; now: number }) {
   const s = Math.round((new Date(deadline).getTime() - now) / 1000);
-  if (s <= 0) return <span className="font-bold text-alert">overdue</span>;
+  if (s <= 0) return <span className="font-semibold text-alert">overdue</span>;
   return <span className="tabular">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
 }
 
@@ -120,13 +120,13 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} />
         <div className="pointer-events-none absolute left-3 top-3 z-10 flex gap-2">
           {stats.map(([l, n, c]) => (
-            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line"><div className={`text-lg font-bold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
+            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line"><div className={`text-lg font-semibold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
           ))}
         </div>
         {selected && (
           <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
             <div className="flex items-start justify-between">
-              <div><p className="text-xs text-snow/50">{selected.operator}</p><h2 className="text-lg font-bold tabular">{selected.code}</h2><p className="text-sm text-snow/70">{selected.plate} · {selected.origin} → {selected.destination}</p></div>
+              <div><p className="text-xs text-snow/50">{selected.operator}</p><h2 className="text-lg font-semibold tabular">{selected.code}</h2><p className="text-sm text-snow/70">{selected.plate} · {selected.origin} → {selected.destination}</p></div>
               <button onClick={() => setSel(null)} className="text-snow/50 hover:text-snow" aria-label="Close">✕</button>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">

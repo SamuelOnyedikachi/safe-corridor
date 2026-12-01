@@ -37,13 +37,13 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
         <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
             <p className="text-sm text-ink/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
-            <h1 className="text-2xl font-bold">{row.t.code} <span className="text-base font-medium text-ink/60">{row.r.origin} → {row.r.destination}</span></h1>
+            <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-ink/60">{row.r.origin} → {row.r.destination}</span></h1>
             <p className="text-sm text-ink/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}</p>
           </div>
           <TripControls tripId={id} status={row.t.status} />
         </section>
-        {open && <section className="card p-5"><h2 className="mb-4 font-bold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
-        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-bold">Manifest</h2><PaxList rows={rows} open={open} /></section>
+        {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
+        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} /></section>
       </main>
     </div>
   );

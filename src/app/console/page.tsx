@@ -28,24 +28,24 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       <StaffHeader v={v} active="/console" dark={false} />
       <main className="mx-auto max-w-5xl space-y-5 p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-2xl font-bold">{tenant.name}</h1>
+          <h1 className="mr-auto text-2xl font-semibold">{tenant.name}</h1>
           {owned.length > 1 && owned.map((o) => <a key={o.id} href={`/console?t=${o.id}`} className={`pill ${o.id === tenant.id ? "bg-ink text-white" : "bg-black/5"}`}>{o.name}</a>)}
         </div>
         <section className="card grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-5">
-          {[["Acknowledge within", `${s.ackSeconds / 60} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="label">{k}</p><p className="font-bold">{val}</p></div>)}
+          {[["Acknowledge within", `${s.ackSeconds / 60} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="label">{k}</p><p className="font-semibold">{val}</p></div>)}
         </section>
         <section className="card p-5">
-          <h2 className="mb-3 font-bold">Routes <span className="text-sm font-normal text-ink/50">road geometry from our company map</span></h2>
+          <h2 className="mb-3 font-semibold">Routes <span className="text-sm font-normal text-ink/50">road geometry from our company map</span></h2>
           <ul className="mb-4 divide-y divide-black/5 text-sm">{routes.map((r) => <li key={r.id} className="flex justify-between py-2"><span className="font-medium">{r.name}</span><span className="text-ink/60">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 60 * 10) / 10} h · buffer {r.bufferM} m · {r.source}</span></li>)}</ul>
           <RouteForm tenantId={tenant.id} towns={TOWNS.map((x) => x.name).sort()} />
         </section>
         <section className="card p-5">
-          <h2 className="mb-3 font-bold">Vehicles and trackers</h2>
+          <h2 className="mb-3 font-semibold">Vehicles and trackers</h2>
           <ul className="mb-4 divide-y divide-black/5 text-sm">{vehicles.map(({ v: veh, d }) => <li key={veh.id} className="flex justify-between py-2"><span><b>{veh.plate}</b> <span className="text-ink/60">{veh.model} · {veh.seats} seats</span></span><span className="text-ink/60">{d ? `${d.model} …${d.identifier.slice(-4)} · seen ${ago(d.lastSeenAt)}` : "Driver phone only"}</span></li>)}</ul>
           <VehicleForm tenantId={tenant.id} />
         </section>
         <section className="card p-5">
-          <h2 className="mb-3 font-bold">Drivers</h2>
+          <h2 className="mb-3 font-semibold">Drivers</h2>
           <ul className="mb-4 divide-y divide-black/5 text-sm">{drivers.map(({ u }) => <li key={u.id} className="flex justify-between py-2"><b>{u.displayName}</b><span className="text-ink/60">@{u.username}</span></li>)}</ul>
           <DriverForm tenantId={tenant.id} />
         </section>

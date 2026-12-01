@@ -26,7 +26,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
         <div className="card mt-5 overflow-hidden">
           <div className="bg-night p-5 text-snow">
             <p className="text-xs uppercase tracking-wider text-snow/50">{row.tenant}</p>
-            <h1 className="mt-1 text-2xl font-bold tabular">{row.trip.code}</h1>
+            <h1 className="mt-1 text-2xl font-semibold tabular">{row.trip.code}</h1>
             <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination}</p>
           </div>
           <div className="grid grid-cols-3 border-b border-dashed border-black/15 text-center text-sm">

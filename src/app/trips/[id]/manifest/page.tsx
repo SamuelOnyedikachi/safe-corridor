@@ -32,7 +32,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
     await audit(v.user.id, "manifest_denied", "trip", id, null, ip);
     return (
       <div className="min-h-screen"><StaffHeader v={v} dark={false} />
-        <main className="mx-auto max-w-lg p-6"><div className="card p-6"><h1 className="text-lg font-bold">Manifest locked</h1><p className="mt-2 text-sm text-ink/70">Passenger details for {row.t.code} open only to the operator, or to the central room and agencies during an active incident. This attempt was logged.</p><Link href="/control" className="btn btn-ink mt-4">Back</Link></div></main>
+        <main className="mx-auto max-w-lg p-6"><div className="card p-6"><h1 className="text-lg font-semibold">Manifest locked</h1><p className="mt-2 text-sm text-ink/70">Passenger details for {row.t.code} open only to the operator, or to the central room and agencies during an active incident. This attempt was logged.</p><Link href="/control" className="btn btn-ink mt-4">Back</Link></div></main>
       </div>
     );
   }
@@ -45,7 +45,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm text-ink/60">{row.tenant} · {row.plate} · Driver {row.driver ?? "—"}</p>
-            <h1 className="text-2xl font-bold">Manifest {row.t.code}</h1>
+            <h1 className="text-2xl font-semibold">Manifest {row.t.code}</h1>
             <p className="text-sm text-ink/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>
           </div>
           <p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-ink">Your view was recorded in the audit log. Do not copy or share passenger data.</p>
@@ -58,7 +58,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
                 const lv = levelInfo(p.verificationLevel);
                 return (
                   <tr key={p.id} className="border-t border-black/5">
-                    <td className="p-3 font-bold tabular">{p.seatNo}</td>
+                    <td className="p-3 font-semibold tabular">{p.seatNo}</td>
                     <td className="p-3"><div className="font-semibold">{decrypt(p.nameEnc)}</div><div className="text-xs text-ink/50">{p.ageBand ?? ""}{p.guardianSeat ? ` · with seat ${p.guardianSeat}` : ""}</div></td>
                     <td className="p-3 tabular">{decrypt(p.phoneEnc) || <span className="text-ink/40">no phone</span>}</td>
                     <td className="p-3"><div>{decrypt(p.nokNameEnc)} <span className="text-xs text-ink/50">{p.nokRelationship}</span></div><div className="tabular text-ink/70">{decrypt(p.nokPhoneEnc)}</div></td>

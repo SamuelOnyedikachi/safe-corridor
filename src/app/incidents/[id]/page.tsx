@@ -49,7 +49,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div>
             <Link href="/control" className="text-xs text-snow/50 hover:text-snow">← Control room</Link>
             <div className="mt-2 flex items-center gap-2"><span className={`pill capitalize ${statusColor}`}>{i.status.replace("_", " ")}</span><span className="pill bg-slate2 capitalize">{i.severity}</span>{i.silent && <span className="pill bg-slate2">silent alarm</span>}{i.legalHold && <span className="pill bg-amber/20 text-amber">legal hold</span>}</div>
-            <h1 className="mt-2 text-2xl font-bold">{TRIGGER_LABEL[i.trigger as Trigger]}</h1>
+            <h1 className="mt-2 text-2xl font-semibold">{TRIGGER_LABEL[i.trigger as Trigger]}</h1>
             <p className="text-sm text-snow/70">{row.tenant.name} · {row.plate}{row.model ? ` (${row.model})` : ""}{trip ? ` · ${trip.t.code} ${trip.r.origin} → ${trip.r.destination}` : ""}</p>
             <p className="mt-1 text-sm text-snow/50">{near ? `Near ${near.name}, ${near.state} · ` : ""}{point ? `${point[1].toFixed(5)}, ${point[0].toFixed(5)}` : "No position"}</p>
           </div>
@@ -62,7 +62,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <IncidentActions id={i.id} status={i.status} canOperate={operatorOk} agencies={agencies} handedTo={handedTo} />
           {trip && <Link href={`/trips/${trip.t.id}/manifest?incident=${i.id}`} className="btn btn-ghost w-full">Open passenger manifest (logged)</Link>}
           <div>
-            <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-bold uppercase tracking-wider text-snow/60">Timeline</h2><span className={`pill ${chainOk ? "bg-safe/20 text-safe" : "bg-alert text-white"}`}>{chainOk ? "Hash chain verified" : "Chain broken"}</span></div>
+            <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wider text-snow/60">Timeline</h2><span className={`pill ${chainOk ? "bg-safe/20 text-safe" : "bg-alert text-white"}`}>{chainOk ? "Hash chain verified" : "Chain broken"}</span></div>
             <ol className="relative space-y-3 border-l border-line pl-4">
               {events.map((e) => (
                 <li key={e.id} className="text-sm">

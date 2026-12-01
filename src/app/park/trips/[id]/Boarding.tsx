@@ -37,7 +37,7 @@ export function PaxList({ rows, open }: { rows: PaxRow[]; open: boolean }) {
     <ul className="divide-y divide-black/5">
       {rows.map((p) => (
         <li key={p.id} className="flex flex-wrap items-center gap-3 p-4">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink text-sm font-bold text-white tabular">{p.seatNo}</span>
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink text-sm font-semibold text-white tabular">{p.seatNo}</span>
           <div className="min-w-[180px] flex-1">
             <div className="font-semibold">{p.name} {p.ageBand && p.ageBand !== "adult" && <span className="pill bg-black/5 capitalize">{p.ageBand}</span>}</div>
             <div className="text-xs text-ink/60">{p.phone ?? "No phone"} · NOK {p.nokName} {p.nokPhone}</div>

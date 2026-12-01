@@ -63,12 +63,12 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     if (r.ok) { setPanic("idle"); setPin(""); setPinMsg(j.message); } else setPinMsg(j.error);
   };
 
-  if (!trip) return <div className="p-6 text-center"><h1 className="text-xl font-bold">No trip assigned</h1><p className="mt-2 text-ink/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
+  if (!trip) return <div className="p-6 text-center"><h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-ink/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
   return (
     <div className="flex flex-1 flex-col">
       <div className="bg-night p-4 text-snow">
         <p className="text-xs uppercase tracking-wider text-snow/50">{trip.plate} · <span className="capitalize">{trip.status}</span></p>
-        <h1 className="text-2xl font-bold tabular">{trip.code}</h1>
+        <h1 className="text-2xl font-semibold tabular">{trip.code}</h1>
         <p className="text-sm text-snow/70">{trip.origin} → {trip.destination}</p>
       </div>
       <div className="relative h-56 shrink-0">
@@ -80,12 +80,12 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
           {!sharing ? <button onClick={start} className="btn btn-safe">Start</button> : <span className="h-3 w-3 rounded-full bg-safe pulse" />}
         </div>
         {panic === "idle" && (
-          <button onClick={() => { setCount(10); setPanic("counting"); }} className="btn btn-alert h-28 w-full !rounded-2xl text-2xl font-extrabold">PANIC</button>
+          <button onClick={() => { setCount(10); setPanic("counting"); }} className="btn btn-alert h-28 w-full !rounded-2xl text-2xl font-semibold">PANIC</button>
         )}
         {panic === "counting" && (
           <div className="card p-5 text-center">
             <p className="text-sm text-ink/60">Sending silent alarm in</p>
-            <p className="text-5xl font-extrabold text-alert tabular">{count}</p>
+            <p className="text-5xl font-semibold text-alert tabular">{count}</p>
             <button onClick={() => setPanic("idle")} className="btn btn-ink mt-3 w-full">Stop. It was a mistake</button>
           </div>
         )}

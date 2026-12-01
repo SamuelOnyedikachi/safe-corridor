@@ -31,16 +31,16 @@ export default async function ParkPage() {
       <StaffHeader v={v} active="/park" dark={false} />
       <main className="mx-auto max-w-5xl space-y-6 p-5">
         <section className="card p-5">
-          <h1 className="mb-4 text-lg font-bold">New departure</h1>
+          <h1 className="mb-4 text-lg font-semibold">New departure</h1>
           <NewTripForm tenants={tenants} routes={routes} vehicles={vehicles} drivers={drivers} parks={parks} defaultAt={defaultAt} />
         </section>
         <section className="card overflow-hidden">
-          <h2 className="border-b border-black/5 p-4 font-bold">Departures, last 2 days</h2>
+          <h2 className="border-b border-black/5 p-4 font-semibold">Departures, last 2 days</h2>
           <ul>
             {trips.map(({ t, route, plate, pax }) => (
               <li key={t.id} className="border-b border-black/5 last:border-0">
                 <Link href={`/park/trips/${t.id}`} className="flex items-center gap-4 p-4 hover:bg-black/[.02]">
-                  <span className="w-24 font-bold tabular">{t.code}</span>
+                  <span className="w-24 font-semibold tabular">{t.code}</span>
                   <span className="flex-1"><span className="font-medium">{route}</span><span className="block text-xs text-ink/50">{plate} · {fmt(t.scheduledAt)} WAT</span></span>
                   <span className="text-sm tabular text-ink/60">{pax} pax</span>
                   <span className={`pill capitalize ${STATUS[t.status]}`}>{t.status}</span>

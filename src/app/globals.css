@@ -55,3 +55,7 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .sc-slide { animation: sc-slide .22s ease-out; }
 .sc-live ::-webkit-scrollbar { width: 6px; } .sc-live ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .sc-dot, .sc-pop, .sc-slide { animation: none; } }
+
+/* Natural headings: same font as body, medium weight, no squeezed letter spacing. */
+h1, h2, h3, h4, h5, h6 { font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.005em; }
+b, strong { font-weight: 600; }

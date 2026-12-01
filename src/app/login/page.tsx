@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center"><Logo light className="text-xl" /></div>
         <div className="card p-6">
-          <h1 className="mb-1 text-lg font-bold">Staff sign in</h1>
+          <h1 className="mb-1 text-lg font-semibold">Staff sign in</h1>
           <p className="mb-5 text-sm text-mute">Control rooms, park clerks, drivers and agencies.</p>
           <LoginForm next={next} />
         </div>
