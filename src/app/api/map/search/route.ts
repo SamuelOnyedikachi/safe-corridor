@@ -1,11 +1,12 @@
+import { getActiveViewer } from "@/lib/guard";
 import { NextResponse, type NextRequest } from "next/server";
-import { getViewer } from "@/lib/auth";
+
 import { isStaff } from "@/lib/permissions";
 import { search } from "@/lib/map/company";
 import { TOWNS } from "@/lib/towns";
 
 export async function GET(req: NextRequest) {
-  if (!isStaff(await getViewer())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isStaff(await getActiveViewer())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
   if (q.length < 2) return NextResponse.json({ results: [] });
   try { return NextResponse.json({ results: (await search(q)).slice(0, 10), source: "company" }); }

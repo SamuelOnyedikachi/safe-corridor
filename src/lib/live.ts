@@ -1,4 +1,5 @@
 import { db, schema } from "@/db";
+import { activeAdvisories, ADVISORY_KINDS, type AdvisoryKind } from "./advisories";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Viewer } from "./auth";
 import { agencyIds, isCentral, tenantIdsWith, OPERATOR_ROLES } from "./permissions";
@@ -59,6 +60,7 @@ export async function liveSnapshot(v: Viewer) {
   for (const x of incidents) if (x.i.tripId) incByTrip.set(x.i.tripId, x.i.severity === "high" ? "alert" : incByTrip.get(x.i.tripId) ?? "warn");
 
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
+  const advisories = await activeAdvisories();
   const now = Date.now();
   return {
     at: new Date().toISOString(),
@@ -79,6 +81,7 @@ export async function liveSnapshot(v: Viewer) {
       plate, operator: tenant, tripCode, tripId: i.tripId, lat: i.lat, lon: i.lon,
     })),
     corridors: corridors.map((c) => ({ id: c.id, name: c.name, severity: c.severity, polygon: c.polygon })),
+    advisories: advisories.map((a) => ({ id: a.id, kind: a.kind, title: a.title, severity: a.severity, area: a.area, color: (ADVISORY_KINDS[a.kind as AdvisoryKind] ?? ADVISORY_KINDS.other).color, shapes: a.shapes, expiresAt: a.expiresAt?.toISOString() ?? null })),
   };
 }
 export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;

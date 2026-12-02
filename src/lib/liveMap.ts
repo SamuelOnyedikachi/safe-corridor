@@ -5,7 +5,8 @@ import { isStaff } from "./permissions";
 import { scopeFor } from "./live";
 import { distanceToPath, pathLengthM, pointAlong, simplify, type LngLat } from "./geo";
 import { nearestTown } from "./towns";
-import { PUBLIC_DELAY_MIN } from "./publicStatus";
+import { getSettings } from "./settings";
+import { activeAdvisories, ADVISORY_KINDS, isAdvisoryKind, publicAdvisory } from "./advisories";
 
 /**
  * Feed for the map-first home page. The server decides, per viewer and per vehicle, whether a vehicle is shown live or delayed:
@@ -25,7 +26,8 @@ export interface FeedVehicle {
   speedKph: number | null; off: LngLat | null; asOf: string; estimated: boolean;
 }
 export interface FeedRoute { id: string; origin: string; destination: string; path: LngLat[] }
-export interface FeedAdvisory { id: string; name: string; severity: "low" | "medium" | "high"; area: string; hours: string | null; center: LngLat; polygon: LngLat[] | null; notes: string | null }
+/** `kind` is "zone" for a standing risk zone, or a live road advisory kind (roadblock, flood, ...). Shapes are for staff only. */
+export interface FeedAdvisory { id: string; name: string; kind: string; kindLabel: string; color: string | null; severity: "low" | "medium" | "high"; area: string; hours: string | null; until: string | null; center: LngLat; polygon: LngLat[] | null; shapes: GeoJSON.FeatureCollection | null; notes: string | null }
 export interface Feed {
   at: string;
   viewer: { mode: "live" | "delayed" | "mixed"; delayMin: number; staff: boolean; superAdmin: boolean; name: string | null };
@@ -43,8 +45,8 @@ interface ModelTrip {
   live: Pt[]; delayed: Pt[]; incident: "warn" | "alert" | null;
 }
 interface Model {
-  at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[];
-  parks: { name: string; lon: number; lat: number }[]; tripsToday: number; arrivedToday: number; demo: boolean;
+  at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[]; road: (typeof schema.advisories.$inferSelect)[];
+  parks: { name: string; lon: number; lat: number }[]; tripsToday: number; arrivedToday: number; demo: boolean; delayMin: number;
 }
 
 const simplified = new Map<string, LngLat[]>();
@@ -75,7 +77,8 @@ async function lastTwo(ids: string[], cutoff: Date) {
 }
 
 async function buildModel(now = new Date()): Promise<Model> {
-  const delayMs = PUBLIC_DELAY_MIN * 60_000;
+  const delayMin = (await getSettings()).publicDelayMin;
+  const delayMs = delayMin * 60_000;
   const recent = new Date(now.getTime() - delayMs - 30 * 60_000);
   const rows = await db.select({
     t: schema.trips, plate: schema.vehicles.plate, kind: schema.vehicles.kind, model: schema.vehicles.model, operator: schema.tenants.name, r: schema.routes,
@@ -107,12 +110,13 @@ async function buildModel(now = new Date()): Promise<Model> {
     };
   });
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
+  const road = await activeAdvisories(now);
   const parks = (await db.select({ name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat }).from(schema.parks).limit(500));
   const midnight = lagosMidnight(now);
   const [{ n: tripsToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(sql`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt}) >= ${midnight.toISOString()} and ${schema.trips.status} <> 'cancelled'`);
   const [{ n: arrivedToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(eq(schema.trips.status, "arrived"), gt(schema.trips.arrivedAt, midnight)));
   const [demo] = await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.isDemo, true)).limit(1);
-  return { at: now.getTime(), trips, incidentTrips, corridors, parks, tripsToday, arrivedToday, demo: !!demo };
+  return { at: now.getTime(), trips, incidentTrips, corridors, road, parks, tripsToday, arrivedToday, demo: !!demo, delayMin };
 }
 
 let cached: { at: number; p: Promise<Model> } | null = null;
@@ -138,8 +142,8 @@ export function maskPlate(p: string) {
 const fmtTime = (ms: number) => new Date(ms).toISOString();
 const hourFloor = (ms: number) => { const d = new Date(ms); d.setUTCMinutes(0, 0, 0); return d.getTime(); };
 
-function vehicleFor(t: ModelTrip, live: boolean, nowMs: number): FeedVehicle {
-  const delayMs = PUBLIC_DELAY_MIN * 60_000;
+function vehicleFor(t: ModelTrip, live: boolean, nowMs: number, delayMin: number): FeedVehicle {
+  const delayMs = delayMin * 60_000;
   const asOfMs = live ? nowMs : nowMs - delayMs;
   const durMs = Math.max(1, t.expectedMinutes) * 60_000;
   const nominal = 1 / (durMs / 1000);
@@ -202,7 +206,7 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
   for (const t of m.trips) {
     const live = canLive(t);
     if (live) liveN++;
-    vehicles.push(vehicleFor(t, live, nowMs));
+    vehicles.push(vehicleFor(t, live, nowMs, m.delayMin));
     if (!routes[t.routeId]) routes[t.routeId] = { id: t.routeId, origin: t.origin, destination: t.destination, path: simplePath(t.routeId, t.path) };
   }
   const pairs = new Map<string, { name: string; count: number; routeIds: Set<string> }>();
@@ -220,12 +224,20 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
     const area = [...new Set(ends)].join(" – ");
     const hours = c.activeFromHour != null && c.activeToHour != null ? `${String(c.activeFromHour).padStart(2, "0")}:00–${String(c.activeToHour).padStart(2, "0")}:00` : null;
     const activeNow = c.activeFromHour == null || c.activeToHour == null ? true : c.activeFromHour <= c.activeToHour ? hourNow >= c.activeFromHour && hourNow < c.activeToHour : hourNow >= c.activeFromHour || hourNow < c.activeToHour;
-    return { id: c.id, name: c.name, severity: c.severity, area: area + (activeNow ? "" : " (not active now)"), hours, center: centroid(poly), polygon: staff ? poly : null, notes: staff ? c.notes : null };
-  }).sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "high" ? -1 : b.severity === "high" ? 1 : 0));
+    return { id: c.id, name: c.name, kind: "zone", kindLabel: "Risk zone", color: null, severity: c.severity, area: area + (activeNow ? "" : " (not active now)"), hours, until: null, center: centroid(poly), polygon: staff ? poly : null, shapes: null, notes: staff ? c.notes : null } as FeedAdvisory;
+  });
+  const roadAdv: FeedAdvisory[] = m.road.filter((a) => staff || a.isPublic).map((a) => {
+    const k = isAdvisoryKind(a.kind) ? ADVISORY_KINDS[a.kind] : ADVISORY_KINDS.other;
+    const p = publicAdvisory(a);
+    return { id: a.id, name: a.title, kind: a.kind, kindLabel: k.label, color: k.color, severity: a.severity, area: a.area ?? "", hours: null, until: p.until,
+      center: staff ? [a.centerLon, a.centerLat] : p.center, polygon: null, shapes: staff ? (a.shapes as unknown as GeoJSON.FeatureCollection) : null, notes: staff ? a.details : null };
+  });
+  advisories.unshift(...roadAdv);
+  advisories.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "high" ? -1 : b.severity === "high" ? 1 : 0));
   const moving = vehicles.filter((x) => x.status === "on_route" || x.status === "delayed");
   return {
     at: new Date(nowMs).toISOString(),
-    viewer: { mode: liveN === 0 ? "delayed" : liveN === m.trips.length || scope?.all ? "live" : "mixed", delayMin: PUBLIC_DELAY_MIN, staff, superAdmin: !!v?.isSuperAdmin, name: v?.user.displayName ?? null },
+    viewer: { mode: liveN === 0 ? "delayed" : liveN === m.trips.length || scope?.all ? "live" : "mixed", delayMin: m.delayMin, staff, superAdmin: !!v?.isSuperAdmin, name: v?.user.displayName ?? null },
     vehicles, routes, parks: m.parks,
     advisories,
     busiest: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 6).map((p) => ({ name: p.name, count: p.count, routeIds: [...p.routeIds] })),

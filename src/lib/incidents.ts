@@ -5,6 +5,7 @@ import { SEVERITY, settingsOf, nextEscalation, type Trigger } from "./rules";
 import { decrypt } from "./crypto";
 import { enqueue } from "./sms";
 import { nearestTown } from "./towns";
+import { getSettings } from "./settings";
 
 const ACTIVE = ["open", "acknowledged", "confirmed"] as const;
 
@@ -53,6 +54,13 @@ async function tenantHasOperators(tenantId: string) {
   return rows.length > 0;
 }
 
+/** Which room gets a new alarm: the organisation's choice, or (auto) its own room only if it has control operators. */
+export async function owningRoomFor(controlRoom: string, tenantId: string): Promise<"operator" | "central"> {
+  if (controlRoom === "central") return "central";
+  if (controlRoom === "own") return "operator";
+  return (await tenantHasOperators(tenantId)) ? "operator" : "central";
+}
+
 /** Creates an incident, or adds to the open one for the same trip and trigger (no duplicate alarms). */
 export async function raiseIncident(a: { tripId: string | null; vehicleId: string; tenantId: string; trigger: Trigger; lat?: number | null; lon?: number | null; data?: Record<string, unknown>; actorUserId?: string | null; silent?: boolean }) {
   const conds = [eq(schema.incidents.vehicleId, a.vehicleId), eq(schema.incidents.trigger, a.trigger), inArray(schema.incidents.status, [...ACTIVE])];
@@ -62,8 +70,9 @@ export async function raiseIncident(a: { tripId: string | null; vehicleId: strin
     return { incident: existing, created: false };
   }
   const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, a.tenantId));
-  const s = settingsOf(tenant?.settings);
-  const owningRoom = (await tenantHasOperators(a.tenantId)) ? "operator" : "central";
+  const ps = await getSettings();
+  const s = settingsOf(tenant?.settings, ps.defaultAckSeconds);
+  const owningRoom = await owningRoomFor(tenant?.controlRoom ?? "auto", a.tenantId);
   const silent = a.silent ?? (a.trigger === "duress" || a.trigger === "panic");
   const [inc] = await db.insert(schema.incidents).values({
     tenantId: a.tenantId, tripId: a.tripId, vehicleId: a.vehicleId, trigger: a.trigger, severity: SEVERITY[a.trigger],
@@ -146,13 +155,14 @@ export async function runEscalations(now = new Date()) {
   const open = await db.select({ i: schema.incidents, settings: schema.tenants.settings, phone: schema.tenants.phone, tenantName: schema.tenants.name })
     .from(schema.incidents).innerJoin(schema.tenants, eq(schema.tenants.id, schema.incidents.tenantId)).where(eq(schema.incidents.status, "open"));
   let n = 0;
+  const ps = await getSettings();
   for (const row of open) {
-    const step = nextEscalation(row.i, now, settingsOf(row.settings).ackSeconds);
+    const step = nextEscalation(row.i, now, settingsOf(row.settings, ps.defaultAckSeconds).ackSeconds, ps);
     if (!step) continue;
     await db.update(schema.incidents).set({ escalationLevel: step.level, ackDeadline: step.nextDeadline, owningRoom: step.action === "escalate_central" ? "central" : row.i.owningRoom }).where(eq(schema.incidents.id, row.i.id));
     if (step.action === "escalate_central") await appendEvent(row.i.id, "escalated", null, "Not acknowledged in time. Central 24/7 room now owns this incident.");
     else {
-      await appendEvent(row.i.id, step.action === "page_managers" ? "paged_managers" : "reminder", null, "Still not acknowledged. Duty managers paged.");
+      await appendEvent(row.i.id, step.action === "page_managers" ? "paged_managers" : "reminder", null, step.action === "page_managers" ? "Still not acknowledged. Duty managers paged." : "Still not acknowledged. Reminder sent.");
       if (row.phone) await enqueue({ to: row.phone, purpose: "page_manager", incidentId: row.i.id, body: `Safe Corridor ALERT for ${row.tenantName}: ${TRIGGER_LABEL[row.i.trigger]} not acknowledged. Open the control room now.` });
     }
     n++;

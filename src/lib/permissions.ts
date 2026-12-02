@@ -33,3 +33,47 @@ export function homeFor(v: Viewer): string {
   if (roles.has("corridor_admin")) return "/admin/corridors";
   return "/";
 }
+
+/* ---------- Admin scoping (organisations and staff) ---------- */
+
+export type TenantType = "platform" | "company" | "park" | "fleet" | "agency";
+/** Which roles make sense on which kind of organisation. */
+export const ROLES_FOR_TYPE: Record<TenantType, Role[]> = {
+  platform: ["central_operator", "corridor_admin"],
+  company: ["owner_admin", "control_operator", "park_clerk", "driver"],
+  park: ["owner_admin", "control_operator", "park_clerk", "driver"],
+  fleet: ["owner_admin", "control_operator", "park_clerk", "driver"],
+  agency: ["agency_officer"],
+};
+/** Roles an operator's own admin may hand out inside their organisation. Drivers are added on the Fleet page (they need PINs). */
+export const OWNER_ASSIGNABLE: Role[] = ["owner_admin", "control_operator", "park_clerk"];
+
+export const isSuper = (v: Viewer | null) => !!v?.isSuperAdmin;
+/** null = every organisation (super admin); otherwise the organisations this viewer administers. */
+export function adminTenantIds(v: Viewer): string[] | null { return v.isSuperAdmin ? null : tenantIdsWith(v, ["owner_admin"]); }
+export const canAdminister = (v: Viewer | null) => !!v && (v.isSuperAdmin || tenantIdsWith(v, ["owner_admin"]).length > 0);
+export function canAdminTenant(v: Viewer, tenantId: string) { const ids = adminTenantIds(v); return ids === null || ids.includes(tenantId); }
+
+/** May this viewer give `role` on an organisation of `type` with id `tenantId`? */
+export function canAssignRole(v: Viewer, tenant: { id: string; type: TenantType }, role: Role): boolean {
+  if (!ROLES_FOR_TYPE[tenant.type]?.includes(role)) return false;
+  if (v.isSuperAdmin) return true;
+  return tenantIdsWith(v, ["owner_admin"]).includes(tenant.id) && OWNER_ASSIGNABLE.includes(role);
+}
+
+/** May this viewer manage (reset, suspend) a user with these memberships? Owner admins only when every membership is inside their organisations. */
+export function canManageUser(v: Viewer, target: { id: string; isSuperAdmin: boolean; memberships: { tenantId: string }[] }): boolean {
+  if (target.id === v.user.id) return false; // use My account for yourself
+  if (target.isSuperAdmin) return false;
+  if (v.isSuperAdmin) return true;
+  const mine = tenantIdsWith(v, ["owner_admin"]);
+  return target.memberships.length > 0 && target.memberships.every((m) => mine.includes(m.tenantId));
+}
+
+/** Who may draw live advisories and manage landmarks: corridor admins, the central room and the super admin. */
+export const canManageAdvisories = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role === "corridor_admin" || m.role === "central_operator"));
+/** Who may see reports: operator admins (own fleet), central and the super admin. */
+export const canSeeReports = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role === "owner_admin" || m.role === "central_operator"));
+/** Roles that must use two-step sign-in when the platform requires it. */
+export const TWO_FACTOR_ROLES: Role[] = ["owner_admin", "control_operator", "central_operator", "corridor_admin", "agency_officer"];
+export const needs2fa = (v: Viewer) => v.isSuperAdmin || v.memberships.some((m) => TWO_FACTOR_ROLES.includes(m.role));

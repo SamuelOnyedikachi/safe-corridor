@@ -4,6 +4,8 @@ import { bearing, pointAlong, type LngLat } from "@/lib/geo";
 import { tripCode } from "@/lib/codes";
 import { TOWNS } from "@/lib/towns";
 import CORRIDORS from "./routes.json";
+import { getSettings } from "@/lib/settings";
+import { generateScheduledTrips } from "@/lib/schedules";
 
 /**
  * One-click demo activity. Everything it creates hangs off tenants with is_demo = true (plus is_demo risk corridors),
@@ -14,7 +16,7 @@ type Corridor = { stops: string[]; km: number; minutes: number; path: LngLat[] }
 const ROUTES = CORRIDORS as unknown as Corridor[];
 
 export const DEMO_TIME_SCALE = () => Math.max(1, Number(process.env.DEMO_TIME_SCALE ?? 5));
-const PUBLIC_DELAY = () => { const n = Number.parseInt(String(process.env.PUBLIC_DELAY_MINUTES ?? "").trim(), 10); return Number.isFinite(n) && n > 0 ? n : 30; };
+const PUBLIC_DELAY = async () => (await getSettings()).publicDelayMin;
 
 const OPERATORS = [
   { name: "Kogo Express", slug: "demo-kogo", state: "Lagos" },
@@ -141,7 +143,7 @@ export async function addDemo(now = new Date()) {
 
   // Back-fill a position history so the delayed public view has something to show straight away.
   const pos: (typeof schema.positions.$inferInsert)[] = [];
-  const windowStart = nowMs - (PUBLIC_DELAY() + 20) * 60_000;
+  const windowStart = nowMs - ((await PUBLIC_DELAY()) + 20) * 60_000;
   for (const t of trips) {
     if (t.status !== "departed" || !t.departedAt) continue;
     const r = routes.find((x) => x.id === t.routeId)!;
@@ -164,6 +166,8 @@ export async function addDemo(now = new Date()) {
     { name: "Benin–Ore expressway (demo)", severity: "medium" as const, polygon: band(town("Benin City").at, town("Ore").at), signalLossMin: 10, longStopMin: 12, notes: "Demo advisory." },
   ].filter((c) => !existing.has(c.name)).map((c) => ({ ...c, isDemo: true }));
   if (corr.length) await db.insert(schema.riskCorridors).values(corr);
+  await addDemoMapData();
+  await addDemoSchedules(now);
 
   await advanceDemo(now);
   return { added: true, trips: trips.length };
@@ -193,7 +197,58 @@ export async function removeDemo() {
   }
   if (ids.length) await db.delete(schema.tenants).where(inArray(schema.tenants.id, ids));
   const corr = await db.delete(schema.riskCorridors).where(eq(schema.riskCorridors.isDemo, true)).returning({ id: schema.riskCorridors.id });
-  return { tenants: ids.length, users: users.length, corridors: corr.length };
+  const lm = await db.delete(schema.landmarks).where(eq(schema.landmarks.isDemo, true)).returning({ id: schema.landmarks.id });
+  const adv = await db.delete(schema.advisories).where(eq(schema.advisories.isDemo, true)).returning({ id: schema.advisories.id });
+  return { tenants: ids.length, users: users.length, corridors: corr.length, landmarks: lm.length, advisories: adv.length };
+}
+
+/**
+ * Made-up landmarks and advisories so the "nearest help" panel and the advisory layers have something to show in a demo.
+ * Every name starts with "DEMO", the source says it is invented, and removeDemo() deletes them. They are not real facilities.
+ */
+export async function addDemoMapData() {
+  const have = await db.select({ id: schema.landmarks.id }).from(schema.landmarks).where(eq(schema.landmarks.isDemo, true)).limit(1);
+  if (!have.length) {
+    const kinds = [["police", "Police post", 0.012, 0.008], ["hospital", "General hospital", -0.01, 0.014], ["frsc", "FRSC unit", 0.018, -0.011], ["fuel", "Fuel station", -0.006, -0.016]] as const;
+    const towns = ["Lokoja", "Okene", "Abaji", "Benin City", "Ore", "Ibadan", "Kaduna", "Zaria", "Onitsha", "Enugu", "Jos", "Ilorin", "Mokwa", "Kano"].map((n) => TOWNS.find((t) => t.name === n)).filter((t): t is (typeof TOWNS)[number] => !!t);
+    await db.insert(schema.landmarks).values(towns.flatMap((t) => kinds.map(([kind, label, dx, dy]) => ({
+      kind, name: `DEMO ${label}, ${t.name}`, lat: Number((t.at[1] + dy).toFixed(5)), lon: Number((t.at[0] + dx).toFixed(5)), state: null, phone: null,
+      notes: "Invented for the demo. Not a real facility.", source: "Demo data (invented)", isDemo: true,
+    }))));
+  }
+  const advHave = await db.select({ id: schema.advisories.id }).from(schema.advisories).where(eq(schema.advisories.isDemo, true)).limit(1);
+  const lok = town("Lokoja"), oke = town("Okene");
+  if (!advHave.length && lok && oke) {
+    const mid: LngLat = [(lok.at[0] + oke.at[0]) / 2, (lok.at[1] + oke.at[1]) / 2];
+    const sq = (c: LngLat, d: number) => [[c[0] - d, c[1] - d], [c[0] + d, c[1] - d], [c[0] + d, c[1] + d], [c[0] - d, c[1] + d], [c[0] - d, c[1] - d]];
+    await db.insert(schema.advisories).values([
+      { kind: "flood", title: "DEMO Flooding on the Lokoja approach", details: "Demo advisory. Water over one lane.", severity: "medium", isDemo: true, centerLon: lok.at[0] + 0.02, centerLat: lok.at[1] - 0.03, area: "Lokoja",
+        shapes: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [sq([lok.at[0] + 0.02, lok.at[1] - 0.03], 0.015)] }, properties: { tool: "polygon", color: "#4EA8FF" } }] } },
+      { kind: "roadblock", title: "DEMO Checkpoint queue", details: "Demo advisory. Expect 30 minute delays.", severity: "low", isDemo: true, centerLon: mid[0], centerLat: mid[1], area: "Okene – Lokoja",
+        shapes: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: mid }, properties: { tool: "marker", marker: "barricade", color: "#F59E3B", text: "Checkpoint" } }] } },
+    ]);
+  }
+}
+
+/** A few recurring demo departures so the departures board and schedules page have something to show. Removed with the demo tenants. */
+export async function addDemoSchedules(now = new Date()) {
+  const ids = await demoTenantIds();
+  if (!ids.length) return 0;
+  const have = await db.select({ id: schema.schedules.id }).from(schema.schedules).where(inArray(schema.schedules.tenantId, ids)).limit(1);
+  if (have.length) return 0;
+  const today = new Date(now.getTime() + 3_600_000).toISOString().slice(0, 10);
+  const values: (typeof schema.schedules.$inferInsert)[] = [];
+  for (const tid of ids.slice(0, 5)) {
+    const routes = await db.select().from(schema.routes).where(eq(schema.routes.tenantId, tid)).limit(2);
+    const vehicles = await db.select().from(schema.vehicles).where(eq(schema.vehicles.tenantId, tid)).limit(4);
+    const parks = await db.select().from(schema.parks).where(eq(schema.parks.tenantId, tid));
+    routes.forEach((r, i) => ["06:30", "09:00", "13:30", "17:00"].forEach((tm, k) => {
+      const veh = vehicles[(i * 2 + k) % Math.max(1, vehicles.length)];
+      if (veh) values.push({ tenantId: tid, routeId: r.id, vehicleId: veh.id, parkId: parks.find((p) => p.name.endsWith(", " + r.origin))?.id ?? null, departTime: tm, days: k === 3 ? "12345" : "1234567", validFrom: today, notes: "Demo schedule" });
+    }));
+  }
+  if (values.length) await db.insert(schema.schedules).values(values);
+  return generateScheduledTrips(now);
 }
 
 /** Called by the worker every tick: moves demo trips along their roads, lands them, and turns vehicles around. */
@@ -208,6 +263,14 @@ export async function advanceDemo(now = new Date()) {
   const busy = new Set(rows.filter((r) => r.t.status !== "arrived").map((r) => r.t.vehicleId));
   let moved = 0;
   const updates: Promise<unknown>[] = [];
+  // Scheduled demo departures: start boarding 20 minutes before departure when the vehicle is free, otherwise post a delay.
+  const due = await db.select().from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "scheduled"), lt(schema.trips.scheduledAt, new Date(nowMs + 20 * 60_000))));
+  for (const t of due) {
+    const at = t.delayedUntil ?? t.scheduledAt;
+    if (at.getTime() > nowMs + 20 * 60_000) continue;
+    if (!busy.has(t.vehicleId)) { busy.add(t.vehicleId); updates.push(db.update(schema.trips).set({ status: "boarding", scheduledAt: at.getTime() < nowMs ? new Date(nowMs + 10 * 60_000) : at }).where(eq(schema.trips.id, t.id))); }
+    else if (!t.delayedUntil || t.delayedUntil.getTime() < nowMs) updates.push(db.update(schema.trips).set({ delayedUntil: new Date(Math.max(nowMs, t.scheduledAt.getTime()) + 45 * 60_000), delayReason: "Vehicle not ready" }).where(eq(schema.trips.id, t.id)));
+  }
   for (const { t, path, mins } of rows) {
     const p = path as LngLat[];
     if (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) {
@@ -243,7 +306,7 @@ export async function advanceDemo(now = new Date()) {
   if (posRows.length) await db.insert(schema.positions).values(posRows);
   // Keep demo history short, and drop finished demo trips after a while so the tables stay small.
   const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
-  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - (PUBLIC_DELAY() + 60) * 60_000))));
+  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - ((await PUBLIC_DELAY()) + 60) * 60_000))));
   const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - 3 * 3_600_000))));
   await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
   return moved;

@@ -1,55 +1,176 @@
-import { eq, inArray } from "drizzle-orm";
+import Link from "next/link";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { tenantIdsWith } from "@/lib/permissions";
 import { settingsOf } from "@/lib/rules";
+import { getSettings } from "@/lib/settings";
 import { TOWNS } from "@/lib/towns";
-import { StaffHeader } from "@/components/StaffHeader";
-import { RouteForm, VehicleForm, DriverForm } from "./Forms";
+import { AdminPage, Panel, Badge, Field, Empty } from "@/components/admin/ui";
+import { ActionForm } from "@/components/admin/ActionForm";
+import * as A from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fleet & routes" };
 const ago = (d: Date | null) => !d ? "never" : `${Math.round((Date.now() - d.getTime()) / 60000)} min ago`;
+const towns = TOWNS.map((x) => x.name).sort();
 
-export default async function ConsolePage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
+export default async function ConsolePage({ searchParams }: { searchParams: Promise<{ t?: string; show?: string }> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || tenantIdsWith(x, ["owner_admin"]).length > 0, "/console");
-  const owned = v.isSuperAdmin ? await db.select().from(schema.tenants).where(inArray(schema.tenants.type, ["company", "park", "fleet"])) : await db.select().from(schema.tenants).where(inArray(schema.tenants.id, tenantIdsWith(v, ["owner_admin"])));
-  const { t } = await searchParams;
+  const owned = v.isSuperAdmin ? await db.select().from(schema.tenants).where(inArray(schema.tenants.type, ["company", "park", "fleet"])).orderBy(asc(schema.tenants.isDemo), asc(schema.tenants.name)) : await db.select().from(schema.tenants).where(inArray(schema.tenants.id, tenantIdsWith(v, ["owner_admin"])));
+  const { t, show } = await searchParams;
+  const all = show === "all";
   const tenant = owned.find((x) => x.id === t) ?? owned[0];
-  if (!tenant) return <div><StaffHeader v={v} dark={false} /><p className="p-6">No operator.</p></div>;
-  const [vehicles, routes, drivers] = await Promise.all([
-    db.select({ v: schema.vehicles, d: schema.devices }).from(schema.vehicles).leftJoin(schema.devices, eq(schema.devices.vehicleId, schema.vehicles.id)).where(eq(schema.vehicles.tenantId, tenant.id)),
-    db.select().from(schema.routes).where(eq(schema.routes.tenantId, tenant.id)),
-    db.select({ u: schema.users }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.tenantId, tenant.id)),
+  if (!tenant) return <AdminPage v={v} active="/console" title="Fleet & routes"><Empty>No operator yet. Create one under Organisations.</Empty></AdminPage>;
+  const [vehicles, routes, drivers, parks, ps] = await Promise.all([
+    db.select({ v: schema.vehicles, d: schema.devices }).from(schema.vehicles).leftJoin(schema.devices, eq(schema.devices.vehicleId, schema.vehicles.id)).where(eq(schema.vehicles.tenantId, tenant.id)).orderBy(desc(schema.vehicles.active), asc(schema.vehicles.plate)),
+    db.select().from(schema.routes).where(eq(schema.routes.tenantId, tenant.id)).orderBy(desc(schema.routes.active), asc(schema.routes.name)),
+    db.select({ u: schema.users, d: schema.drivers }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.tenantId, tenant.id)).orderBy(asc(schema.users.displayName)),
+    db.select().from(schema.parks).where(eq(schema.parks.tenantId, tenant.id)).orderBy(desc(schema.parks.active), asc(schema.parks.name)),
+    getSettings(),
   ]);
-  const s = settingsOf(tenant.settings);
+  const s = settingsOf(tenant.settings, ps.defaultAckSeconds);
+  const keep = <T,>(xs: T[], on: (x: T) => boolean) => (all ? xs : xs.filter(on));
+  const q = (extra: Record<string, string>) => `/console?${new URLSearchParams({ t: tenant.id, ...extra })}`;
+  const retired = routes.filter((r) => !r.active).length + vehicles.filter((x) => !x.v.active).length + drivers.filter((x) => x.u.status !== "active").length + parks.filter((x) => !x.active).length;
   return (
-    <div className="min-h-screen">
-      <StaffHeader v={v} active="/console" dark={false} />
-      <main className="mx-auto max-w-5xl space-y-5 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-2xl font-semibold">{tenant.name}</h1>
-          {owned.length > 1 && owned.map((o) => <a key={o.id} href={`/console?t=${o.id}`} className={`pill ${o.id === tenant.id ? "bg-ink text-white" : "bg-black/5"}`}>{o.name}</a>)}
-        </div>
-        <section className="card grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-5">
-          {[["Acknowledge within", `${s.ackSeconds / 60} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="label">{k}</p><p className="font-semibold">{val}</p></div>)}
-        </section>
-        <section className="card p-5">
-          <h2 className="mb-3 font-semibold">Routes <span className="text-sm font-normal text-ink/50">road geometry from our company map</span></h2>
-          <ul className="mb-4 divide-y divide-black/5 text-sm">{routes.map((r) => <li key={r.id} className="flex justify-between py-2"><span className="font-medium">{r.name}</span><span className="text-ink/60">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 60 * 10) / 10} h · buffer {r.bufferM} m · {r.source}</span></li>)}</ul>
-          <RouteForm tenantId={tenant.id} towns={TOWNS.map((x) => x.name).sort()} />
-        </section>
-        <section className="card p-5">
-          <h2 className="mb-3 font-semibold">Vehicles and trackers</h2>
-          <ul className="mb-4 divide-y divide-black/5 text-sm">{vehicles.map(({ v: veh, d }) => <li key={veh.id} className="flex justify-between py-2"><span><b>{veh.plate}</b> <span className="text-ink/60">{veh.model} · {veh.seats} seats</span></span><span className="text-ink/60">{d ? `${d.model} …${d.identifier.slice(-4)} · seen ${ago(d.lastSeenAt)}` : "Driver phone only"}</span></li>)}</ul>
-          <VehicleForm tenantId={tenant.id} />
-        </section>
-        <section className="card p-5">
-          <h2 className="mb-3 font-semibold">Drivers</h2>
-          <ul className="mb-4 divide-y divide-black/5 text-sm">{drivers.map(({ u }) => <li key={u.id} className="flex justify-between py-2"><b>{u.displayName}</b><span className="text-ink/60">@{u.username}</span></li>)}</ul>
-          <DriverForm tenantId={tenant.id} />
-        </section>
-      </main>
-    </div>
+    <AdminPage v={v} active="/console" title={tenant.name} subtitle="Routes, vehicles, drivers and parks. Retiring keeps history; retired items cannot be picked for new trips." wide
+      actions={<div className="flex flex-wrap items-center gap-2">
+        {owned.length > 1 && <form><select name="t" defaultValue={tenant.id} className="dark-field !w-56 !py-1">{owned.map((o) => <option key={o.id} value={o.id}>{o.name}{o.isDemo ? " (demo)" : ""}</option>)}</select><button className="btn btn-ghost btn-sm ml-2">Open</button></form>}
+        <Link href={q(all ? {} : { show: "all" })} className="btn btn-ghost btn-sm">{all ? "Hide retired" : `Show retired (${retired})`}</Link>
+        <Link href={`/admin/orgs/${tenant.id}`} className="btn btn-ghost btn-sm">Organisation & alarm rules</Link>
+      </div>}>
+      <section className="sc-panel grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-5">
+        {[["Acknowledge within", `${Math.round(s.ackSeconds / 6) / 10} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="text-xs text-snow/50">{k}</p><p className="font-medium">{val}</p></div>)}
+      </section>
+
+      <Panel title="Routes" hint="Road geometry is stored here; deviation and replay run on it.">
+        <ul className="mb-4 divide-y divide-white/5 text-sm">
+          {keep(routes, (r) => r.active).map((r) => (
+            <li key={r.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
+              <span className={`font-medium ${r.active ? "" : "text-snow/40 line-through"}`}>{r.name}</span>{!r.active && <Badge>retired</Badge>}
+              <span className="ml-auto text-xs text-snow/50">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 6) / 10} h · buffer {r.bufferM} m · {r.source}</span></summary>
+              <div className="flex flex-wrap items-end gap-2 pb-3">
+                <ActionForm action={A.updateRoute.bind(null, r.id)} className="flex flex-wrap items-end gap-2">
+                  <Field label="Name"><input name="name" defaultValue={r.name} className="dark-field" /></Field>
+                  <Field label="Expected minutes"><input name="expectedMinutes" type="number" defaultValue={r.expectedMinutes} className="dark-field !w-28" /></Field>
+                  <Field label="Buffer (m)"><input name="bufferM" type="number" defaultValue={r.bufferM} className="dark-field !w-28" /></Field>
+                  <button className="btn btn-ghost btn-sm">Save</button>
+                </ActionForm>
+                <ActionForm action={A.setRouteActive.bind(null, r.id, !r.active)} confirm={r.active ? `Retire ${r.name}?` : undefined}><button className={`btn btn-sm ${r.active ? "btn-ghost" : "btn-mint"}`}>{r.active ? "Retire" : "Restore"}</button></ActionForm>
+              </div></details></li>
+          ))}
+          {routes.length === 0 && <li className="py-3 text-snow/45">No routes yet.</li>}
+        </ul>
+        <ActionForm action={A.addRoute} className="grid gap-2 sm:grid-cols-6">
+          <input type="hidden" name="tenantId" value={tenant.id} />
+          <Field label="From" className="sm:col-span-2"><select name="from" className="dark-field">{towns.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="To" className="sm:col-span-2"><select name="to" defaultValue={towns[1]} className="dark-field">{towns.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Buffer (m)"><input name="bufferM" type="number" placeholder="1000" className="dark-field" /></Field>
+          <div className="flex items-end"><button className="btn btn-mint btn-sm w-full">Add route</button></div>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Vehicles and trackers">
+        <ul className="mb-4 divide-y divide-white/5 text-sm">
+          {keep(vehicles, (x) => x.v.active).map(({ v: veh, d }) => (
+            <li key={veh.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
+              <span className={`font-medium ${veh.active ? "" : "text-snow/40 line-through"}`}>{veh.plate}</span><span className="text-snow/55">{veh.model} · {veh.seats} seats</span>{!veh.active && <Badge>retired</Badge>}
+              <span className="ml-auto text-xs text-snow/50">{d ? `${d.model} …${d.identifier.slice(-4)} · seen ${ago(d.lastSeenAt)}` : "Driver phone only"}</span></summary>
+              <div className="flex flex-wrap items-end gap-2 pb-3">
+                <ActionForm action={A.updateVehicle.bind(null, veh.id)} className="flex flex-wrap items-end gap-2">
+                  <Field label="Plate"><input name="plate" defaultValue={veh.plate} className="dark-field !w-32" /></Field>
+                  <Field label="Model"><input name="model" defaultValue={veh.model ?? ""} className="dark-field !w-40" /></Field>
+                  <Field label="Type"><select name="kind" defaultValue={veh.kind} className="dark-field !w-28">{["bus", "minibus", "coach", "car"].map((k) => <option key={k}>{k}</option>)}</select></Field>
+                  <Field label="Seats"><input name="seats" type="number" defaultValue={veh.seats} className="dark-field !w-20" /></Field>
+                  <Field label="Tracker IMEI"><input name="imei" defaultValue={d?.identifier ?? ""} className="dark-field !w-44" /></Field>
+                  {d && <label className="flex items-center gap-1 pb-2 text-xs text-snow/60"><input type="checkbox" name="removeTracker" /> remove tracker if blank</label>}
+                  <button className="btn btn-ghost btn-sm">Save</button>
+                </ActionForm>
+                <ActionForm action={A.setVehicleActive.bind(null, veh.id, !veh.active)} confirm={veh.active ? `Retire ${veh.plate}?` : undefined}><button className={`btn btn-sm ${veh.active ? "btn-ghost" : "btn-mint"}`}>{veh.active ? "Retire" : "Restore"}</button></ActionForm>
+              </div></details></li>
+          ))}
+          {vehicles.length === 0 && <li className="py-3 text-snow/45">No vehicles yet.</li>}
+        </ul>
+        <ActionForm action={A.addVehicle} resetOnOk className="grid gap-2 sm:grid-cols-7">
+          <input type="hidden" name="tenantId" value={tenant.id} />
+          <input name="plate" placeholder="Plate" required className="dark-field" />
+          <input name="model" placeholder="Model, e.g. Toyota Hiace" className="dark-field sm:col-span-2" />
+          <select name="kind" className="dark-field" defaultValue="minibus">{["bus", "minibus", "coach", "car"].map((k) => <option key={k}>{k}</option>)}</select>
+          <input name="seats" type="number" placeholder="Seats" required className="dark-field" />
+          <input name="imei" placeholder="Tracker IMEI (15 digits)" className="dark-field" />
+          <button className="btn btn-mint btn-sm">Add vehicle</button>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Drivers" hint="Drivers sign in to the driver app. PINs cancel a panic (cancel PIN) or silently raise one (duress PIN).">
+        <ul className="mb-4 divide-y divide-white/5 text-sm">
+          {keep(drivers, (x) => x.u.status === "active").map(({ u, d }) => (
+            <li key={u.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
+              <span className={`font-medium ${u.status === "active" ? "" : "text-snow/40 line-through"}`}>{u.displayName}</span><span className="text-snow/45">@{u.username}</span>
+              {u.status !== "active" && <Badge>{u.status}</Badge>}{u.mustChangePassword && <Badge tone="warn">temp password</Badge>}
+              <span className="ml-auto text-xs text-snow/50">{u.phone ?? ""}{d.licenseNo ? ` · licence ${d.licenseNo}` : ""}</span></summary>
+              <div className="grid gap-3 pb-3 lg:grid-cols-3">
+                <ActionForm action={A.updateDriver.bind(null, u.id)} className="grid gap-2 rounded-lg bg-black/20 p-3">
+                  <input name="displayName" defaultValue={u.displayName} className="dark-field" />
+                  <input name="phone" defaultValue={u.phone ?? ""} placeholder="Phone" className="dark-field" />
+                  <input name="licenseNo" defaultValue={d.licenseNo ?? ""} placeholder="Licence no." className="dark-field" />
+                  <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
+                </ActionForm>
+                <ActionForm action={A.resetDriverPins.bind(null, u.id)} resetOnOk className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                  <p className="text-xs text-snow/55">Reset PINs (tell the driver in person)</p>
+                  <input name="cancelPin" inputMode="numeric" placeholder="New cancel PIN" className="dark-field" />
+                  <input name="duressPin" inputMode="numeric" placeholder="New duress PIN" className="dark-field" />
+                  <button className="btn btn-ghost btn-sm justify-self-start">Reset PINs</button>
+                </ActionForm>
+                <div className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                  <ActionForm action={A.resetDriverPassword.bind(null, u.id)} confirm={`Issue a new temporary password for @${u.username}?`}><button className="btn btn-ghost btn-sm">Reset password</button></ActionForm>
+                  <ActionForm action={A.setDriverActive.bind(null, u.id, u.status !== "active")} confirm={u.status === "active" ? `Retire ${u.displayName}? They are signed out.` : undefined}><button className={`btn btn-sm ${u.status === "active" ? "btn-ghost" : "btn-mint"}`}>{u.status === "active" ? "Retire driver" : "Restore driver"}</button></ActionForm>
+                </div>
+              </div></details></li>
+          ))}
+          {drivers.length === 0 && <li className="py-3 text-snow/45">No drivers yet.</li>}
+        </ul>
+        <ActionForm action={A.addDriver} resetOnOk className="grid gap-2 sm:grid-cols-4">
+          <input type="hidden" name="tenantId" value={tenant.id} />
+          <input name="displayName" placeholder="Full name" required className="dark-field" />
+          <input name="username" placeholder="Username" required className="dark-field" />
+          <input name="phone" placeholder="Phone" required className="dark-field" />
+          <input name="licenseNo" placeholder="Licence no." className="dark-field" />
+          <input name="cancelPin" inputMode="numeric" placeholder="Cancel PIN" required className="dark-field" />
+          <input name="duressPin" inputMode="numeric" placeholder="Duress PIN" required className="dark-field" />
+          <button className="btn btn-mint btn-sm sm:col-span-2">Add driver (temporary password)</button>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Parks" hint="Long stops inside a park's radius never raise an alarm.">
+        <ul className="mb-4 divide-y divide-white/5 text-sm">
+          {keep(parks, (x) => x.active).map((pk) => (
+            <li key={pk.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
+              <span className={`font-medium ${pk.active ? "" : "text-snow/40 line-through"}`}>{pk.name}</span>{!pk.active && <Badge>closed</Badge>}
+              <span className="ml-auto text-xs text-snow/50">{pk.lat.toFixed(4)}, {pk.lon.toFixed(4)} · {pk.radiusM} m</span></summary>
+              <div className="flex flex-wrap items-end gap-2 pb-3">
+                <ActionForm action={A.updatePark.bind(null, pk.id)} className="flex flex-wrap items-end gap-2">
+                  <Field label="Name"><input name="name" defaultValue={pk.name} className="dark-field !w-56" /></Field>
+                  <Field label="Latitude"><input name="lat" defaultValue={pk.lat} className="dark-field !w-28" /></Field>
+                  <Field label="Longitude"><input name="lon" defaultValue={pk.lon} className="dark-field !w-28" /></Field>
+                  <Field label="Radius (m)"><input name="radiusM" type="number" defaultValue={pk.radiusM} className="dark-field !w-24" /></Field>
+                  <button className="btn btn-ghost btn-sm">Save</button>
+                </ActionForm>
+                <ActionForm action={A.setParkActive.bind(null, pk.id, !pk.active)}><button className={`btn btn-sm ${pk.active ? "btn-ghost" : "btn-mint"}`}>{pk.active ? "Close park" : "Reopen"}</button></ActionForm>
+              </div></details></li>
+          ))}
+          {parks.length === 0 && <li className="py-3 text-snow/45">No parks yet.</li>}
+        </ul>
+        <ActionForm action={A.addPark} resetOnOk className="grid gap-2 sm:grid-cols-6">
+          <input type="hidden" name="tenantId" value={tenant.id} />
+          <input name="name" placeholder="Park name, e.g. Jibowu terminal" required className="dark-field sm:col-span-2" />
+          <input name="lat" placeholder="Latitude, e.g. 6.5244" required className="dark-field" />
+          <input name="lon" placeholder="Longitude, e.g. 3.3792" required className="dark-field" />
+          <input name="radiusM" type="number" defaultValue={300} className="dark-field" />
+          <button className="btn btn-mint btn-sm">Add park</button>
+        </ActionForm>
+      </Panel>
+    </AdminPage>
   );
 }

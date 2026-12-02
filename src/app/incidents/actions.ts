@@ -1,15 +1,16 @@
 "use server";
+import { getActiveViewer } from "@/lib/guard";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { getViewer, clientIp, type Viewer } from "@/lib/auth";
+import { clientIp, type Viewer } from "@/lib/auth";
 import { isCentral, tenantIdsWith, OPERATOR_ROLES, agencyIds } from "@/lib/permissions";
 import * as inc from "@/lib/incidents";
 import { audit } from "@/lib/audit";
 
 /** Operator room of the owning tenant, central room, super admin, or a granted agency may act. */
 async function authorize(id: string, opts: { agencyOk?: boolean } = {}): Promise<Viewer> {
-  const v = await getViewer();
+  const v = await getActiveViewer();
   if (!v) throw new Error("Unauthorized");
   const [i] = await db.select().from(schema.incidents).where(eq(schema.incidents.id, id));
   if (!i) throw new Error("Not found");

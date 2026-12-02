@@ -2,13 +2,13 @@ import { getViewer } from "@/lib/auth";
 import { isStaff } from "@/lib/permissions";
 import { mapFeed, type Feed } from "@/lib/liveMap";
 import { mapClientConfig } from "@/lib/map/config";
-import { PUBLIC_DELAY_MIN } from "@/lib/publicStatus";
+import { publicDelayMinutes } from "@/lib/publicStatus";
 import LiveHome from "@/components/live/LiveHome";
 
 export const dynamic = "force-dynamic";
 
 const empty = (superAdmin: boolean, staff: boolean): Feed => ({
-  at: new Date().toISOString(), viewer: { mode: "delayed", delayMin: PUBLIC_DELAY_MIN, staff, superAdmin, name: null },
+  at: new Date().toISOString(), viewer: { mode: "delayed", delayMin: publicDelayMinutes(), staff, superAdmin, name: null },
   vehicles: [], routes: {}, parks: [], advisories: [], busiest: [], stats: { onRoad: 0, tripsToday: 0, arrivedToday: 0, operators: 0, boarding: 0 }, demo: false,
 });
 

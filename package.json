@@ -15,6 +15,7 @@
     "db:seed:demo": "tsx --env-file-if-exists=.env src/seed/demo.ts",
     "simulate": "tsx --env-file-if-exists=.env scripts/simulate.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
+    "user:reset-2fa": "tsx --env-file-if-exists=.env src/db/reset-2fa.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "shots": "node scripts/shot.mjs"

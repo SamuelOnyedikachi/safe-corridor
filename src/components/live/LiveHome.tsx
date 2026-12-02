@@ -93,6 +93,7 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
     const halo = dark ? "#07101F" : "#ffffff";
     m.addLayer({ id: "sc-adv-fill", type: "fill", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
     m.addLayer({ id: "sc-adv-line", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-dasharray": [2, 2] } });
+    m.addLayer({ id: "sc-adv-road", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.5, "line-opacity": 0.85 } });
     m.addLayer({ id: "sc-adv-pt", type: "circle", source: "sc-adv", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 10, 9, 22], "circle-color": ["get", "color"], "circle-opacity": 0.14, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 1, "circle-stroke-opacity": 0.6 } });
     m.addLayer({ id: "sc-routes", type: "line", source: "sc-routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["case", ["==", ["get", "hl"], 1], "#8FF0C4", dark ? "#7FA3C9" : "#3A5A80"], "line-opacity": ["case", ["==", ["get", "hl"], 1], 0.9, dark ? 0.22 : 0.3], "line-width": ["case", ["==", ["get", "hl"], 1], 2.4, 1.1] } });
     m.addLayer({ id: "sc-sel-todo", type: "line", source: "sc-sel-todo", layout: { "line-cap": "round" }, paint: { "line-color": dark ? "#E8EEF6" : "#14213A", "line-opacity": 0.7, "line-width": 2, "line-dasharray": [1.5, 2] } });
@@ -110,14 +111,14 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
   useEffect(() => {
     if (!el.current) return;
     const url = style === "osm" ? config.fallbackStyleUrl : `${config.styleUrl}?variant=${style}`;
-    let fellBack = false;
+    let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
     const m = new maplibregl.Map({ container: el.current, style: url, bounds: NIGERIA, fitBoundsOptions: { padding: 30 }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
     const fallback = () => { if (fellBack) return; fellBack = true; setNote("Our map is unreachable, showing public OpenStreetMap."); m.setStyle(config.fallbackStyleUrl); };
-    const timer = setTimeout(() => { if (!m.isStyleLoaded()) fallback(); }, 9000);
-    m.on("error", (e) => { const msg = String((e as unknown as { error?: { message?: string } }).error?.message ?? ""); if (!m.isStyleLoaded() && /style|fetch|Failed/i.test(msg)) fallback(); });
+    const timer = setTimeout(() => { if (!styled) fallback(); }, 9000);
+    m.on("error", (e) => { const msg = String((e as unknown as { error?: { message?: string } }).error?.message ?? ""); if (!styled && /style|fetch|Failed/i.test(msg)) fallback(); });
     m.on("style.load", () => {
-      clearTimeout(timer);
+      styled = true; clearTimeout(timer);
       const meta = (m.getStyle() as { metadata?: Record<string, string> }).metadata;
       if (style !== "osm" && meta?.["sc:provider"] === "osm-public") setNote("Our map is unreachable, showing public OpenStreetMap.");
       addLayers(m); drawStatic(); drawDynamic(performance.now(), true);
@@ -140,9 +141,12 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
     const routeFeats = fl.routes ? Object.values(f.routes).filter((r) => used.has(r.id) || hl.has(r.id)).map((r) => ({ type: "Feature" as const, geometry: { type: "LineString" as const, coordinates: r.path }, properties: { id: r.id, hl: hl.has(r.id) && !sel ? 1 : 0 } })) : [];
     (m.getSource("sc-routes") as GeoJSONSource).setData(fc(routeFeats));
     const sev: Record<string, string> = { high: "#FF5A5F", medium: "#F59E3B", low: "#F5B841" };
-    const adv = fl.advisories ? f.advisories.map((a) => a.polygon && a.polygon.length >= 3
-      ? { type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [[...a.polygon, a.polygon[0]]] }, properties: { id: a.id, color: sev[a.severity] } }
-      : { type: "Feature" as const, geometry: { type: "Point" as const, coordinates: a.center }, properties: { id: a.id, color: sev[a.severity] } }) : [];
+    const adv: GeoJSON.Feature[] = !fl.advisories ? [] : f.advisories.flatMap((a): GeoJSON.Feature[] => {
+      const color = a.color ?? sev[a.severity];
+      if (a.shapes?.features?.length) return a.shapes.features.map((s) => ({ ...s, properties: { id: a.id, color } }));
+      if (a.polygon && a.polygon.length >= 3) return [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...a.polygon, a.polygon[0]]] }, properties: { id: a.id, color } }];
+      return [{ type: "Feature", geometry: { type: "Point", coordinates: a.center }, properties: { id: a.id, color } }];
+    });
     (m.getSource("sc-adv") as GeoJSONSource).setData(fc(adv));
     (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { name: p.name } }))));
   }, [hlRoutes, visible]);

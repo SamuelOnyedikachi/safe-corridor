@@ -26,6 +26,15 @@ services:
       DEMO_TIME_SCALE: ${DEMO_TIME_SCALE:-5}
       SEED_ON_START: ${SEED_ON_START:-true}
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
+      CENTRAL_DUTY_PHONE: ${CENTRAL_DUTY_PHONE:-}
+      # Blank = built-in default; the super admin can also change these in Admin -> Platform settings.
+      DEFAULT_ACK_SECONDS: ${DEFAULT_ACK_SECONDS:-}
+      ESCALATE_TO_CENTRAL: ${ESCALATE_TO_CENTRAL:-}
+      PAGE_MANAGERS: ${PAGE_MANAGERS:-}
+      ESCALATION_REMINDER_MINUTES: ${ESCALATION_REMINDER_MINUTES:-}
+      REQUIRE_2FA: ${REQUIRE_2FA:-}
+      # Proxies in front of the app (Coolify's Traefik = 1); used to read the real client IP for rate limits.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
     depends_on:
       postgres: { condition: service_healthy }
     expose: ["3000"]

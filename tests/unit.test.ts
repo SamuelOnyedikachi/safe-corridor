@@ -60,7 +60,10 @@ describe("verification levels", () => {
 describe("rules", () => {
   const fix = (lon: number, lat: number, speed = 60, event?: string) => ({ at: new Date(), lon, lat, speedKph: speed, event });
   it("flags deviation beyond buffer only when departed and fresh", () => {
-    expect(evaluateFix({ status: "departed", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.75, 6.83) }).triggers.map((t) => t.trigger)).toContain("deviation");
+    // One off-route fix is not enough (GPS glitches); two fresh fixes at least a minute apart are.
+    expect(evaluateFix({ status: "departed", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.75, 6.83) }).triggers).toHaveLength(0);
+    const earlier = { at: new Date(Date.now() - 90_000), lon: 3.749, lat: 6.829 };
+    expect(evaluateFix({ status: "departed", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.75, 6.83), recent: [earlier, { at: new Date(), lon: 3.75, lat: 6.83 }] }).triggers.map((t) => t.trigger)).toContain("deviation");
     expect(evaluateFix({ status: "boarding", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.75, 6.83) }).triggers).toHaveLength(0);
     expect(evaluateFix({ status: "departed", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.75, 6.83), late: true }).triggers).toHaveLength(0);
     expect(evaluateFix({ status: "departed", path: lagosIbadan, bufferM: 1000, prevStoppedSince: null, fix: fix(3.6476, 6.8322) }).triggers).toHaveLength(0);

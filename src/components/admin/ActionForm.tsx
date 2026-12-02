@@ -1,0 +1,37 @@
+"use client";
+import { useActionState, useEffect, useRef, type ReactNode } from "react";
+
+export type ActionResult = { error?: string; ok?: string; secret?: string; secretLabel?: string; at?: number };
+type Action = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
+
+/** A server-action form with an inline result. A one-time secret (temporary password, recovery codes) is shown once, with a copy button. */
+export function ActionForm({ action, children, className = "", confirm, resetOnOk = false, compact = false }: {
+  action: Action; children: ReactNode; className?: string; confirm?: string; resetOnOk?: boolean; compact?: boolean;
+}) {
+  const [s, run, pending] = useActionState<ActionResult, FormData>(action, {});
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (s.ok && resetOnOk) ref.current?.reset(); }, [s, resetOnOk]);
+  return (
+    <form ref={ref} action={run} className={className} onSubmit={confirm ? (e) => { if (!window.confirm(confirm)) e.preventDefault(); } : undefined}>
+      <fieldset disabled={pending} className="contents">{children}</fieldset>
+      {!compact || s.error || s.secret ? <Result s={s} /> : null}
+      {compact && s.ok && !s.secret ? <span className="ml-2 self-center text-xs text-mint">{s.ok}</span> : null}
+    </form>
+  );
+}
+
+export function Result({ s }: { s: ActionResult }) {
+  if (s.error) return <p role="alert" className="col-span-full mt-1 text-sm text-[#FF8A8E]">{s.error}</p>;
+  if (s.secret) return (
+    <div className="col-span-full mt-2 rounded-lg bg-mint/10 p-3 ring-1 ring-mint/30">
+      {s.ok && <p className="text-sm text-mint">{s.ok}</p>}
+      <p className="mt-1 text-xs text-snow/60">{s.secretLabel ?? "Shown once. Share it in person or by phone, never by SMS or chat."}</p>
+      <div className="mt-2 flex items-center gap-2">
+        <code className="select-all whitespace-pre-wrap rounded bg-black/30 px-2 py-1 font-mono text-sm text-snow">{s.secret}</code>
+        <button type="button" className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => navigator.clipboard?.writeText(s.secret!)}>Copy</button>
+      </div>
+    </div>
+  );
+  if (s.ok) return <p role="status" className="col-span-full mt-1 text-sm text-mint">{s.ok}</p>;
+  return null;
+}

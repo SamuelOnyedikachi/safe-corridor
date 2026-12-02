@@ -155,7 +155,7 @@ export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boole
 const WIDGETS = [
   { id: "stats", title: "Network now", icon: "stats" },
   { id: "busiest", title: "Busiest corridors", icon: "route" },
-  { id: "advisories", title: "Corridor advisories", icon: "shield" },
+  { id: "advisories", title: "Advisories", icon: "shield" },
 ] as const;
 type WState = { closed: string[]; collapsed: string[] };
 const WKEY = "sc.widgets.v1";
@@ -227,13 +227,13 @@ export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: 
               <ul className="space-y-1">
                 {feed.advisories.slice(0, 6).map((a) => (
                   <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-white/5">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sev[a.severity]}`} />
-                    <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory"} · {a.area}{a.hours ? ` · ${a.hours}` : ""}</span></span>
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.color ? "" : sev[a.severity]}`} style={a.color ? { background: a.color } : undefined} />
+                    <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.kind === "zone" ? (a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory") : a.kindLabel} · {a.area}{a.hours ? ` · ${a.hours}` : ""}{a.until ? ` · until ${new Date(a.until).toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}</span></span>
                   </button></li>
                 ))}
                 <li className="px-1.5 pt-1 text-[10.5px] leading-snug text-snow/40">Set by Safe Corridor analysts. Avoid night travel on high-risk stretches.</li>
               </ul>
-            ) : <p className="text-[13px] text-snow/50">No active corridor advisories.</p>)}
+            ) : <p className="text-[13px] text-snow/50">No active advisories.</p>)}
           </Widget>
         </div>
       ))}

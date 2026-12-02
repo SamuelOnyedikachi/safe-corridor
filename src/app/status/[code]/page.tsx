@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { publicTripStatus, PUBLIC_DELAY_MIN } from "@/lib/publicStatus";
+import { publicTripStatus, publicDelay } from "@/lib/publicStatus";
 import { Logo } from "@/components/Logo";
 import { allow } from "@/lib/rateLimit";
 import { clientIp } from "@/lib/auth";
@@ -9,6 +9,7 @@ export const metadata = { title: "Trip status" };
 
 export default async function StatusPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const PUBLIC_DELAY_MIN = await publicDelay();
   const ok = allow(`status:${await clientIp()}`, 60, 10 * 60_000);
   const s = ok ? await publicTripStatus(decodeURIComponent(code)) : null;
   return (

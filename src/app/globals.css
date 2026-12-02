@@ -59,3 +59,19 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 /* Natural headings: same font as body, medium weight, no squeezed letter spacing. */
 h1, h2, h3, h4, h5, h6 { font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.005em; }
 b, strong { font-weight: 600; }
+
+/* Admin pages: dark glass panels, same family as the live map and control room. */
+.sc-panel { background: rgba(18, 30, 54, .72); border: 1px solid rgba(42, 58, 90, .9); border-radius: 14px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.7); }
+.sc-table { width: 100%; font-size: .875rem; border-collapse: collapse; }
+.sc-table th { text-align: left; font-weight: 500; font-size: .72rem; letter-spacing: .02em; color: rgba(244,246,248,.5); padding: .5rem .6rem; border-bottom: 1px solid rgba(42,58,90,.9); }
+.sc-table td { padding: .55rem .6rem; border-bottom: 1px solid rgba(42,58,90,.45); vertical-align: top; }
+.sc-table tr:last-child td { border-bottom: 0; }
+.sc-table tr:hover td { background: rgba(255,255,255,.02); }
+.dark-field::placeholder { color: rgba(244,246,248,.35); }
+select.dark-field { appearance: none; background-image: linear-gradient(45deg, transparent 50%, rgba(244,246,248,.6) 50%), linear-gradient(135deg, rgba(244,246,248,.6) 50%, transparent 50%); background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 1.8rem; }
+select.dark-field option { background: #0E1930; color: #F4F6F8; }
+.dark-field:focus { outline: 2px solid rgba(61,220,151,.6); outline-offset: 1px; }
+.btn-sm { padding: .3rem .65rem; font-size: .78rem; border-radius: .5rem; }
+.btn-mint { background: var(--color-mint); color: #06281A; } .btn-mint:hover { background: #5be6aa; }
+.sc-menu summary { list-style: none; } .sc-menu summary::-webkit-details-marker { display: none; }
+details.sc-row > summary { list-style: none; cursor: pointer; } details.sc-row > summary::-webkit-details-marker { display: none; }

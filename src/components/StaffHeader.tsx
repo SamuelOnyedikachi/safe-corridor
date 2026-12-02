@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Viewer } from "@/lib/auth";
 import { logout } from "@/app/login/actions";
+import { canAdminister, canManageAdvisories, canSeeReports } from "@/lib/permissions";
 import { Logo } from "./Logo";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -8,35 +9,54 @@ const ROLE_LABEL: Record<string, string> = {
   agency_officer: "Agency", central_operator: "Central 24/7", corridor_admin: "Corridor admin",
 };
 
+/** Main links (always visible) and admin links (grouped under "Admin"). */
 export function navFor(v: Viewer) {
   const r = new Set(v.memberships.map((m) => m.role));
   const all = v.isSuperAdmin;
-  const items: [string, string][] = [["/", "Live map"]];
-  if (all || r.has("central_operator") || r.has("control_operator") || r.has("agency_officer") || r.has("owner_admin")) items.push(["/control", "Control room"]);
-  if (all || r.has("park_clerk") || r.has("owner_admin")) items.push(["/park", "Park"]);
-  if (all || r.has("owner_admin")) items.push(["/console", "Fleet & routes"]);
-  if (all || r.has("corridor_admin") || r.has("central_operator")) items.push(["/admin/corridors", "Risk corridors"]);
-  if (all) items.push(["/admin/audit", "Audit log"]);
-  if (r.has("driver")) items.push(["/driver", "Driver"]);
-  return items;
+  const main: [string, string][] = [["/", "Live map"]];
+  if (all || r.has("central_operator") || r.has("control_operator") || r.has("agency_officer") || r.has("owner_admin")) main.push(["/control", "Control room"]);
+  if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) main.push(["/departures", "Departures"]);
+  if (all || r.has("park_clerk") || r.has("owner_admin")) main.push(["/park", "Park"]);
+  if (r.has("driver")) main.push(["/driver", "Driver"]);
+  const admin: [string, string][] = [];
+  if (all || r.has("owner_admin")) admin.push(["/console", "Fleet & routes"]);
+  if (canAdminister(v)) { admin.push(["/admin/orgs", "Organisations"]); admin.push(["/admin/staff", "Staff accounts"]); }
+  if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(["/admin/corridors", "Risk zones & advisories"]);
+  if (canManageAdvisories(v)) admin.push(["/admin/landmarks", "Landmarks"]);
+  if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(["/admin/schedules", "Schedules"]);
+  if (canSeeReports(v)) admin.push(["/reports", "Reports"]);
+  if (all) { admin.push(["/admin/settings", "Platform settings"]); admin.push(["/admin/audit", "Audit log"]); }
+  return { main, admin };
 }
 
 export function StaffHeader({ v, active, dark = true }: { v: Viewer; active?: string; dark?: boolean }) {
   const roleLabel = v.isSuperAdmin ? "Super admin" : [...new Set(v.memberships.map((m) => ROLE_LABEL[m.role]))].join(", ");
   const org = [...new Set(v.memberships.map((m) => m.tenantName))].slice(0, 2).join(" · ");
+  const { main, admin } = navFor(v);
+  const adminActive = admin.some(([h]) => active === h || (active && active.startsWith(h + "/")));
+  const link = (on: boolean) => `rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${on ? (dark ? "bg-slate2 text-snow" : "bg-ink text-white") : dark ? "text-snow/70 hover:text-snow" : "text-ink/70 hover:text-ink"}`;
   return (
-    <header className={`flex h-14 shrink-0 items-center gap-4 border-b px-4 ${dark ? "border-white/5 bg-[#0B1426]/95 text-snow backdrop-blur" : "border-black/10 bg-white text-ink"}`}>
-      <Link href="/control"><Logo light={dark} className="text-[15px]" /></Link>
-      <nav className="ml-2 hidden items-center gap-1 text-sm md:flex">
-        {navFor(v).map(([href, label]) => (
-          <Link key={href} href={href} className={`rounded-md px-3 py-1.5 font-medium ${active === href ? (dark ? "bg-slate2 text-snow" : "bg-ink text-white") : dark ? "text-snow/70 hover:text-snow" : "text-ink/70 hover:text-ink"}`}>{label}</Link>
-        ))}
+    <header className={`relative z-40 flex h-14 shrink-0 items-center gap-3 border-b px-4 ${dark ? "border-white/5 bg-[#0B1426]/95 text-snow backdrop-blur" : "border-black/10 bg-white text-ink"}`}>
+      <Link href="/control" className="shrink-0"><Logo light={dark} className="text-[15px]" /></Link>
+      <nav className="ml-1 flex min-w-0 items-center gap-1 overflow-x-auto text-sm" aria-label="Main">
+        {main.map(([href, label]) => <Link key={href} href={href} className={`${link(active === href)} ${href === "/" ? "hidden sm:block" : ""}`}>{label}</Link>)}
+        {admin.length > 0 && (
+          <details className="sc-menu relative">
+            <summary className={`${link(adminActive)} flex cursor-pointer items-center gap-1`}>Admin <span aria-hidden className="text-[10px] opacity-60">▾</span></summary>
+            <div className="fixed z-50 mt-2 w-56 rounded-xl border border-white/10 bg-[#0E1930]/95 p-1.5 text-snow shadow-2xl backdrop-blur">
+              {admin.map(([href, label]) => (
+                <Link key={href} href={href} className={`block rounded-lg px-3 py-2 text-sm ${active === href ? "bg-white/10" : "hover:bg-white/5"}`}>{label}</Link>
+              ))}
+            </div>
+          </details>
+        )}
       </nav>
-      <div className="ml-auto flex items-center gap-3 text-xs">
-        <div className="hidden text-right leading-tight sm:block">
+      <div className="ml-auto flex shrink-0 items-center gap-3 text-xs">
+        <Link href="/account" className="hidden text-right leading-tight hover:opacity-80 sm:block" title="My account">
           <div className="font-semibold">{v.user.displayName}</div>
           <div className={dark ? "text-snow/50" : "text-ink/50"}>{roleLabel}{org ? ` · ${org}` : ""}</div>
-        </div>
+        </Link>
+        <Link href="/account" className={`btn btn-ghost !px-3 !py-1.5 text-xs sm:hidden ${dark ? "" : "!border-black/15"}`}>Account</Link>
         <form action={logout}><button className={`btn btn-ghost !px-3 !py-1.5 text-xs ${dark ? "" : "!border-black/15"}`}>Sign out</button></form>
       </div>
     </header>

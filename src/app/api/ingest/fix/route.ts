@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { safeEqual } from "@/lib/crypto";
 import { processFix } from "@/lib/ingest";
 
-const Fix = z.object({ at: z.coerce.date().optional(), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), speed: z.number().optional(), heading: z.number().optional(), event: z.string().max(40).optional() });
+const Fix = z.object({ at: z.coerce.date().optional(), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), speed: z.number().min(0).max(400).optional(), heading: z.number().min(0).max(360).optional(), event: z.string().max(40).optional() });
 const Body = z.object({ device: z.string().min(3).max(64), fixes: z.array(Fix).min(1).max(500) });
 
 /**
@@ -14,7 +14,9 @@ const Body = z.object({ device: z.string().min(3).max(64), fixes: z.array(Fix).m
  */
 export async function POST(req: Request) {
   const secret = process.env.INGEST_SHARED_SECRET ?? "";
-  if (!secret || !safeEqual(req.headers.get("x-ingest-secret") ?? "", secret)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // A short shared secret can be guessed; refuse to run with one rather than accept fixes from anyone.
+  if (secret.length < 16) return NextResponse.json({ error: "Ingest is not configured" }, { status: 503 });
+  if (!safeEqual(req.headers.get("x-ingest-secret") ?? "", secret)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid body", issues: parsed.error.issues.slice(0, 3) }, { status: 400 });
   const [dev] = await db.select().from(schema.devices).where(eq(schema.devices.identifier, parsed.data.device));

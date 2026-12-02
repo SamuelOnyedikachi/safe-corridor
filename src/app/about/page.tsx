@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { PUBLIC_DELAY_MIN } from "@/lib/publicStatus";
+import { publicDelay } from "@/lib/publicStatus";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "About and privacy" };
 
-export default function About() {
+export default async function About() {
+  const PUBLIC_DELAY_MIN = await publicDelay();
   return (
     <main className="min-h-screen bg-[#07101F] text-snow">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5">

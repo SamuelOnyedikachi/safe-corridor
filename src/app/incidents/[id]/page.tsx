@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { isCentral, tenantIdsWith, OPERATOR_ROLES, agencyIds } from "@/lib/permissions";
@@ -10,7 +10,10 @@ import { mapClientConfig } from "@/lib/map/config";
 import { nearestTown } from "@/lib/towns";
 import { StaffHeader } from "@/components/StaffHeader";
 import { IncidentActions } from "./IncidentActions";
-import IncidentMap from "./IncidentMap";
+import IncidentMap, { type ReplayData } from "./IncidentMap";
+import { replayTrail } from "@/lib/trail";
+import { nearestLandmarks, LANDMARK_KINDS } from "@/lib/advisories";
+import { formatDistance } from "@/lib/geo";
 import type { LngLat } from "@/lib/geo";
 
 export const dynamic = "force-dynamic";
@@ -34,17 +37,33 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.type, "agency")),
     db.select({ id: schema.users.id, name: schema.users.displayName }).from(schema.users),
   ]);
-  const track = i.tripId ? (await db.select({ lat: schema.positions.lat, lon: schema.positions.lon }).from(schema.positions).where(and(eq(schema.positions.tripId, i.tripId), eq(schema.positions.late, false))).orderBy(desc(schema.positions.at)).limit(200)).reverse().map((p) => [p.lon, p.lat] as LngLat) : [];
+  // Replay window: two hours before the alert until 30 minutes after it closed (or now).
+  const fromAt = new Date(i.createdAt.getTime() - 2 * 3_600_000), toAt = new Date((i.closedAt ?? new Date()).getTime() + 30 * 60_000);
+  const fixes = i.tripId ? await db.select({ at: schema.positions.at, lat: schema.positions.lat, lon: schema.positions.lon, speedKph: schema.positions.speedKph }).from(schema.positions)
+    .where(and(eq(schema.positions.tripId, i.tripId), gte(schema.positions.at, fromAt), lte(schema.positions.at, toAt))).orderBy(asc(schema.positions.at)).limit(3000) : [];
+  const routePath = (trip?.r.path as LngLat[]) ?? [];
+  let replay: ReplayData | null = null;
+  if (fixes.length && routePath.length > 1) {
+    const r = replayTrail(fixes, routePath, trip!.r.bufferM);
+    const step = Math.max(1, Math.ceil(r.points.length / 600));
+    replay = {
+      raw: fixes.map((p) => [p.lon, p.lat] as LngLat), clean: r.line, removed: r.removed, bufferM: trip!.r.bufferM,
+      segments: r.segments.map((g) => ({ from: g.from.getTime(), to: g.to.getTime(), maxOffM: Math.round(g.maxOffM), points: g.points })),
+      frames: r.points.filter((_, k) => k % step === 0 || k === r.points.length - 1).map((p) => ({ t: p.at.getTime(), lon: p.lon, lat: p.lat, offM: Math.round(p.offM), snapped: p.snapped })),
+    };
+  }
   const who = new Map(users.map((u) => [u.id, u.name]));
   const point: LngLat | null = i.lon != null && i.lat != null ? [i.lon, i.lat] : null;
   const near = point ? nearestTown(point) : null;
+  const help = point ? await nearestLandmarks(point, { perKind: 2, maxKm: 120 }) : null;
+  const helpList = help ? Object.entries(help).flatMap(([, ls]) => ls) : [];
   const handedTo = agencies.find((a) => a.id === i.agencyTenantId)?.name ?? null;
   const statusColor = i.status === "open" ? "bg-alert text-white" : i.status === "confirmed" ? "bg-amber text-night" : i.status === "acknowledged" ? "bg-slate2 text-snow" : "bg-safe/20 text-safe";
   return (
     <div className="flex min-h-screen flex-col bg-night text-snow">
       <StaffHeader v={v} active="/control" />
       <div className="grid flex-1 lg:grid-cols-[1fr_440px]">
-        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={(trip?.r.path as LngLat[]) ?? []} track={track} point={point} /></section>
+        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat }))} /></section>
         <aside className="space-y-5 overflow-y-auto border-l border-line bg-panel p-5">
           <div>
             <Link href="/control" className="text-xs text-snow/50 hover:text-snow">← Control room</Link>
@@ -60,6 +79,22 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </div>
           {row.tenant.phone && <a href={`tel:${row.tenant.phone}`} className="btn btn-ghost w-full">Call operator duty line {row.tenant.phone}</a>}
           <IncidentActions id={i.id} status={i.status} canOperate={operatorOk} agencies={agencies} handedTo={handedTo} />
+          {point && (
+            <div>
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-snow/60">Nearest help</h2>
+              {helpList.length === 0 ? <p className="text-sm text-snow/50">No landmarks within 120 km. Add police, hospitals and FRSC units under Admin → Landmarks.</p> : (
+                <ul className="space-y-1.5">
+                  {Object.entries(help!).filter(([, ls]) => ls.length).map(([k, ls]) => ls.map((l, n) => (
+                    <li key={l.id} className="flex items-center gap-3 rounded-lg bg-night px-3 py-2 text-sm">
+                      <span className="w-16 shrink-0 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 ? LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS] : ""}</span>
+                      <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">DEMO</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : ""}</span></span>
+                      {l.phone && <a href={`tel:${l.phone}`} className="btn btn-ghost btn-sm shrink-0">Call</a>}
+                    </li>
+                  )))}
+                </ul>
+              )}
+            </div>
+          )}
           {trip && <Link href={`/trips/${trip.t.id}/manifest?incident=${i.id}`} className="btn btn-ghost w-full">Open passenger manifest (logged)</Link>}
           <div>
             <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wider text-snow/60">Timeline</h2><span className={`pill ${chainOk ? "bg-safe/20 text-safe" : "bg-alert text-white"}`}>{chainOk ? "Hash chain verified" : "Chain broken"}</span></div>

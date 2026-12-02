@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import type { Map as MlMap } from "maplibre-gl";
 import MapView, { type LngLat, type MapVehicle } from "@/components/MapView";
+import MapToolkit from "@/components/map/MapToolkit";
 import type { MapClientConfig } from "@/lib/map/config";
 import type { LiveSnapshot } from "@/lib/live";
 import { ackIncident } from "@/app/incidents/actions";
@@ -33,6 +35,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const [conn, setConn] = useState<"live" | "reconnecting">("live");
   const [pending, start] = useTransition();
   const search = useRef<HTMLInputElement>(null);
+  const [map, setMap] = useState<MlMap | null>(null);
 
   useEffect(() => {
     const es = new EventSource("/api/live");
@@ -58,6 +61,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
     ["Boarding", snap.trips.filter((t) => t.status === "boarding").length, "text-snow"],
     ["Open alerts", openCount, openCount ? "text-alert" : "text-snow"],
     ["Signal stale", snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000)).length, "text-amber"],
+    ["Advisories", (snap.advisories ?? []).length, (snap.advisories ?? []).length ? "text-amber" : "text-snow"],
   ] as const;
 
   const pick = (t: Trip) => { setSel(t.id); if (t.lat != null && t.lon != null) setFit([[t.lon, t.lat]]); else setFit(t.path as LngLat[]); };
@@ -117,8 +121,10 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           vehicles, corridors: snap.corridors as never,
           routes: snap.trips.map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })),
           points: snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
-        }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} />
-        <div className="pointer-events-none absolute left-3 top-3 z-10 flex gap-2">
+          shapes: { type: "FeatureCollection", features: (snap.advisories ?? []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
+        }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
+        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} />
+        <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 gap-2">
           {stats.map(([l, n, c]) => (
             <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line"><div className={`text-lg font-semibold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
           ))}

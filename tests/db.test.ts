@@ -70,9 +70,14 @@ describe("incident timeline", () => {
 });
 
 describe("ingest", () => {
-  it("raises deviation for a fresh off-route fix and stores late fixes without alarms", async () => {
+  it("raises deviation after two fresh off-route fixes a minute apart and stores late fixes without alarms", async () => {
+    await db.update(schema.trips).set({ lastFixAt: null }).where(eq(schema.trips.id, tripId));
+    const first = await processFix(vehicleId, { at: new Date(Date.now() - 80_000), lat: 6.829, lon: 3.749, speedKph: 50 }, "tracker");
+    expect(first.raised).not.toContain("deviation"); // one fix could be a GPS glitch
     const r = await processFix(vehicleId, { at: new Date(), lat: 6.83, lon: 3.75, speedKph: 50 }, "tracker");
     expect(r.raised).toContain("deviation");
+    const future = await processFix(vehicleId, { at: new Date(Date.now() + 3_600_000), lat: 6.9, lon: 3.9, speedKph: 50 }, "tracker");
+    expect(future.late).toBe(true); // a future-stamped fix cannot hide the real ones that follow
     const late = await processFix(vehicleId, { at: new Date(Date.now() - 60 * 60_000), lat: 6.9, lon: 3.9, speedKph: 50 }, "tracker");
     expect(late.late).toBe(true); expect(late.raised).toHaveLength(0);
     const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));

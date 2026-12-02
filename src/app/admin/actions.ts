@@ -1,0 +1,247 @@
+"use server";
+import { getActiveViewer } from "@/lib/guard";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { and, eq, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { clientIp, hashPassword, revokeSessions, tempPassword, type Role, type Viewer } from "@/lib/auth";
+import { canAdminTenant, canAssignRole, canManageUser, isSuper, type TenantType } from "@/lib/permissions";
+import { audit } from "@/lib/audit";
+import { normalizeNgPhone } from "@/lib/phone";
+import { LIMITS, saveSettings } from "@/lib/settings";
+import type { ActionResult } from "@/components/admin/ActionForm";
+
+const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin"] as const;
+const TYPES = ["company", "park", "fleet", "agency"] as const;
+
+async function viewer(): Promise<Viewer> {
+  const v = await getActiveViewer();
+  if (!v) throw new Error("Not signed in");
+  if (v.user.mustChangePassword) throw new Error("Change your password first");
+  return v;
+}
+const fail = (error: string): ActionResult => ({ error });
+const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "org";
+const phoneOrNull = (raw: unknown) => { const s = String(raw ?? "").trim(); if (!s) return { ok: true as const, value: null }; const n = normalizeNgPhone(s); return n ? { ok: true as const, value: n } : { ok: false as const }; };
+
+/* ---------------- Organisations ---------------- */
+
+const Org = z.object({
+  name: z.string().trim().min(3, "Name needs at least 3 characters").max(80),
+  type: z.enum(TYPES).optional(),
+  state: z.string().trim().max(40).optional(),
+  phone: z.string().optional(),
+  controlRoom: z.enum(["auto", "own", "central"]).optional(),
+});
+
+export async function createOrg(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can create organisations.");
+  const p = Org.safeParse(Object.fromEntries(fd));
+  if (!p.success || !p.data.type) return fail(p.success ? "Pick a type." : p.error.issues[0].message);
+  const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Duty phone is not a valid Nigerian number.");
+  let slug = slugify(p.data.name);
+  const clash = await db.select({ s: schema.tenants.slug }).from(schema.tenants).where(sql`${schema.tenants.slug} like ${slug + "%"}`);
+  if (clash.some((c) => c.s === slug)) slug = `${slug}-${clash.length + 1}`;
+  const [t] = await db.insert(schema.tenants).values({ name: p.data.name, slug, type: p.data.type, state: p.data.state || null, phone: ph.value, controlRoom: p.data.type === "agency" ? "auto" : p.data.controlRoom ?? "auto" }).returning();
+  await audit(v.user.id, "org_create", "tenant", t.id, `${t.type}: ${t.name}`, await clientIp());
+  revalidatePath("/admin/orgs");
+  return { ok: `${t.name} created. Add its first admin on the Staff accounts page.` };
+}
+
+export async function updateOrg(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!canAdminTenant(v, id)) return fail("You cannot edit this organisation.");
+  const p = Org.safeParse(Object.fromEntries(fd));
+  if (!p.success) return fail(p.error.issues[0].message);
+  const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Duty phone is not a valid Nigerian number.");
+  const [cur] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
+  if (!cur) return fail("Not found.");
+  await db.update(schema.tenants).set({ name: p.data.name, state: p.data.state || null, phone: ph.value, controlRoom: cur.type === "agency" || cur.type === "platform" ? cur.controlRoom : p.data.controlRoom ?? cur.controlRoom, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
+  await audit(v.user.id, "org_update", "tenant", id, `control room: ${p.data.controlRoom ?? cur.controlRoom}`, await clientIp());
+  revalidatePath("/admin/orgs"); revalidatePath(`/admin/orgs/${id}`);
+  return { ok: "Saved." };
+}
+
+export async function setOrgStatus(id: string, status: "active" | "suspended", _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can suspend organisations.");
+  const [cur] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
+  if (!cur) return fail("Not found.");
+  if (cur.type === "platform") return fail("The platform organisation cannot be suspended.");
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 200) || null;
+  await db.update(schema.tenants).set({ status, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
+  await audit(v.user.id, status === "suspended" ? "org_suspend" : "org_reactivate", "tenant", id, reason, await clientIp());
+  revalidatePath("/admin/orgs"); revalidatePath(`/admin/orgs/${id}`);
+  return { ok: status === "suspended" ? "Suspended. Its staff lose access to it until it is reactivated." : "Reactivated." };
+}
+
+const Rules = z.object({
+  ackSeconds: z.coerce.number().int().min(30).max(1800), longStopMin: z.coerce.number().int().min(3).max(240),
+  signalLossMin: z.coerce.number().int().min(3).max(240), deviationM: z.coerce.number().int().min(200).max(20000), minVerification: z.coerce.number().int().min(0).max(3),
+});
+export async function saveTenantRules(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!canAdminTenant(v, id)) return fail("You cannot edit this organisation.");
+  const p = Rules.safeParse(Object.fromEntries(fd));
+  if (!p.success) return fail("Check the values: ack 30–1800 s, stops and silence 3–240 min, buffer 200–20000 m, verification 0–3.");
+  await db.update(schema.tenants).set({ settings: p.data, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
+  await audit(v.user.id, "org_rules_update", "tenant", id, JSON.stringify(p.data), await clientIp());
+  revalidatePath(`/admin/orgs/${id}`); revalidatePath("/console");
+  return { ok: "Alarm rules saved. New alarms use them straight away." };
+}
+
+/* ---------------- Staff accounts ---------------- */
+
+const Username = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, "Username: 3–30 letters, digits, dot, dash or underscore");
+const NewStaff = z.object({
+  displayName: z.string().trim().min(3, "Full name needs at least 3 characters").max(80), username: Username,
+  phone: z.string().optional(), tenantId: z.string().uuid("Pick an organisation"), role: z.enum(ROLES),
+});
+
+/** The role picker sends "tenantId|role". */
+function withPick(fd: FormData) {
+  const o = Object.fromEntries(fd) as Record<string, string>;
+  const pick = String(fd.get("pick") ?? "");
+  if (pick.includes("|")) { const [tenantId, role] = pick.split("|"); o.tenantId = tenantId; o.role = role; }
+  return o;
+}
+
+async function tenantById(id: string) { const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id)); return t; }
+async function targetUser(id: string) {
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, id));
+  if (!u) return null;
+  const memberships = await db.select().from(schema.memberships).where(eq(schema.memberships.userId, id));
+  return { ...u, memberships };
+}
+
+export async function createStaff(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  const p = NewStaff.safeParse(withPick(fd));
+  if (!p.success) return fail(p.error.issues[0].message);
+  const t = await tenantById(p.data.tenantId);
+  if (!t) return fail("Organisation not found.");
+  if (p.data.role === "driver") return fail("Add drivers on the Fleet & routes page, where their PINs are set.");
+  if (!canAssignRole(v, { id: t.id, type: t.type as TenantType }, p.data.role)) return fail("You cannot give that role in that organisation.");
+  const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Phone is not a valid Nigerian number.");
+  const pw = tempPassword();
+  try {
+    const [u] = await db.insert(schema.users).values({ username: p.data.username, displayName: p.data.displayName, phone: ph.value, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
+    await db.insert(schema.memberships).values({ userId: u.id, tenantId: t.id, role: p.data.role });
+    await audit(v.user.id, "staff_create", "user", u.id, `${p.data.role} @ ${t.name}`, await clientIp());
+  } catch { return fail("That username is already taken."); }
+  revalidatePath("/admin/staff");
+  return { ok: `Account @${p.data.username} created as ${p.data.role.replace(/_/g, " ")} at ${t.name}.`, secret: pw, secretLabel: "Temporary password, shown once. They must change it at first sign-in. Share it in person or by phone, never by SMS or chat." };
+}
+
+export async function updateStaff(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  const u = await targetUser(userId);
+  if (!u || !canManageUser(v, u)) return fail("You cannot edit this account.");
+  const name = String(fd.get("displayName") ?? "").trim();
+  if (name.length < 3 || name.length > 80) return fail("Full name needs 3–80 characters.");
+  const ph = phoneOrNull(fd.get("phone")); if (!ph.ok) return fail("Phone is not a valid Nigerian number.");
+  await db.update(schema.users).set({ displayName: name, phone: ph.value }).where(eq(schema.users.id, userId));
+  await audit(v.user.id, "staff_update", "user", userId, null, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: "Saved." };
+}
+
+export async function addRole(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  const u = await targetUser(userId);
+  if (!u || u.isSuperAdmin) return fail("Account not found.");
+  if (!v.isSuperAdmin && !canManageUser(v, u)) return fail("This person also works for another organisation. Ask the super admin.");
+  const o = withPick(fd);
+  const role = String(o.role) as Role;
+  const t = /^[0-9a-f-]{36}$/.test(String(o.tenantId)) ? await tenantById(String(o.tenantId)) : undefined;
+  if (!t || !(ROLES as readonly string[]).includes(role)) return fail("Pick an organisation and a role.");
+  if (role === "driver") return fail("Drivers are added on the Fleet & routes page.");
+  if (!canAssignRole(v, { id: t.id, type: t.type as TenantType }, role)) return fail("You cannot give that role in that organisation.");
+  await db.insert(schema.memberships).values({ userId, tenantId: t.id, role }).onConflictDoNothing();
+  await audit(v.user.id, "role_grant", "user", userId, `${role} @ ${t.name}`, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: "Role added." };
+}
+
+export async function removeRole(membershipId: string, _: ActionResult): Promise<ActionResult> {
+  const v = await viewer();
+  const [m] = await db.select({ m: schema.memberships, t: schema.tenants }).from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId)).where(eq(schema.memberships.id, membershipId));
+  if (!m) return fail("Not found.");
+  if (!canAdminTenant(v, m.t.id)) return fail("You cannot change roles in that organisation.");
+  if (m.m.userId === v.user.id && !v.isSuperAdmin) return fail("You cannot remove your own role. Ask another admin.");
+  if (m.m.role === "owner_admin" && !v.isSuperAdmin) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.memberships).where(and(eq(schema.memberships.tenantId, m.t.id), eq(schema.memberships.role, "owner_admin")));
+    if (n <= 1) return fail("This is the organisation's last admin.");
+  }
+  const [target] = await db.select({ s: schema.users.isSuperAdmin }).from(schema.users).where(eq(schema.users.id, m.m.userId));
+  if (target?.s && m.t.type === "platform" && m.m.role === "corridor_admin") return fail("The super admin keeps the platform role.");
+  await db.delete(schema.memberships).where(eq(schema.memberships.id, membershipId));
+  await audit(v.user.id, "role_revoke", "user", m.m.userId, `${m.m.role} @ ${m.t.name}`, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: "Role removed." };
+}
+
+export async function resetStaffPassword(userId: string, _: ActionResult): Promise<ActionResult> {
+  const v = await viewer();
+  const u = await targetUser(userId);
+  if (!u || !canManageUser(v, u)) return fail("You cannot reset this account.");
+  const pw = tempPassword();
+  await db.update(schema.users).set({ passwordHash: await hashPassword(pw), mustChangePassword: true }).where(eq(schema.users.id, userId));
+  await revokeSessions(userId);
+  await audit(v.user.id, "password_reset", "user", userId, "temporary password issued; sessions signed out", await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: `New temporary password for @${u.username}. They are signed out everywhere.`, secret: pw };
+}
+
+/** Super admin only: clear someone's two-step sign-in (lost phone). They are signed out and set it up again. */
+export async function resetStaff2fa(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can reset two-step sign-in.");
+  const u = await targetUser(userId);
+  if (!u || u.id === v.user.id) return fail("You cannot reset this account here.");
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 200);
+  if (reason.length < 4) return fail("Say why (for the audit log).");
+  await db.update(schema.users).set({ totpSecretEnc: null, totpPendingEnc: null, totpEnabledAt: null, totpLastStep: null, totpRecovery: null }).where(eq(schema.users.id, userId));
+  await revokeSessions(userId);
+  await audit(v.user.id, "2fa_reset", "user", userId, reason, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: `Two-step sign-in cleared for @${u.username}. They are signed out and must set it up again.` };
+}
+
+export async function setStaffStatus(userId: string, status: "active" | "suspended", _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  const u = await targetUser(userId);
+  if (!u || !canManageUser(v, u)) return fail("You cannot change this account.");
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 200) || null;
+  await db.update(schema.users).set({ status }).where(eq(schema.users.id, userId));
+  if (status !== "active") await revokeSessions(userId);
+  await audit(v.user.id, status === "active" ? "user_reactivate" : "user_suspend", "user", userId, reason, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: status === "active" ? "Reactivated." : "Suspended and signed out." };
+}
+
+/* ---------------- Platform settings ---------------- */
+
+export async function savePlatformSettings(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change platform settings.");
+  const num = (k: keyof typeof LIMITS) => {
+    const raw = String(fd.get(k) ?? "").trim();
+    if (raw === "") return { v: null as number | null };
+    const n = Number(raw); const [lo, hi] = LIMITS[k];
+    return Number.isInteger(n) && n >= lo && n <= hi ? { v: n } : { err: `${k}: enter a whole number from ${lo} to ${hi}, or leave blank for the default.` };
+  };
+  const vals: Record<string, unknown> = {};
+  for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) { const r = num(k); if ("err" in r) return fail(r.err!); vals[k] = r.v; }
+  const driver = String(fd.get("smsDriver") ?? "");
+  vals.smsDriver = driver === "termii" || driver === "log" ? driver : null;
+  const sender = String(fd.get("smsSenderId") ?? "").trim();
+  if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return fail("Sender ID: 3–11 letters or digits (an NCC-registered ID).");
+  vals.smsSenderId = sender || null;
+  for (const k of ["escalateToCentral", "pageManagers", "require2fa"]) vals[k] = fd.get(k) === "on";
+  await saveSettings(vals, v.user.id);
+  await audit(v.user.id, "settings_update", "platform_settings", null, JSON.stringify(vals), await clientIp());
+  revalidatePath("/admin/settings"); revalidatePath("/about");
+  return { ok: "Settings saved. The web app and worker pick them up within 10 seconds." };
+}

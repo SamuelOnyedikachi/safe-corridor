@@ -1,13 +1,12 @@
 import { db, schema } from "@/db";
 import { and, desc, eq, lte } from "drizzle-orm";
 import { nearestTown } from "./towns";
+import { envDefaults, getSettings } from "./settings";
 
-/** Minutes the public map lags behind. An empty or invalid value (e.g. a blank env var in Coolify) falls back to 30. */
-export function publicDelayMinutes(): number {
-  const n = Number.parseInt(String(process.env.PUBLIC_DELAY_MINUTES ?? "").trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : 30;
-}
-export const PUBLIC_DELAY_MIN = publicDelayMinutes();
+/** Env default for the public delay (blank or invalid falls back to 30). The live value comes from publicDelay(). */
+export function publicDelayMinutes(): number { return envDefaults().publicDelayMin; }
+/** Minutes the public map lags behind: the super admin's setting, else PUBLIC_DELAY_MINUTES, else 30. */
+export async function publicDelay(): Promise<number> { return (await getSettings()).publicDelayMin; }
 
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" }).format(d);
 const hourFloor = (d: Date) => { const x = new Date(d); x.setMinutes(0, 0, 0); return x; };
@@ -19,6 +18,7 @@ export async function publicTripStatus(code: string, now = new Date()) {
     .where(eq(schema.trips.code, code.toUpperCase().trim()));
   if (!row) return null;
   const { t, r } = row;
+  const PUBLIC_DELAY_MIN = await publicDelay();
   const seats = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(eq(schema.passengers.tripId, t.id));
   const base = { code: t.code, operator: row.tenant, origin: r.origin, destination: r.destination, seatsFilled: seats.length };
   if (t.status === "cancelled") return { ...base, headline: "Trip cancelled", detail: null as string | null, eta: null as string | null };

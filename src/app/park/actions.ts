@@ -1,10 +1,11 @@
 "use server";
+import { getActiveViewer } from "@/lib/guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { getViewer, clientIp } from "@/lib/auth";
+import { clientIp } from "@/lib/auth";
 import { isClerkFor } from "@/lib/permissions";
 import { encrypt, hmac, ticketToken } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
@@ -18,7 +19,7 @@ import { appendEvent } from "@/lib/incidents";
 export type FormState = { error?: string; ok?: string; devCode?: string | null };
 
 async function tripFor(tripId: string) {
-  const v = await getViewer();
+  const v = await getActiveViewer();
   const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
   if (!v || !t || !isClerkFor(v, t.tenantId)) throw new Error("Forbidden");
   return { v, t };
@@ -27,13 +28,14 @@ async function tripFor(tripId: string) {
 const NewTrip = z.object({ tenantId: z.string().uuid(), routeId: z.string().uuid(), vehicleId: z.string().uuid(), driverUserId: z.string().uuid().optional().or(z.literal("")), parkId: z.string().uuid().optional().or(z.literal("")), scheduledAt: z.string().min(10) });
 
 export async function createTrip(_: FormState, fd: FormData): Promise<FormState> {
-  const v = await getViewer();
+  const v = await getActiveViewer();
   const p = NewTrip.safeParse(Object.fromEntries(fd));
   if (!v || !p.success) return { error: "Fill in route, vehicle and departure time." };
   if (!isClerkFor(v, p.data.tenantId)) return { error: "Not allowed for this operator." };
   const [veh] = await db.select().from(schema.vehicles).where(and(eq(schema.vehicles.id, p.data.vehicleId), eq(schema.vehicles.tenantId, p.data.tenantId)));
   const [rt] = await db.select().from(schema.routes).where(and(eq(schema.routes.id, p.data.routeId), eq(schema.routes.tenantId, p.data.tenantId)));
   if (!veh || !rt) return { error: "Vehicle or route not found for this operator." };
+  if (!veh.active || !rt.active) return { error: "That vehicle or route has been retired." };
   const at = new Date(p.data.scheduledAt + (p.data.scheduledAt.length <= 16 ? ":00+01:00" : ""));
   if (Number.isNaN(at.getTime())) return { error: "Invalid departure time." };
   const [trip] = await db.insert(schema.trips).values({ tenantId: p.data.tenantId, routeId: rt.id, vehicleId: veh.id, driverUserId: p.data.driverUserId || null, parkId: p.data.parkId || null, code: tripCode(), scheduledAt: at, status: "boarding" }).returning();
@@ -92,6 +94,7 @@ export async function sendPassengerOtp(pid: string): Promise<FormState> {
   const phone = decrypt(p.phoneEnc);
   if (!phone) return { error: "No passenger phone." };
   const r = await sendOtp(phone, "passenger:" + pid);
+  if (r.limited) return { error: "Three codes were sent in the last 10 minutes. Wait, then try again." };
   return { ok: "Code sent by SMS.", devCode: r.devCode };
 }
 

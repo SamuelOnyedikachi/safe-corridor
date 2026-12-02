@@ -1,9 +1,10 @@
+import { pickClientIp } from "./net";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { createHash, randomBytes } from "crypto";
 import { hash, verify } from "@node-rs/argon2";
 import { db, schema } from "@/db";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import type { User } from "@/db/schema";
 
 export const COOKIE = "sc_session";
@@ -12,6 +13,25 @@ const HOURS = 12;
 export const superAdminUsername = () => (process.env.SUPER_ADMIN_USERNAME ?? "oluebube").toLowerCase();
 export function hashPassword(pw: string) { return hash(pw, { memoryCost: 19456, timeCost: 2, parallelism: 1 }); }
 export function verifyPassword(h: string, pw: string) { return verify(h, pw).catch(() => false); }
+let dummy: Promise<string> | null = null;
+/** Spends the same time as a real check, so unknown usernames cannot be told apart by response time. */
+export async function burnPasswordCheck(pw: string) { dummy ??= hashPassword("not-a-real-account-" + randomBytes(8).toString("hex")); await verifyPassword(await dummy, pw); }
+
+/** Password rules: 10–128 characters, not the username, not one repeated character. */
+export function passwordProblem(pw: string, username?: string): string | null {
+  if (pw.length < 10) return "Use at least 10 characters.";
+  if (pw.length > 128) return "Use at most 128 characters.";
+  if (/^(.)\1+$/.test(pw)) return "Do not repeat one character.";
+  if (username && pw.toLowerCase().includes(username.toLowerCase())) return "Do not include your username.";
+  return null;
+}
+
+/** Readable temporary password, e.g. "Kite-7342-Mango". The user must change it at first sign-in. */
+export function tempPassword() {
+  const W = ["Kite", "Mango", "River", "Cedar", "Amber", "Delta", "Lotus", "Comet", "Ember", "Falcon", "Harbor", "Island", "Jasper", "Maple", "Nova", "Orbit", "Pepper", "Quartz", "Savanna", "Tiger"];
+  const r = randomBytes(4);
+  return `${W[r[0] % W.length]}-${1000 + (r.readUInt16BE(1) % 9000)}-${W[r[3] % W.length]}`;
+}
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export async function createSession(userId: string) {
@@ -24,6 +44,13 @@ export async function createSession(userId: string) {
     secure: (process.env.APP_URL ?? "").startsWith("https://") && process.env.NODE_ENV === "production",
   });
 }
+
+/** Signs a user out everywhere (password reset, suspension), optionally keeping one session. */
+export async function revokeSessions(userId: string, keepToken?: string) {
+  const keep = keepToken ? sha(keepToken) : null;
+  await db.delete(schema.sessions).where(keep ? and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, keep)) : eq(schema.sessions.userId, userId));
+}
+export async function currentToken() { return (await cookies()).get(COOKIE)?.value ?? null; }
 
 export async function destroySession() {
   const jar = await cookies();
@@ -38,7 +65,8 @@ export interface Viewer { user: User; isSuperAdmin: boolean; memberships: Member
 
 export async function viewerFor(u: User): Promise<Viewer> {
   const rows = await db.select({ tenantId: schema.memberships.tenantId, role: schema.memberships.role, tenantName: schema.tenants.name, tenantType: schema.tenants.type })
-    .from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId)).where(eq(schema.memberships.userId, u.id));
+    .from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
+    .where(and(eq(schema.memberships.userId, u.id), eq(schema.tenants.status, "active")));
   return { user: u, isSuperAdmin: u.isSuperAdmin, memberships: rows };
 }
 
@@ -55,5 +83,5 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 
 export async function clientIp() {
   const h = await headers();
-  return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
+  return pickClientIp(h.get("x-forwarded-for"), h.get("x-real-ip"));
 }

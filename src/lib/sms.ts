@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import { encrypt, decrypt } from "./crypto";
 import { eq, and, lt, inArray } from "drizzle-orm";
+import { envDefaults, getSettings } from "./settings";
 
 export type Channel = "sms" | "voice" | "whatsapp";
 
@@ -11,15 +12,17 @@ export async function enqueue(msg: { channel?: Channel; to: string; body: string
   return row.id;
 }
 
-export const smsDriver = () => (process.env.SMS_DRIVER ?? "log").toLowerCase();
+/** Env default only (sync). The worker uses the saved setting via getSettings(). */
+export const smsDriver = () => envDefaults().smsDriver;
 
 async function deliver(channel: string, to: string, body: string): Promise<{ ok: boolean; provider: string; error?: string }> {
-  const driver = smsDriver();
+  const s = await getSettings();
+  const driver = s.smsDriver;
   if (driver === "termii") {
     const res = await fetch((process.env.TERMII_BASE_URL ?? "https://v3.api.termii.com") + "/api/sms/send", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        api_key: process.env.TERMII_API_KEY, to, from: process.env.TERMII_SENDER_ID ?? "SafeCorr", sms: body,
+        api_key: process.env.TERMII_API_KEY, to, from: s.smsSenderId, sms: body,
         type: "plain", channel: channel === "voice" ? "voice" : channel === "whatsapp" ? "whatsapp" : "dnd",
       }),
       signal: AbortSignal.timeout(15000),

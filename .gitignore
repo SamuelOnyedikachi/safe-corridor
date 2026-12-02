@@ -10,3 +10,4 @@ next-env.d.ts
 test-results/
 .DS_Store
 public/maplibre/
+.scratch/

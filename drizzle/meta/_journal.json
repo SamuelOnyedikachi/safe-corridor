@@ -15,6 +15,34 @@
       "when": 1796137516611,
       "tag": "0001_demo_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796235879136,
+      "tag": "0002_admin_foundations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796236676930,
+      "tag": "0003_map_tools",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796237540078,
+      "tag": "0004_schedules_departures",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796238039632,
+      "tag": "0005_two_step_signin",
+      "breakpoints": true
     }
   ]
 }

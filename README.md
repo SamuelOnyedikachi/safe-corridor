@@ -91,7 +91,8 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `APP_URL` | yes | Public URL, used in SMS ticket links. |
 | `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD` | yes | Created on first boot. The password must be 10+ characters. |
 | `DATA_ENCRYPTION_KEY` | yes | 64 hex characters. AES-256-GCM for names, phones and NOK; also the HMAC key for lookups and ticket tokens. |
-| `INGEST_SHARED_SECRET` | yes | Tracker gateway auth, sent as the `X-Ingest-Secret` header. |
+| `INGEST_SHARED_SECRET` | yes | Tracker gateway auth, sent as the `X-Ingest-Secret` header. At least 16 characters; shorter values switch ingest off (503). |
+| `TRUSTED_PROXY_HOPS` | no | Default 1 (Coolify/Traefik). How many proxies sit in front of the app; the client IP is read that many entries from the right of `X-Forwarded-For`, so a forged header cannot dodge rate limits. |
 | `MAP_API_URL` / `MAP_API_KEY` | recommended | Company map base URL and key, server-side only. |
 | `MAP_STYLE_URL` | no | Overrides the style URL. Defaults to `$MAP_API_URL/api/maplibre-style`. |
 | `MAP_FALLBACK_STYLE_URL` | no | Public OSM style. Defaults to OpenFreeMap Liberty. |
@@ -105,6 +106,72 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `SEED_ON_START` | no | Default true. The web server re-runs the idempotent base seed (platform tenant, super admin) at startup. |
 | `RETENTION_DAYS` | no | Default 90. |
 | `WORKER_TICK_MS` | no | Default 10000. |
+| `DEFAULT_ACK_SECONDS` | no | Default 120 (30–1800). Acknowledge timer for operators that have not set their own. |
+| `ESCALATE_TO_CENTRAL` / `PAGE_MANAGERS` | no | Default true / true. Escalation ladder steps 1 and 2. |
+| `ESCALATION_REMINDER_MINUTES` | no | Default 5 (1–120). Reminder interval after managers are paged. |
+| `REQUIRE_2FA` | no | Default false. When true, admins and control-room staff must set up two-step sign-in. |
+
+Every value above from `PUBLIC_DELAY_MINUTES` down can also be changed by the super admin on **Admin → Platform settings** without a redeploy. A saved value overrides the environment; clearing it goes back to the environment value. Blank, invalid or out-of-range values (for example `PUBLIC_DELAY_MINUTES=` or `0`) always fall back to the default, so a typo cannot make the public map live or switch retention off. The Termii API key stays in the environment only.
+
+## Admin foundations
+
+- **Organisations** (`/admin/orgs`): the super admin creates transport operators, motor parks, fleets and agencies, chooses who answers each operator's alarms (its own control room, the central 24/7 room, or auto), and can suspend or reactivate an organisation. Staff of a suspended organisation lose its roles at once; records are kept. Operator admins see and edit only their own organisation, including its alarm rules (ack timer, long stop, silence, off-route buffer, minimum verification).
+- **Staff accounts** (`/admin/staff`): create an account with a temporary password (shown once), give roles per organisation, reset a password (signs the person out everywhere), suspend or reactivate. People must choose their own password at first sign-in. Operator admins can only hand out operator admin, control operator and park clerk roles inside their own organisation, and can only manage people who work only for them. Central, corridor admin and agency roles are given by the super admin.
+- **Fleet & routes** (`/console`): edit and retire routes, vehicles (plate, tracker IMEI), drivers (details, cancel and duress PIN reset, password reset) and parks. Retired items keep their history but cannot be picked for new trips.
+- **Platform settings** (`/admin/settings`, super admin): public delay, default ack timer and escalation ladder, SMS provider and sender ID, retention days, two-step sign-in requirement.
+- **My account** (`/account`): change password (signs out other devices), name and phone, sign out other devices, and two-step sign-in (see below).
+- Every change above is written to the audit log (`/admin/audit`) with the actor, IP and a short reason.
+
+## Map tools, advisories and landmarks
+
+All of this runs in our own code on our own data. The company map supplies only the base style, tiles and geocoding (with the OSM fallback); switching map providers changes nothing below.
+
+- **Map toolkit** (`src/components/map/MapToolkit.tsx`, model in `src/lib/mapTools.ts`), in the control room and on Admin → Risk zones & advisories:
+  line, polygon, freehand, text label, fence / barricade / pin markers, seven colours; select, drag points, drag a midpoint to add one, delete;
+  undo / redo (Ctrl+Z, Ctrl+Shift+Z); measure distance and area; GeoJSON import and export; drawings kept in the browser between visits.
+  Keyboard: V select, L line, P polygon, F freehand, T text, M marker, D distance, A area, Enter finish, Esc cancel.
+- **Mark an area**: type a state, LGA or town and its outline is added to the drawing. The outlines are the OCHA Nigeria COD-AB boundaries
+  (37 states incl. FCT, all 774 LGAs, 714 named settlements; HDX, licence CC BY-IGO 3.0), simplified and shipped in the repo
+  (`src/lib/areas/nigeria-areas.json`, rebuilt with `node scripts/build-areas.mjs <folder>`). Towns are points in that dataset, so a town
+  becomes a circle (5 km by default, adjustable). Outlines keep the largest ring of each area, so small islands are left out.
+- **Live advisories** (roadblock, flooding, road closed, roadworks, security, other): drawn with the toolkit, with severity, an end time and a
+  public/staff-only switch. Staff see the full drawing live on the control room and the live map. The public sees only the type, the title,
+  the nearest towns and a point rounded to about 2 km, never the drawing or the staff notes. Every create, edit and end is audited.
+- **Risk zones** (the old “risk corridors”) are now drawn or marked with the same toolkit and can be as detailed as an LGA outline (up to 1,500 points).
+- **Landmarks** (`/admin/landmarks`): police, hospitals, FRSC and fuel stations. Add and edit by hand, or import a CSV / GeoJSON file
+  from an open dataset; the source and licence must be given and are stored on each row. Imported rows start unverified.
+  The demo seeds only invented landmarks named “DEMO …”, which are removed with the demo data. No real facility list is shipped.
+- **Nearest help** on every alert: the two closest police, hospital, FRSC and fuel landmarks within 120 km (straight-line distance), with a call button.
+- **Incident replay**: the trail around the alert (2 hours before until 30 minutes after it closed), cleaned (out-of-order, duplicate and
+  impossible-speed fixes removed), snapped to the route where it is on it, off-route stretches in red, with a play button and time scrubber.
+- **Detour rule**: off-route alarms now need at least two fresh fixes beyond the route buffer spanning at least a minute (`src/lib/trail.ts`),
+  checked on each fix and again by the worker, so a single GPS glitch no longer raises an alarm.
+
+## Schedules, departures and reports
+
+- **Schedules** (`/admin/schedules`, operator admins and park clerks for their own operator, super admin for all): a route, a vehicle,
+  optionally a driver and a park, a departure time (WAT), the weekdays it runs and a date range. The worker creates the trips for today
+  and tomorrow every 5 minutes (and at once when a schedule is saved). Creation is idempotent: one trip per schedule per day, even with two workers.
+  A departure more than an hour in the past is not created. Editing or pausing a schedule removes its future trips that have not started
+  and have no passengers, then recreates them; trips with passengers are left for the park to handle.
+- **Departures board** (`/departures`): today's departures in time order with operator, vehicle, driver, seats sold and status
+  (on time, boarding, delayed, late, departed, cancelled). Park clerks, operator admins and control operators can post a delay with a reason,
+  clear it, swap the vehicle, or cancel with a reason; the central room sees all operators read-only. “Board view” is a large-type screen
+  for a park TV; it refreshes every 20 seconds. Every change is audited.
+- **Reports** (`/reports`, operator admins for their own fleet, central and super admin for all): trips, departures on time (within 15 minutes),
+  average departure delay, cancellations, passengers boarded, trips per day; alarms by trigger, false-alarm rate, median and 90th-percentile
+  time to acknowledge, missed ack deadlines, escalations and hotspots grouped by nearest town; a per-route table.
+- **CSV exports** (`/api/reports/trips.csv`, `alarms.csv`, `hotspots.csv`, and `audit.csv` for the super admin), with `from`, `to` (YYYY-MM-DD, WAT) and
+  `operator` parameters. They contain no passenger names or phone numbers and no coordinates (alarms are given by nearest town); the audit export
+  leaves out IP addresses. Cells that start with `=`, `+`, `-` or `@` are prefixed so spreadsheets do not run them. Every export is audited.
+
+## Two-step sign-in and security
+
+- **Two-step sign-in (TOTP).** Anyone can turn it on in **My account**: scan the QR code with Google Authenticator, Microsoft Authenticator or Authy, confirm one code, and keep the 10 recovery codes shown once. Other devices are signed out when it is turned on. After the password, sign-in asks for the 6-digit code at `/login/2fa` (5 tries per 10 minutes; a code cannot be used twice). A recovery code works once instead of the app code.
+- **Required for admins and control rooms.** When the super admin turns on *Require two-step sign-in* in Platform settings (or `REQUIRE_2FA=true`), the super admin, operator admins, control operators, central operators, corridor admins and agency officers are sent to My account until they set it up, and their API calls and actions are refused until then. Park clerks and drivers are not forced (shared phones at the park), but can opt in.
+- **Lost phone.** The super admin resets it under **Admin → Staff** (needs a reason; the person is signed out). For the super admin's own account, run `npx tsx src/db/reset-2fa.ts <username>` inside the web container (`npm run user:reset-2fa -- <username>` locally).
+- **Secrets at rest.** TOTP secrets are encrypted with `DATA_ENCRYPTION_KEY` (AES-256-GCM); recovery codes are stored only as HMACs.
+- **Security review.** See `SECURITY-REVIEW.md` for the Phase 4 review, what was fixed and what is left.
 
 ## Tracker ingest
 
@@ -117,7 +184,7 @@ Content-Type: application/json
 ```
 
 - Batches of up to 500 fixes are accepted, so a tracker can flush its backlog after a dead zone.
-- Fixes older than the vehicle's last fix, or more than 5 minutes old, are stored as **late**. They never move the vehicle back in time and never raise route-deviation alarms.
+- Fixes older than the vehicle's last fix, more than 5 minutes old, or stamped more than 2 minutes in the future are stored as **late**. They never move the vehicle back in time and never raise route-deviation alarms.
 - `event` values map to alarms: `crash`/`accident`, `sos`/`alarm`/`panic`, and `powercut`/`tampering`/`jamming`.
 - The planned standard tracker is the Teltonika FMC130. Its TCP protocol is decoded by a gateway (Traccar or flespi) that forwards to this endpoint. The gateway itself is not in this repo.
 
@@ -134,7 +201,7 @@ These were taken without the owner, per the instruction to go with recommendatio
 - **The super admin is break-glass.** They see all trips, but manifests only during an active incident, and every view is logged.
 - **Public status** is 30 minutes delayed, town-level, and shows an arrival window rounded to the hour.
 - **Fonts are system fonts.** Google Fonts are not fetched at build time.
-- **Sessions** are httpOnly cookies lasting 12 hours, with argon2id passwords. Logins are rate-limited at 10 per 10 minutes per IP.
+- **Sessions** are httpOnly cookies lasting 12 hours, with argon2id passwords. Logins are rate-limited at 10 per 10 minutes per IP and 8 per 10 minutes per username. Responses carry a Content-Security-Policy, HSTS (production), COOP and the usual nosniff/frame headers.
 
 ## Known gaps (next steps)
 
@@ -146,7 +213,8 @@ These were taken without the owner, per the instruction to go with recommendatio
 - **Google view** is coded but untested without a key.
 - **Agency room.** It is functional but minimal. There is no agency-wide dashboard or dispatch integration, and NTEM integration is deferred as decided.
 - **Billing** (per vehicle, trip, passenger or contract) is not built.
+- **CSP allows inline scripts** (Next.js hydration); moving to per-request nonces needs a proxy file and dynamic rendering everywhere.
 - **Rate limits are in-process** and per container. Use a shared store if web scales beyond one container.
-- **Multi-tenant self-service.** New operators are added by seed or SQL. There is no signup flow or user-management UI for clerks and control staff beyond drivers.
+- **Self-service signup.** Operators are created by the super admin; there is no public signup (by design for now). There is no email, so temporary passwords are handed over in person or by phone.
 - **Docker image** is not built on the dev box, which has no Docker daemon. `next build`, migrations, seed, tests and a full local run were verified.
 - **No penetration test or DPIA yet.** Both are required before real passenger data.

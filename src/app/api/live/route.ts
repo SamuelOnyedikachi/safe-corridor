@@ -1,4 +1,5 @@
-import { getViewer } from "@/lib/auth";
+import { getActiveViewer } from "@/lib/guard";
+
 import { isStaff } from "@/lib/permissions";
 import { liveSnapshot } from "@/lib/live";
 
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Server-sent events: a fresh snapshot every 3 seconds. Plain HTTP, works through Coolify/Traefik without WebSocket config. */
 export async function GET(req: Request) {
-  const v = await getViewer();
+  const v = await getActiveViewer();
   if (!v || !isStaff(v)) return new Response("Unauthorized", { status: 401 });
   if (new URL(req.url).searchParams.get("once") === "1") return Response.json(await liveSnapshot(v));
   const enc = new TextEncoder();
