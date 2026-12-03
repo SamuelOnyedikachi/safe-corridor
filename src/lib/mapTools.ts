@@ -87,12 +87,68 @@ export function deleteVertex(fs: TFeature[], id: string, index: number): TFeatur
   });
 }
 /** Vertex handles plus midpoints (drag a midpoint to insert a vertex). */
-export function handlesFor(f: TFeature | undefined): GeoJSON.FeatureCollection {
-  if (!f) return { type: "FeatureCollection", features: [] };
-  const pts: GeoJSON.Feature[] = f.coords.map((p, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { i, mid: 0 } }));
-  if (f.kind === "line" || f.kind === "polygon" || f.kind === "freehand") {
+export const HANDLE_MIN_ZOOM = 9;
+/** Hide every handle when the shape's screen box is smaller than this, in both axes. */
+export const HANDLE_MIN_SPAN_PX = 80;
+/** Drop a vertex handle if it is closer than this (in screen pixels) to the last one kept. */
+export const HANDLE_MIN_GAP_PX = 10;
+/** Only show an "add point" midpoint when the segment is at least this long on screen. */
+export const HANDLE_MID_MIN_GAP_PX = 16;
+export type HandleProject = (p: LngLat) => { x: number; y: number };
+const EMPTY_HANDLES: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+export function handlesFor(f: TFeature | undefined, opts?: { zoom?: number; project?: HandleProject }): GeoJSON.FeatureCollection {
+  if (!f) return EMPTY_HANDLES;
+  const isShape = f.kind === "line" || f.kind === "polygon" || f.kind === "freehand";
+  // Markers and labels have a single handle; hiding them at low zoom is not needed.
+  if (isShape && opts?.zoom != null && opts.zoom < HANDLE_MIN_ZOOM) return EMPTY_HANDLES;
+
+  const project = opts?.project;
+  if (isShape && project && f.coords.length) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const c of f.coords) {
+      const p = project(c);
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (maxX - minX < HANDLE_MIN_SPAN_PX && maxY - minY < HANDLE_MIN_SPAN_PX) return EMPTY_HANDLES;
+  }
+
+  const kept: number[] = [];
+  if (isShape && project) {
+    const xy = f.coords.map(project);
+    let last: { x: number; y: number } | null = null;
+    for (let i = 0; i < f.coords.length; i++) {
+      const p = xy[i];
+      if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= HANDLE_MIN_GAP_PX) { kept.push(i); last = p; }
+    }
+    const lastI = f.coords.length - 1;
+    if (kept[kept.length - 1] !== lastI) {
+      const p = xy[lastI], prev = xy[kept[kept.length - 1]], first = xy[kept[0]];
+      const farPrev = Math.hypot(p.x - prev.x, p.y - prev.y) >= HANDLE_MIN_GAP_PX;
+      const farFirst = f.kind !== "polygon" || Math.hypot(p.x - first.x, p.y - first.y) >= HANDLE_MIN_GAP_PX;
+      if (farPrev && farFirst) kept.push(lastI);
+    }
+  } else {
+    for (let i = 0; i < f.coords.length; i++) kept.push(i);
+  }
+
+  const keptSet = new Set(kept);
+  const pts: GeoJSON.Feature[] = kept.map((i) => ({ type: "Feature", geometry: { type: "Point", coordinates: f.coords[i] }, properties: { i, mid: 0 } }));
+  if (isShape) {
     const n = f.kind === "polygon" ? f.coords.length : f.coords.length - 1;
-    for (let i = 0; i < n; i++) { const a = f.coords[i], b = f.coords[(i + 1) % f.coords.length]; pts.push({ type: "Feature", geometry: { type: "Point", coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: { i, mid: 1 } }); }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % f.coords.length;
+      if (!keptSet.has(i) || !keptSet.has(j)) continue;
+      const a = f.coords[i], b = f.coords[j];
+      if (project) {
+        const pa = project(a), pb = project(b);
+        if (Math.hypot(pa.x - pb.x, pa.y - pb.y) < HANDLE_MID_MIN_GAP_PX) continue;
+      }
+      pts.push({ type: "Feature", geometry: { type: "Point", coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: { i, mid: 1 } });
+    }
   }
   return { type: "FeatureCollection", features: pts };
 }

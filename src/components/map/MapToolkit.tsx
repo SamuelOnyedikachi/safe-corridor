@@ -94,19 +94,19 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     for (const id of ["tk-features", "tk-draft", "tk-handles", "tk-measure"]) if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: EMPTY });
     const L = (o: Parameters<MlMap["addLayer"]>[0]) => { if (!m.getLayer(o.id)) m.addLayer(o); };
     const geo = (t: string) => ["==", ["geometry-type"], t] as ["==", ["geometry-type"], string];
-    L({ id: "tk-fill", type: "fill", source: "tk-features", filter: geo("Polygon"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["case", ["==", ["get", "sel"], 1], 0.28, 0.16] } });
-    L({ id: "tk-line", type: "line", source: "tk-features", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "sel"], 1], 4.5, ["==", ["geometry-type"], "Polygon"], 2, 3.2] } });
+    L({ id: "tk-fill", type: "fill", source: "tk-features", filter: geo("Polygon"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["case", ["==", ["get", "sel"], 1], 0.18, 0.1] } });
+    L({ id: "tk-line", type: "line", source: "tk-features", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["geometry-type"], "Polygon"], ["case", ["==", ["get", "sel"], 1], 1.5, 1], ["case", ["==", ["get", "sel"], 1], 2, 1.6]] } });
     L({ id: "tk-pin", type: "circle", source: "tk-features", filter: ["all", geo("Point"), ["==", ["get", "tool"], "marker"], ["==", ["get", "marker"], "pin"]], paint: { "circle-radius": ["case", ["==", ["get", "sel"], 1], 9, 7], "circle-color": ["get", "color"], "circle-stroke-color": "#0B1426", "circle-stroke-width": 2 } });
     L({ id: "tk-marker", type: "symbol", source: "tk-features", filter: ["all", geo("Point"), ["==", ["get", "tool"], "marker"], ["!=", ["get", "marker"], "pin"]], layout: { "icon-image": ["concat", "tk-", ["get", "marker"]], "icon-allow-overlap": true, "icon-size": ["case", ["==", ["get", "sel"], 1], 1.25, 1], "text-field": ["coalesce", ["get", "text"], ""], "text-size": 11, "text-offset": [0, 1.6], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": "#fff", "text-halo-color": "#0B1426", "text-halo-width": 1.4 } });
     L({ id: "tk-text", type: "symbol", source: "tk-features", filter: ["all", geo("Point"), ["==", ["get", "tool"], "text"]], layout: { "text-field": ["get", "text"], "text-size": ["case", ["==", ["get", "sel"], 1], 16, 14], "text-font": ["Noto Sans Regular"], "text-allow-overlap": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0B1426", "text-halo-width": 2 } });
-    L({ id: "tk-draft-line", type: "line", source: "tk-draft", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [2, 1.5] } });
-    L({ id: "tk-draft-pt", type: "circle", source: "tk-draft", filter: geo("Point"), paint: { "circle-radius": 4.5, "circle-color": "#fff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2 } });
+    L({ id: "tk-draft-line", type: "line", source: "tk-draft", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 1.5] } });
+    L({ id: "tk-draft-pt", type: "circle", source: "tk-draft", filter: geo("Point"), paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 3], "circle-color": "#fff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 1 } });
     L({ id: "tk-measure-line", type: "line", source: "tk-measure", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": "#E8EEF6", "line-width": 2, "line-dasharray": [3, 2] } });
     L({ id: "tk-measure-fill", type: "fill", source: "tk-measure", filter: geo("Polygon"), paint: { "fill-color": "#E8EEF6", "fill-opacity": 0.08 } });
     L({ id: "tk-measure-pt", type: "circle", source: "tk-measure", filter: geo("Point"), paint: { "circle-radius": 3.5, "circle-color": "#E8EEF6", "circle-stroke-color": "#0B1426", "circle-stroke-width": 1.5 } });
     L({ id: "tk-measure-label", type: "symbol", source: "tk-measure", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-size": 12, "text-offset": [0, -1.3], "text-font": ["Noto Sans Regular"], "text-allow-overlap": true }, paint: { "text-color": "#fff", "text-halo-color": "#0B1426", "text-halo-width": 2 } });
-    L({ id: "tk-handle-mid", type: "circle", source: "tk-handles", filter: ["==", ["get", "mid"], 1], paint: { "circle-radius": 4, "circle-color": "#0B1426", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5, "circle-opacity": 0.9 } });
-    L({ id: "tk-handle", type: "circle", source: "tk-handles", filter: ["==", ["get", "mid"], 0], paint: { "circle-radius": 6, "circle-color": "#fff", "circle-stroke-color": "#0B1426", "circle-stroke-width": 2 } });
+    L({ id: "tk-handle-mid", type: "circle", source: "tk-handles", minzoom: 10, filter: ["==", ["get", "mid"], 1], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.25, 13, 2, 16, 2.25], "circle-color": "#0B1426", "circle-stroke-color": "#fff", "circle-stroke-width": 1, "circle-opacity": 0.9 } });
+    L({ id: "tk-handle", type: "circle", source: "tk-handles", minzoom: 9, filter: ["==", ["get", "mid"], 0], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 12, 3, 16, 3.5], "circle-color": "#fff", "circle-stroke-color": "#0B1426", "circle-stroke-width": 1 } });
   }, []);
 
   const render = useCallback(() => {
@@ -118,7 +118,8 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const df: GeoJSON.Feature[] = live.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { color: c } }));
     if (live.length >= 2) df.push({ type: "Feature", geometry: { type: "LineString", coordinates: t === "polygon" && live.length >= 3 ? [...live, live[0]] : live }, properties: { color: c } });
     (m.getSource("tk-draft") as GeoJSONSource).setData({ type: "FeatureCollection", features: df });
-    (m.getSource("tk-handles") as GeoJSONSource).setData(t === "select" ? handlesFor(hh.present.find((f) => f.id === sel)) : EMPTY);
+    const selFeat = hh.present.find((f) => f.id === sel);
+    (m.getSource("tk-handles") as GeoJSONSource).setData(t === "select" ? handlesFor(selFeat, { zoom: m.getZoom(), project: (p) => m.project(p) }) : EMPTY);
     const mf: GeoJSON.Feature[] = [];
     if (me) {
       const pts = !me.done && hover ? [...me.pts, hover] : me.pts;
@@ -129,6 +130,13 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     (m.getSource("tk-measure") as GeoJSONSource).setData({ type: "FeatureCollection", features: mf });
   }, [map, hover]);
   useEffect(() => { render(); }, [render, h, selId, draft, tool, color, measure]);
+  // Handles are thinned by screen size, so they must be rebuilt as the user zooms.
+  useEffect(() => {
+    if (!map) return;
+    const onZoom = () => render();
+    map.on("zoom", onZoom);
+    return () => { map.off("zoom", onZoom); };
+  }, [map, render]);
 
   useEffect(() => {
     if (!map) return;

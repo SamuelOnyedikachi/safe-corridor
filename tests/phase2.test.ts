@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, schema, sql } from "@/db";
 import { cleanTrail, detour, deviationSegments, replayTrail, snapTrail } from "@/lib/trail";
 import { polygonAreaM2, nearestOnPath, type LngLat } from "@/lib/geo";
-import { commit, deleteVertex, fromGeoJSON, history, insertVertex, moveVertex, redo, toGeoJSON, undo, finishFreehand, measureLine, type TFeature } from "@/lib/mapTools";
+import { commit, deleteVertex, fromGeoJSON, handlesFor, history, insertVertex, moveVertex, redo, toGeoJSON, undo, finishFreehand, measureLine, type TFeature } from "@/lib/mapTools";
 import { areaAt, getArea, searchAreas } from "@/lib/areas";
 import { cleanShapes, nearestLandmarks, publicAdvisory } from "@/lib/advisories";
 import { parseLandmarks } from "@/lib/landmarks";
@@ -83,6 +83,29 @@ describe("map toolkit model", () => {
     const stroke: LngLat[] = Array.from({ length: 200 }, (_, i) => [3 + i * 0.0001, 7] as LngLat);
     expect(finishFreehand(stroke).length).toBeLessThan(10);
     expect(measureLine([[3, 7], [3.1, 7]]) / 1000).toBeCloseTo(11.04, 1);
+  });
+  it("builds vertex and midpoint handles, and hides them when zoomed out or small on screen", () => {
+    const poly: TFeature = { id: "a", kind: "polygon", coords: [[3, 7], [3.1, 7], [3.1, 7.1], [3, 7.1]], color: "#FF5A5F" };
+    const all = handlesFor(poly);
+    expect(all.features.filter((x) => x.properties?.mid === 0)).toHaveLength(4);
+    expect(all.features.filter((x) => x.properties?.mid === 1)).toHaveLength(4);
+    expect(handlesFor(undefined).features).toHaveLength(0);
+    expect(handlesFor(poly, { zoom: 8 }).features).toHaveLength(0);
+    expect(handlesFor(poly, { zoom: 9 }).features.length).toBeGreaterThan(0);
+    // A single marker is still editable when zoomed out.
+    expect(handlesFor({ id: "p", kind: "marker", coords: [[3, 7]], color: "#F59E3B", marker: "pin" }, { zoom: 5 }).features).toHaveLength(1);
+    const tiny = (p: LngLat) => ({ x: (p[0] - 3) * 200, y: (p[1] - 7) * 200 }); // 20 px box
+    expect(handlesFor(poly, { zoom: 14, project: tiny }).features).toHaveLength(0);
+    const ring: LngLat[] = Array.from({ length: 80 }, (_, i) => {
+      const t = (i / 80) * Math.PI * 2;
+      return [3 + Math.cos(t) * 0.05, 7 + Math.sin(t) * 0.05];
+    });
+    const proj = (p: LngLat) => ({ x: (p[0] - 3) * 2000, y: (p[1] - 7) * 2000 }); // 200 px across, vertices ~8 px apart
+    const thinned = handlesFor({ id: "r", kind: "polygon", coords: ring, color: "#FF5A5F" }, { zoom: 11, project: proj });
+    const verts = thinned.features.filter((x) => x.properties?.mid === 0);
+    expect(verts.length).toBeGreaterThan(8);
+    expect(verts.length).toBeLessThan(80);
+    expect(thinned.features.filter((x) => x.properties?.mid === 1).length).toBeLessThan(verts.length);
   });
 });
 
