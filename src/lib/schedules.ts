@@ -39,18 +39,30 @@ export function runsOn(s: ScheduleLike, ymd: string) {
 export async function generateScheduledTrips(now = new Date(), daysAhead = 1, onlyScheduleIds?: string[]) {
   const where = [eq(schema.schedules.active, true), eq(schema.tenants.status, "active"), eq(schema.routes.active, true), eq(schema.vehicles.active, true)];
   if (onlyScheduleIds) where.push(inArray(schema.schedules.id, onlyScheduleIds.length ? onlyScheduleIds : ["00000000-0000-0000-0000-000000000000"]));
-  const rows = await db.select({ s: schema.schedules }).from(schema.schedules)
+  const rows = await db.select({ s: schema.schedules, tenant: schema.tenants, veh: schema.vehicles, route: schema.routes }).from(schema.schedules)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.schedules.tenantId))
     .innerJoin(schema.routes, eq(schema.routes.id, schema.schedules.routeId))
     .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.schedules.vehicleId))
     .where(and(...where));
   const today = lagosDate(now);
+  const { departureBlock } = await import("./compliance");
+  const drivers = await db.select({ d: schema.drivers, u: schema.users }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId));
+  const driverBy = new Map(drivers.map((x) => [x.d.userId, x]));
   let created = 0;
   for (let d = 0; d <= daysAhead; d++) {
     const ymd = addDays(today, d);
-    const values = rows.filter(({ s }) => runsOn(s, ymd)).map(({ s }) => ({ s, at: lagosDateTime(ymd, s.departTime) }))
-      .filter(({ at }) => at.getTime() > now.getTime() - 3_600_000)
-      .map(({ s, at }) => ({ tenantId: s.tenantId, routeId: s.routeId, vehicleId: s.vehicleId, driverUserId: s.driverUserId, parkId: s.parkId, code: tripCode(), scheduledAt: at, scheduleId: s.id, serviceDate: ymd }));
+    const values = rows.filter(({ s, tenant, veh }) => {
+      if (!runsOn(s, ymd)) return false;
+      const at = lagosDateTime(ymd, s.departTime);
+      if (at.getTime() <= now.getTime() - 3_600_000) return false;
+      if (veh.fleetStatus && veh.fleetStatus !== "active") return false;
+      const drv = s.driverUserId ? driverBy.get(s.driverUserId) : null;
+      const block = departureBlock(tenant.settings, veh, drv ? { name: drv.u.displayName, licenseExpires: drv.d.licenseExpires, ninVerified: drv.d.ninVerified } : null, ymd);
+      return !block;
+    }).map(({ s, route }) => {
+      const at = lagosDateTime(ymd, s.departTime);
+      return { tenantId: s.tenantId, routeId: s.routeId, vehicleId: s.vehicleId, driverUserId: s.driverUserId, parkId: s.parkId, destParkId: s.destParkId ?? route.destParkId, fareKobo: s.fareKobo ?? route.fareKobo, code: tripCode(), scheduledAt: at, scheduleId: s.id, serviceDate: ymd };
+    });
     if (!values.length) continue;
     const r = await db.insert(schema.trips).values(values).onConflictDoNothing({ target: [schema.trips.scheduleId, schema.trips.serviceDate] }).returning({ id: schema.trips.id });
     created += r.length;

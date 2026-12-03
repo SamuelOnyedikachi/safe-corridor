@@ -11,6 +11,8 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
   const [sharing, setSharing] = useState(false);
   const [last, setLast] = useState<{ lat: number; lon: number; at: number } | null>(null);
   const [queued, setQueued] = useState(0);
+  const [msgs, setMsgs] = useState<{ id: string; body: string; at: string; from: string | null; mine: boolean }[]>([]);
+  const [reply, setReply] = useState("");
   const [panic, setPanic] = useState<"idle" | "counting" | "sent">("idle");
   const [count, setCount] = useState(10);
   const [pin, setPin] = useState("");
@@ -46,6 +48,20 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     setSharing(true);
   };
   useEffect(() => { const t = setInterval(flush, 30000); addEventListener("online", flush); return () => { clearInterval(t); removeEventListener("online", flush); if (watch.current != null) navigator.geolocation.clearWatch(watch.current); }; }, []);
+
+  const loadMsgs = async () => {
+    const r = await fetch("/api/driver/messages").catch(() => null);
+    if (!r || !r.ok) return;
+    const j = await r.json();
+    setMsgs(j.messages ?? []);
+  };
+  useEffect(() => { loadMsgs(); const t = setInterval(loadMsgs, 8000); return () => clearInterval(t); }, []);
+  const sendReply = async () => {
+    const last = msgs.find((m) => !m.mine);
+    await fetch("/api/driver/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: reply, replyToId: last?.id }) });
+    setReply("");
+    loadMsgs();
+  };
 
   useEffect(() => {
     if (panic !== "counting") return;
@@ -98,6 +114,22 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
           </div>
         )}
         {pinMsg && <p className="text-center text-sm text-ink/70">{pinMsg}</p>}
+        <div className="card p-4">
+          <p className="font-semibold">Messages</p>
+          <ul className="mt-2 max-h-40 space-y-2 overflow-auto text-sm">
+            {msgs.length === 0 && <li className="text-ink/50">No messages yet.</li>}
+            {msgs.slice().reverse().map((m) => (
+              <li key={m.id} className={m.mine ? "text-right" : ""}>
+                <span className="text-xs text-ink/45">{m.mine ? "You" : (m.from ?? "Control")} · {new Date(m.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}</span>
+                <div>{m.body}</div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 flex gap-2">
+            <input value={reply} onChange={(e) => setReply(e.target.value)} className="field flex-1" placeholder="Reply to the control room" />
+            <button type="button" className="btn btn-ink btn-sm" disabled={!reply.trim()} onClick={sendReply}>Send</button>
+          </div>
+        </div>
         <p className="text-center text-xs text-ink/50">Under threat? Enter your duress PIN on the cancel screen. It looks like a normal cancel.</p>
       </div>
     </div>

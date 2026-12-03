@@ -1,0 +1,7 @@
+originPark,destinationPark,distanceKm,durationMin,fare,status
+Garrison Park,Utako Motor Park,680,480,45000,active
+Jibowu Motor Park,Utako Motor Park,750,540,22000,active
+Utako Motor Park,Jibowu Motor Park,750,540,22000,active
+Iwo Road Park,Utako Motor Park,620,450,19500,active
+Holy Ghost Park,Utako Motor Park,380,300,11000,active
+Upper Iweka Park (Onitsha),Jibowu Motor Park,430,360,12500,active

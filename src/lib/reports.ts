@@ -49,22 +49,26 @@ export async function tripReport(scope: string[] | null, p: Period, operator?: s
       count(*) filter (where t.departed_at is not null and t.departed_at <= t.scheduled_at + interval '15 minutes')::int as on_time,
       avg(greatest(0, extract(epoch from (t.departed_at - t.scheduled_at)) / 60)) filter (where t.departed_at is not null) as avg_delay_min,
       count(*) filter (where t.schedule_id is not null)::int as from_schedules,
-      (select count(*)::int from passengers x join trips y on y.id = x.trip_id where y.scheduled_at >= ${p.start.toISOString()}::timestamptz and y.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`y.tenant_id`, scope, operator)} and x.boarding_status = 'boarded') as passengers
+      (select count(*)::int from passengers x join trips y on y.id = x.trip_id where y.scheduled_at >= ${p.start.toISOString()}::timestamptz and y.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`y.tenant_id`, scope, operator)} and x.boarding_status = 'boarded') as passengers,
+      (select coalesce(sum(coalesce(x.fare_paid_kobo, y.fare_kobo, r2.fare_kobo)),0)::bigint from passengers x join trips y on y.id = x.trip_id join routes r2 on r2.id = y.route_id where y.scheduled_at >= ${p.start.toISOString()}::timestamptz and y.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`y.tenant_id`, scope, operator)} and x.boarding_status in ('booked','boarded')) as revenue_kobo,
+      (select count(*)::int from passengers x join trips y on y.id = x.trip_id where y.scheduled_at >= ${p.start.toISOString()}::timestamptz and y.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`y.tenant_id`, scope, operator)} and x.boarding_status in ('booked','boarded') and x.fare_paid_kobo is not null) as paying_passengers
     from trips t where ${w}`);
   const byRoute = await db.execute<Record<string, unknown>>(sql`
     select r.name as route, te.name as operator, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled,
       count(t.departed_at)::int as departed,
       count(*) filter (where t.departed_at is not null and t.departed_at <= t.scheduled_at + interval '15 minutes')::int as on_time,
-      avg(greatest(0, extract(epoch from (t.departed_at - t.scheduled_at)) / 60)) filter (where t.departed_at is not null) as avg_delay_min
+      avg(greatest(0, extract(epoch from (t.departed_at - t.scheduled_at)) / 60)) filter (where t.departed_at is not null) as avg_delay_min,
+      (select coalesce(sum(coalesce(x.fare_paid_kobo, t2.fare_kobo, r.fare_kobo)),0)::bigint from trips t2 join passengers x on x.trip_id = t2.id where t2.route_id = r.id and t2.tenant_id = te.id and t2.scheduled_at >= ${p.start.toISOString()}::timestamptz and t2.scheduled_at < ${p.end.toISOString()}::timestamptz and x.boarding_status in ('booked','boarded')) as revenue_kobo
     from trips t join routes r on r.id = t.route_id join tenants te on te.id = t.tenant_id where ${w}
-    group by r.name, te.name order by trips desc limit 50`);
+    group by r.id, r.name, r.fare_kobo, te.id, te.name order by trips desc limit 50`);
   const perDay = await db.execute<Record<string, unknown>>(sql`
     select to_char(t.scheduled_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled
     from trips t where ${w} group by 1 order by 1`);
   return {
     trips: n(tot?.trips), cancelled: n(tot?.cancelled), departed: n(tot?.departed), arrived: n(tot?.arrived), onTime: n(tot?.on_time),
     avgDelayMin: nn(tot?.avg_delay_min), fromSchedules: n(tot?.from_schedules), passengers: n(tot?.passengers),
-    byRoute: byRoute.map((r) => ({ route: String(r.route), operator: String(r.operator), trips: n(r.trips), cancelled: n(r.cancelled), departed: n(r.departed), onTime: n(r.on_time), avgDelayMin: nn(r.avg_delay_min) })),
+    revenueKobo: n(tot?.revenue_kobo), payingPassengers: n(tot?.paying_passengers),
+    byRoute: byRoute.map((r) => ({ route: String(r.route), operator: String(r.operator), trips: n(r.trips), cancelled: n(r.cancelled), departed: n(r.departed), onTime: n(r.on_time), avgDelayMin: nn(r.avg_delay_min), revenueKobo: n(r.revenue_kobo) })),
     perDay: perDay.map((r) => ({ day: String(r.day), trips: n(r.trips), cancelled: n(r.cancelled) })),
   };
 }
@@ -151,4 +155,38 @@ export async function auditCsv(p: Period) {
     select a.at, u.username, a.action, a.entity, a.entity_id, a.reason from audit_log a left join users u on u.id = a.actor_user_id
     where a.at >= ${p.start.toISOString()}::timestamptz and a.at < ${p.end.toISOString()}::timestamptz order by a.at limit 200000`);
   return toCsv(["at", "actor_username", "action", "entity", "entity_id", "detail"], rows.map((r) => [new Date(String(r.at)), r.username ?? "system", r.action, r.entity, r.entity_id, r.reason]));
+}
+
+export async function revenueCsv(scope: string[] | null, p: Period, operator?: string | null) {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    select t.code, te.name as operator, r.name as route, r.origin, r.destination, v.plate, t.status,
+      coalesce(t.fare_kobo, r.fare_kobo) as trip_fare_kobo,
+      count(x.id) filter (where x.boarding_status in ('booked','boarded'))::int as passengers,
+      coalesce(sum(coalesce(x.fare_paid_kobo, t.fare_kobo, r.fare_kobo)) filter (where x.boarding_status in ('booked','boarded')),0)::bigint as revenue_kobo,
+      count(x.id) filter (where x.payment_method = 'cash' and x.boarding_status in ('booked','boarded'))::int as paid_cash,
+      count(x.id) filter (where x.payment_method = 'transfer' and x.boarding_status in ('booked','boarded'))::int as paid_transfer,
+      count(x.id) filter (where x.payment_method = 'card' and x.boarding_status in ('booked','boarded'))::int as paid_card
+    from trips t join tenants te on te.id = t.tenant_id join routes r on r.id = t.route_id join vehicles v on v.id = t.vehicle_id
+    left join passengers x on x.trip_id = t.id
+    where t.scheduled_at >= ${p.start.toISOString()}::timestamptz and t.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`t.tenant_id`, scope, operator)}
+    group by t.id, te.name, r.name, r.origin, r.destination, v.plate, t.status, t.fare_kobo, r.fare_kobo
+    order by t.scheduled_at limit 100000`);
+  return toCsv(
+    ["trip_code", "operator", "route", "origin", "destination", "vehicle_plate", "status", "fare_ngn", "passengers", "revenue_ngn", "paid_cash", "paid_transfer", "paid_card"],
+    rows.map((r) => [r.code, r.operator, r.route, r.origin, r.destination, r.plate, r.status,
+      r.trip_fare_kobo == null ? "" : (Number(r.trip_fare_kobo) / 100).toFixed(2),
+      r.passengers, (Number(r.revenue_kobo) / 100).toFixed(2), r.paid_cash, r.paid_transfer, r.paid_card]),
+  );
+}
+
+export async function paymentBreakdown(scope: string[] | null, p: Period, operator?: string | null) {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    select coalesce(x.payment_method, 'unspecified') as method,
+      count(*)::int as n,
+      coalesce(sum(coalesce(x.fare_paid_kobo, t.fare_kobo, r.fare_kobo)),0)::bigint as revenue_kobo
+    from passengers x join trips t on t.id = x.trip_id join routes r on r.id = t.route_id
+    where t.scheduled_at >= ${p.start.toISOString()}::timestamptz and t.scheduled_at < ${p.end.toISOString()}::timestamptz
+      and ${scopeSql(sql`t.tenant_id`, scope, operator)} and x.boarding_status in ('booked','boarded')
+    group by 1 order by revenue_kobo desc`);
+  return rows.map((r) => ({ method: String(r.method), n: n(r.n), revenueKobo: n(r.revenue_kobo) }));
 }

@@ -25,14 +25,19 @@ export function canViewManifest(v: Viewer | null, trip: { tenantId: string }, ct
 
 export function homeFor(v: Viewer): string {
   const roles = new Set(v.memberships.map((m) => m.role));
-  if (v.isSuperAdmin || roles.has("central_operator") || roles.has("control_operator")) return "/control";
-  if (roles.has("agency_officer")) return "/control";
-  if (roles.has("owner_admin")) return "/console";
+  if (v.isSuperAdmin || roles.has("central_operator") || roles.has("owner_admin")) return "/dashboard";
+  if (roles.has("control_operator") || roles.has("agency_officer")) return "/control";
   if (roles.has("park_clerk")) return "/park";
   if (roles.has("driver")) return "/driver";
   if (roles.has("corridor_admin")) return "/admin/corridors";
   return "/";
 }
+
+/** Ops dashboard: super admin, central room, operator admins. Control operators keep /control as their landing page. */
+export const canSeeDashboard = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role === "central_operator" || m.role === "owner_admin"));
+export const canManageParks = (v: Viewer | null) => !!v && (v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, ["owner_admin"]).length > 0);
+export const canImport = canManageParks;
+export const canSeeDirectory = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => ["central_operator", "owner_admin", "control_operator", "park_clerk", "agency_officer"].includes(m.role)));
 
 /* ---------- Admin scoping (organisations and staff) ---------- */
 

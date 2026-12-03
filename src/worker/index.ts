@@ -1,4 +1,4 @@
-import { runEscalations } from "@/lib/incidents";
+import { runEscalations, runOverdue } from "@/lib/incidents";
 import { runRuleTick } from "@/lib/ingest";
 import { flushOutbox } from "@/lib/sms";
 import { runRetention } from "@/lib/retention";
@@ -14,11 +14,12 @@ let lastSchedules = 0;
 async function tick() {
   await advanceDemo().catch((e) => console.error("[worker] demo tick failed", e));
   const esc = await runEscalations();
+  const overdue = await runOverdue();
   const rules = await runRuleTick();
   const sent = await flushOutbox();
   if (Date.now() - lastSchedules > 5 * 60_000) { lastSchedules = Date.now(); const n = await generateScheduledTrips(); if (n) console.log(`[worker] scheduled trips created=${n}`); }
   if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await runRetention(); console.log("[worker] retention", r); }
-  if (esc || rules || sent) console.log(`[worker] escalations=${esc} new_alerts=${rules} messages=${sent}`);
+  if (esc || overdue || rules || sent) console.log(`[worker] escalations=${esc} overdue=${overdue} new_alerts=${rules} messages=${sent}`);
 }
 
 async function main() {

@@ -125,7 +125,7 @@ describe("manifest permissions", () => {
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: true, agencyGranted: true })).toBe(true);
     expect(canViewManifest(v("driver"), trip, { activeIncident: true, agencyGranted: false })).toBe(false);
   });
-  it("home pages by role", () => { expect(homeFor(v("driver"))).toBe("/driver"); expect(homeFor(v("park_clerk"))).toBe("/park"); expect(homeFor(v("central_operator"))).toBe("/control"); });
+  it("home pages by role", () => { expect(homeFor(v("driver"))).toBe("/driver"); expect(homeFor(v("park_clerk"))).toBe("/park"); expect(homeFor(v("central_operator"))).toBe("/dashboard"); expect(homeFor(v("owner_admin"))).toBe("/dashboard"); expect(homeFor(v("control_operator"))).toBe("/control"); expect(homeFor(v("agency_officer"))).toBe("/control"); });
 });
 
 describe("dark map style", () => {

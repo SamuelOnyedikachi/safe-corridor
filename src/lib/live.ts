@@ -61,7 +61,19 @@ export async function liveSnapshot(v: Viewer) {
 
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
   const advisories = await activeAdvisories();
+  const parks = await db.select({ id: schema.parks.id, name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat, zone: schema.parks.zone, state: schema.parks.state }).from(schema.parks).where(eq(schema.parks.active, true)).limit(500);
+  const driverWhere = [eq(schema.users.status, "active")];
+  if (!scope.all) {
+    if (scope.tenantIds.length) driverWhere.push(inArray(schema.drivers.tenantId, scope.tenantIds));
+    else driverWhere.push(sql`false`);
+  }
+  const drivers = await db.select({ id: schema.users.id, name: schema.users.displayName, tenantId: schema.drivers.tenantId })
+    .from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId))
+    .where(and(...driverWhere)).limit(400);
   const now = Date.now();
+  const msgWhere = scope.all ? undefined : (scope.tenantIds.length ? inArray(schema.messages.tenantId, scope.tenantIds) : sql`false`);
+  const recentMessages = await db.select({ id: schema.messages.id, body: schema.messages.body, scope: schema.messages.scope, createdAt: schema.messages.createdAt, readAt: schema.messages.readAt, fromUserId: schema.messages.fromUserId, toUserId: schema.messages.toUserId, tripId: schema.messages.tripId, tenantId: schema.messages.tenantId }).from(schema.messages)
+    .where(msgWhere).orderBy(desc(schema.messages.createdAt)).limit(20);
   return {
     at: new Date().toISOString(),
     trips: trips.map(({ t, plate, tenant, route }) => {
@@ -69,10 +81,10 @@ export async function liveSnapshot(v: Viewer) {
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, operator: tenant, route: route.name, origin: route.origin, destination: route.destination,
+        id: t.id, code: t.code, status: t.status, plate, operator: tenant, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
-        departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes,
+        departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId,
       };
     }),
     incidents: incidents.map(({ i, plate, tenant, tripCode }) => ({
@@ -82,6 +94,9 @@ export async function liveSnapshot(v: Viewer) {
     })),
     corridors: corridors.map((c) => ({ id: c.id, name: c.name, severity: c.severity, polygon: c.polygon })),
     advisories: advisories.map((a) => ({ id: a.id, kind: a.kind, title: a.title, severity: a.severity, area: a.area, color: (ADVISORY_KINDS[a.kind as AdvisoryKind] ?? ADVISORY_KINDS.other).color, shapes: a.shapes, expiresAt: a.expiresAt?.toISOString() ?? null })),
+    parks,
+    drivers,
+    messages: recentMessages.map((m) => ({ id: m.id, body: m.body, scope: m.scope, at: m.createdAt.toISOString(), read: !!m.readAt, fromUserId: m.fromUserId, toUserId: m.toUserId, tripId: m.tripId, tenantId: m.tenantId })),
   };
 }
 export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;

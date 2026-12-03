@@ -40,6 +40,7 @@ cp .env.example .env     # fill DATABASE_URL, SUPER_ADMIN_PASSWORD, DATA_ENCRYPT
 npm ci
 npm run db:migrate
 npm run db:seed:demo     # base seed + demo data (DEMO_RESET=1 to rebuild)
+npm run db:seed:reference  # optional: load the shipped Hercules-derived parks, operators, fleet and routes (idempotent)
 npm run dev              # http://localhost:3000
 npm run worker           # second terminal: alarms, escalation, SMS
 npm run simulate -- --detour SC-7KQ2M   # optional: move demo vehicles; push one off-route
@@ -110,6 +111,8 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `ESCALATE_TO_CENTRAL` / `PAGE_MANAGERS` | no | Default true / true. Escalation ladder steps 1 and 2. |
 | `ESCALATION_REMINDER_MINUTES` | no | Default 5 (1–120). Reminder interval after managers are paged. |
 | `REQUIRE_2FA` | no | Default false. When true, admins and control-room staff must set up two-step sign-in. |
+| `OVERDUE_PERCENT` | no | Default 150 (110–400). A departed trip that is not yet arrived raises an overdue incident after this percentage of the route's expected time. |
+| `REFERENCE_SEED_DIR` | no | Optional path to CSV files for `npm run db:seed:reference`. Defaults to `data/seed/` in the repo. |
 
 Every value above from `PUBLIC_DELAY_MINUTES` down can also be changed by the super admin on **Admin → Platform settings** without a redeploy. A saved value overrides the environment; clearing it goes back to the environment value. Blank, invalid or out-of-range values (for example `PUBLIC_DELAY_MINUTES=` or `0`) always fall back to the default, so a typo cannot make the public map live or switch retention off. The Termii API key stays in the environment only.
 
@@ -117,8 +120,8 @@ Every value above from `PUBLIC_DELAY_MINUTES` down can also be changed by the su
 
 - **Organisations** (`/admin/orgs`): the super admin creates transport operators, motor parks, fleets and agencies, chooses who answers each operator's alarms (its own control room, the central 24/7 room, or auto), and can suspend or reactivate an organisation. Staff of a suspended organisation lose its roles at once; records are kept. Operator admins see and edit only their own organisation, including its alarm rules (ack timer, long stop, silence, off-route buffer, minimum verification).
 - **Staff accounts** (`/admin/staff`): create an account with a temporary password (shown once), give roles per organisation, reset a password (signs the person out everywhere), suspend or reactivate. People must choose their own password at first sign-in. Operator admins can only hand out operator admin, control operator and park clerk roles inside their own organisation, and can only manage people who work only for them. Central, corridor admin and agency roles are given by the super admin.
-- **Fleet & routes** (`/console`): edit and retire routes, vehicles (plate, tracker IMEI), drivers (details, cancel and duress PIN reset, password reset) and parks. Retired items keep their history but cannot be picked for new trips.
-- **Platform settings** (`/admin/settings`, super admin): public delay, default ack timer and escalation ladder, SMS provider and sender ID, retention days, two-step sign-in requirement.
+- **Fleet & routes** (`/console`): edit and retire routes (including a naira fare), vehicles (plate, tracker IMEI, papers, chassis, colour, year, fleet status), drivers (licence expiry, blood group, encrypted NIN and NOK, cancel and duress PIN reset, password reset) and operator parks. Retired items keep their history but cannot be picked for new trips. The shared national park list is under **Motor parks**.
+- **Platform settings** (`/admin/settings`, super admin): public delay, default ack timer and escalation ladder, overdue percentage, SMS provider and sender ID, retention days, two-step sign-in requirement.
 - **My account** (`/account`): change password (signs out other devices), name and phone, sign out other devices, and two-step sign-in (see below).
 - Every change above is written to the audit log (`/admin/audit`) with the actor, IP and a short reason.
 
@@ -203,16 +206,28 @@ These were taken without the owner, per the instruction to go with recommendatio
 - **Fonts are system fonts.** Google Fonts are not fetched at build time.
 - **Sessions** are httpOnly cookies lasting 12 hours, with argon2id passwords. Logins are rate-limited at 10 per 10 minutes per IP and 8 per 10 minutes per username. Responses carry a Content-Security-Policy, HSTS (production), COOP and the usual nosniff/frame headers.
 
+
+## Fares, motor parks, compliance, messaging and the passenger directory
+
+- **Fares and revenue.** Route, schedule and trip fares, and each passenger's fare paid, are stored as integer kobo (100 kobo = ₦1). Forms and CSV uploads accept naira (for example `45000` means ₦45,000 and is stored as 4,500,000 kobo). Payment method is cash, transfer or card, with an optional receipt reference. There is no payment gateway. `/reports` shows a revenue total, a breakdown by payment method, and a **Revenue CSV** that has trip totals and method counts only — no names, phones or seats.
+- **Motor parks.** Parks may belong to one operator or to the shared national list (`tenant_id` is null). Zone is filled from the state (NC, NE, NW, SE, SS, SW); aliases such as "south west" are accepted. Trip and route pickers show the shared list plus that operator's own parks. The staff control-room map plots park points. The public map may show a park's name, coordinates, and at most its state or zone; nothing else new (vehicles, seats, messages) is added to the public feed.
+- **Vehicle and driver compliance.** Vehicles carry chassis, colour, year, insurance and roadworthiness expiry, and a fleet status (active, maintenance, decommissioned). Drivers carry licence expiry, an encrypted NIN with a verified flag, blood group, and encrypted next-of-kin name and phone. `/reports` lists expired or unverified items and a compliance score. A missing date is treated as unknown, not expired. Operators can turn on **block departures when papers or a licence have expired** (`blockExpiredDocs` on the organisation; off by default). That check runs on `departTrip` and when scheduled trips are created. Maintenance or decommissioned vehicles cannot depart even when the rule is off.
+- **Two-way driver messaging.** The control room can write to one driver, every driver on a route, or every driver of an operator. Each recipient gets their own row; a `threadId` groups a broadcast. Drivers read and reply in `/driver`. Read receipts are stored. Delivery is polled on the driver app (and included in the staff live snapshot); optional SMS fallback uses the existing outbox. Messages tied to an incident are appended to that incident's hash-chained timeline. Composing a message is audited.
+- **Passenger directory** (`/passengers`). Access is scoped: platform admins and the central room see all passengers; an operator's staff see passengers on their own trips; a park clerk who is not also an operator admin sees only passengers who travelled through that operator's parks; a security-agency officer sees only passengers on an incident handed to their agency, and only while that handoff is still open (the incident is open, acknowledged or confirmed, and the grant has not expired). There is no browsable public list. NIN and next of kin are encrypted at rest and masked in the directory. Every search and profile view is written to the audit log.
+- **Passenger self-service** (`/my-travels`). A passenger signs in with a phone OTP (the same OTP/SMS path as elsewhere, purpose `passenger_login`) and can add a travel they took through a park that does not register manifests with us (park, operator, plate, date, seat, optional NOK). The record is marked self-reported until park or operator staff confirm or reject it (audited). Confirmation is an attestation; it does not invent a trip. Agencies do not see self-reports. Endpoints are rate-limited. Self-added travels follow the same retention window as other passenger PII (`RETENTION_DAYS`, default 90 days) unless a legal hold applies.
+- **CSV / .xlsx import** (`/admin/import`). One Import panel per record type: download a template, upload a file, preview a dry-run with per-row errors, then commit. Upserts are idempotent on a natural key (park name + state for the shared list, plate + operator, username or phone for staff, origin + destination + operator for a route, and so on). Staff and driver files must not contain a password or PIN column; new accounts receive a one-time temporary password, shown once after commit, and must change it at first sign-in. Super admins and operator admins can import; operator admins are limited to their own organisation and cannot create operators.
+- **Reference seed.** `npm run db:seed:reference` loads the CSVs shipped in `data/seed/` through the same import path. It is idempotent and safe to run against production. It does not seed passenger personal data. The files were extracted from a survey of a reference deployment: 46 parks, 12 operators, 6 vehicles (only the first six operators have a fleet in the source), 6 drivers (no phone, NIN or NOK; licence expiry empty), 6 routes, and 1 confirmed route stop (Old Market Park, Lokoja, sequence 1 on Garrison Park → Utako Motor Park, note "For Passengers to eat"). Fields the source site left blank are left blank — the seed does not invent LGA, address, manager, chairman, capacity, hours, notes, facilities, operator phone or email, chassis or tracker IDs. Vehicle insurance and roadworthiness expiry values of `2026-12-31` are kept as they appeared in the source. Route fares in the CSV are naira and are converted to kobo on import. Because the routes file has no operator column, the seed applies each of the six corridors to every active operator. Stops without an operator column are applied to every matching origin → destination route.
+
 ## Known gaps (next steps)
 
 - **Tracker gateway.** There is no Teltonika/Queclink decoder in this repo yet. Run Traccar or flespi and forward to `/api/ingest/fix`.
 - **Native Android app.** Not built. The driver PWA works, but background GPS on Android needs a native or TWA wrapper with a foreground service.
-- **NIN (L3) verification.** Needs a licensed provider (for example Prembly/Dojah/VerifyMe) and a DPIA. The level exists but is not wired.
+- **NIN (L3) verification.** Needs a licensed provider (for example Prembly/Dojah/VerifyMe) and a DPIA. The level exists but is not wired. Driver NIN can be stored encrypted with a verified flag, but nothing in this phase calls a verification API.
 - **USSD or SMS panic** for passengers without smartphones. Not built.
 - **SMS delivery.** The Termii driver is written but untested without a key; `log` is the default. There is no voice call-out yet.
 - **Google view** is coded but untested without a key.
 - **Agency room.** It is functional but minimal. There is no agency-wide dashboard or dispatch integration, and NTEM integration is deferred as decided.
-- **Billing** (per vehicle, trip, passenger or contract) is not built.
+- **Billing** (invoices, subscriptions, or a payment gateway) is not built. Fares and a revenue report are recorded in kobo, but money is not collected in the app.
 - **CSP allows inline scripts** (Next.js hydration); moving to per-request nonces needs a proxy file and dynamic rendering everywhere.
 - **Rate limits are in-process** and per container. Use a shared store if web scales beyond one container.
 - **Self-service signup.** Operators are created by the super admin; there is no public signup (by design for now). There is no email, so temporary passwords are handed over in person or by phone.

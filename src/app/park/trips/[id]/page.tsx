@@ -9,6 +9,8 @@ import { maskPhone } from "@/lib/phone";
 import { levelInfo } from "@/lib/verification";
 import { StaffHeader } from "@/components/StaffHeader";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
+import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
+import { formatNaira } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -42,7 +44,21 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
           </div>
           <TripControls tripId={id} status={row.t.status} />
         </section>
+        {(() => {
+          const boarded = pax.filter((x) => x.boardingStatus !== "no_show");
+          const revenue = boarded.reduce((s, x) => s + (x.farePaidKobo ?? row.t.fareKobo ?? row.r.fareKobo ?? 0), 0);
+          const fare = row.t.fareKobo ?? row.r.fareKobo;
+          return (
+            <section className="grid gap-3 sm:grid-cols-4">
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{boarded.length}</div><div className="text-xs text-ink/50">Passengers</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{Math.max(0, row.veh.seats - boarded.length)}</div><div className="text-xs text-ink/50">Seats left</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(revenue)}</div><div className="text-xs text-ink/50">Revenue</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(fare)}</div><div className="text-xs text-ink/50">Trip fare</div></div>
+            </section>
+          );
+        })()}
         {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
+        <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} /></section>
         <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} /></section>
       </main>
     </div>

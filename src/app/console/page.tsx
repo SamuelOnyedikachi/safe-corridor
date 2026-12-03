@@ -55,6 +55,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <Field label="Name"><input name="name" defaultValue={r.name} className="dark-field" /></Field>
                   <Field label="Expected minutes"><input name="expectedMinutes" type="number" defaultValue={r.expectedMinutes} className="dark-field !w-28" /></Field>
                   <Field label="Buffer (m)"><input name="bufferM" type="number" defaultValue={r.bufferM} className="dark-field !w-28" /></Field>
+                  <Field label="Fare (₦)"><input name="fareNaira" defaultValue={r.fareKobo != null ? String(r.fareKobo / 100) : ""} className="dark-field !w-28" /></Field>
                   <button className="btn btn-ghost btn-sm">Save</button>
                 </ActionForm>
                 <ActionForm action={A.setRouteActive.bind(null, r.id, !r.active)} confirm={r.active ? `Retire ${r.name}?` : undefined}><button className={`btn btn-sm ${r.active ? "btn-ghost" : "btn-mint"}`}>{r.active ? "Retire" : "Restore"}</button></ActionForm>
@@ -84,6 +85,12 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <Field label="Type"><select name="kind" defaultValue={veh.kind} className="dark-field !w-28">{["bus", "minibus", "coach", "car"].map((k) => <option key={k}>{k}</option>)}</select></Field>
                   <Field label="Seats"><input name="seats" type="number" defaultValue={veh.seats} className="dark-field !w-20" /></Field>
                   <Field label="Tracker IMEI"><input name="imei" defaultValue={d?.identifier ?? ""} className="dark-field !w-44" /></Field>
+                  <Field label="Colour"><input name="color" defaultValue={veh.color ?? ""} className="dark-field !w-24" /></Field>
+                  <Field label="Year"><input name="year" type="number" defaultValue={veh.year ?? ""} className="dark-field !w-20" /></Field>
+                  <Field label="Chassis"><input name="chassis" defaultValue={veh.chassis ?? ""} className="dark-field !w-40" /></Field>
+                  <Field label="Insurance expires"><input name="insuranceExpires" type="date" defaultValue={veh.insuranceExpires ?? ""} className="dark-field" /></Field>
+                  <Field label="Roadworthiness expires"><input name="roadworthinessExpires" type="date" defaultValue={veh.roadworthinessExpires ?? ""} className="dark-field" /></Field>
+                  <Field label="Status"><select name="fleetStatus" defaultValue={veh.fleetStatus ?? "active"} className="dark-field">{["active","maintenance","decommissioned"].map((s) => <option key={s}>{s}</option>)}</select></Field>
                   {d && <label className="flex items-center gap-1 pb-2 text-xs text-snow/60"><input type="checkbox" name="removeTracker" /> remove tracker if blank</label>}
                   <button className="btn btn-ghost btn-sm">Save</button>
                 </ActionForm>
@@ -99,6 +106,10 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           <select name="kind" className="dark-field" defaultValue="minibus">{["bus", "minibus", "coach", "car"].map((k) => <option key={k}>{k}</option>)}</select>
           <input name="seats" type="number" placeholder="Seats" required className="dark-field" />
           <input name="imei" placeholder="Tracker IMEI (15 digits)" className="dark-field" />
+          <input name="color" placeholder="Colour" className="dark-field" />
+          <input name="year" type="number" placeholder="Year" className="dark-field" />
+          <input name="insuranceExpires" type="date" className="dark-field" title="Insurance expiry" />
+          <input name="roadworthinessExpires" type="date" className="dark-field" title="Roadworthiness expiry" />
           <button className="btn btn-mint btn-sm">Add vehicle</button>
         </ActionForm>
       </Panel>
@@ -115,6 +126,11 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <input name="displayName" defaultValue={u.displayName} className="dark-field" />
                   <input name="phone" defaultValue={u.phone ?? ""} placeholder="Phone" className="dark-field" />
                   <input name="licenseNo" defaultValue={d.licenseNo ?? ""} placeholder="Licence no." className="dark-field" />
+                  <input name="licenseExpires" type="date" defaultValue={d.licenseExpires ?? ""} className="dark-field" />
+                  <input name="bloodGroup" defaultValue={d.bloodGroup ?? ""} placeholder="Blood group" className="dark-field" />
+                  <input name="nin" placeholder="NIN (11 digits, leave blank to keep)" className="dark-field" />
+                  <input name="nokName" placeholder="Next of kin name" className="dark-field" />
+                  <input name="nokPhone" placeholder="Next of kin phone" className="dark-field" />
                   <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
                 </ActionForm>
                 <ActionForm action={A.resetDriverPins.bind(null, u.id)} resetOnOk className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
@@ -137,13 +153,15 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           <input name="username" placeholder="Username" required className="dark-field" />
           <input name="phone" placeholder="Phone" required className="dark-field" />
           <input name="licenseNo" placeholder="Licence no." className="dark-field" />
+          <input name="licenseExpires" type="date" className="dark-field" title="Licence expiry" />
+          <input name="bloodGroup" placeholder="Blood group" className="dark-field" />
           <input name="cancelPin" inputMode="numeric" placeholder="Cancel PIN" required className="dark-field" />
           <input name="duressPin" inputMode="numeric" placeholder="Duress PIN" required className="dark-field" />
           <button className="btn btn-mint btn-sm sm:col-span-2">Add driver (temporary password)</button>
         </ActionForm>
       </Panel>
 
-      <Panel title="Parks" hint="Long stops inside a park's radius never raise an alarm.">
+      <Panel title="Parks" hint="Long stops inside a park's radius never raise an alarm. The shared national list is under Admin → Motor parks.">
         <ul className="mb-4 divide-y divide-white/5 text-sm">
           {keep(parks, (x) => x.active).map((pk) => (
             <li key={pk.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">

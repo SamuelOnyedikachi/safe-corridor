@@ -64,8 +64,9 @@ export default async function SettingsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             {num("retentionDays", "Delete passenger data and positions after", "days")}
             {check("require2fa", "Require two-step sign-in for admins and control rooms", "They are asked to set it up on their next page load.")}
+            {num("overduePercent", "Overdue alarm after", "% of expected time")}
           </div>
-          <p className="mt-3 text-xs text-snow/45">Records tied to an incident under legal hold are kept regardless.</p>
+          <p className="mt-3 text-xs text-snow/45">Records tied to an incident under legal hold are kept regardless. A departed trip that has not arrived raises an overdue alarm once it has gone past this percentage of the route's expected time (default 150%).</p>
         </Panel>
         <div><button className="btn btn-mint">Save settings</button></div>
       </ActionForm>

@@ -2,20 +2,25 @@ import { distanceToPath, haversineM, pointInPolygon, type LngLat } from "./geo";
 import { detour, type TrailPoint } from "./trail";
 import type { TenantSettings } from "@/db/schema";
 
-export type Trigger = "panic" | "duress" | "passenger_panic" | "crash" | "deviation" | "long_stop" | "signal_loss" | "tamper";
+export type Trigger = "panic" | "duress" | "passenger_panic" | "crash" | "deviation" | "long_stop" | "signal_loss" | "tamper" | "breakdown" | "accident" | "missing_passenger" | "overdue" | "security" | "other";
 export type Severity = "low" | "medium" | "high";
 
-export const DEFAULTS: Required<TenantSettings> = { ackSeconds: 120, longStopMin: 20, signalLossMin: 15, deviationM: 1000, minVerification: 0 };
+export const DEFAULTS: Required<TenantSettings> = { ackSeconds: 120, longStopMin: 20, signalLossMin: 15, deviationM: 1000, minVerification: 0, blockExpiredDocs: false };
 /** Tenant rule values over the defaults. Blank or invalid saved values are ignored. `ackDefault` is the platform's default ack timer. */
 export const settingsOf = (s: TenantSettings | null | undefined, ackDefault = DEFAULTS.ackSeconds): Required<TenantSettings> => {
   const out: Required<TenantSettings> = { ...DEFAULTS, ackSeconds: ackDefault };
-  for (const [k, v] of Object.entries(s ?? {})) if (typeof v === "number" && Number.isFinite(v) && v >= 0 && k in out) (out as Record<string, number>)[k] = v;
+  for (const [k, v] of Object.entries(s ?? {})) {
+    if (!(k in out)) continue;
+    if (k === "blockExpiredDocs") { if (typeof v === "boolean") out.blockExpiredDocs = v; continue; }
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && k !== "blockExpiredDocs") (out as Record<string, number | boolean>)[k] = v;
+  }
   return out;
 };
 
 export const SEVERITY: Record<Trigger, Severity> = {
   panic: "high", duress: "high", passenger_panic: "high", crash: "high", tamper: "high",
   signal_loss: "high", deviation: "medium", long_stop: "medium",
+  breakdown: "medium", accident: "high", missing_passenger: "high", overdue: "medium", security: "high", other: "medium",
 };
 
 export interface CorridorLike { id: string; name: string; severity: Severity; polygon: LngLat[]; signalLossMin: number; longStopMin: number; activeFromHour: number | null; activeToHour: number | null; active: boolean }

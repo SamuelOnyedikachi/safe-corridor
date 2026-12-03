@@ -1,0 +1,7 @@
+operatorName,plate,makeModel,capacity,color,year,chassisNo,trackerDeviceId,insuranceExpiry,roadworthinessExpiry,status
+GUO Transport,KJA-123-AB,Toyota Hiace,18,White,2022,,,2026-12-31,2026-12-31,active
+GIGM (God is Good Motors),XYZ-456-CD,Mercedes Sprinter,14,Silver,2023,,,2026-12-31,2026-12-31,active
+ABC Transport,LAG-789-EF,Toyota Coaster,28,White/Blue,2021,,,2026-12-31,2026-12-31,active
+Peace Mass Transit,KST-321-GH,Mazda Bus,18,Yellow,2020,,,2026-12-31,2026-12-31,active
+Cross Country,RIV-654-IJ,Toyota Hiace,18,Green/White,2022,,,2026-12-31,2026-12-31,active
+Young Shall Grow Motors,ABJ-987-KL,Ford Transit,12,White,2023,,,2026-12-31,2026-12-31,active

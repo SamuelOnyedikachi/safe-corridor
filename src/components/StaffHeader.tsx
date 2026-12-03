@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Viewer } from "@/lib/auth";
 import { logout } from "@/app/login/actions";
-import { canAdminister, canManageAdvisories, canSeeReports } from "@/lib/permissions";
+import { canAdminister, canManageAdvisories, canSeeReports, canSeeDashboard, canManageParks, canSeeDirectory, canImport } from "@/lib/permissions";
 import { Logo } from "./Logo";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -13,13 +13,18 @@ const ROLE_LABEL: Record<string, string> = {
 export function navFor(v: Viewer) {
   const r = new Set(v.memberships.map((m) => m.role));
   const all = v.isSuperAdmin;
-  const main: [string, string][] = [["/", "Live map"]];
+  const main: [string, string][] = [];
+  if (canSeeDashboard(v)) main.push(["/dashboard", "Dashboard"]);
+  main.push(["/", "Live map"]);
   if (all || r.has("central_operator") || r.has("control_operator") || r.has("agency_officer") || r.has("owner_admin")) main.push(["/control", "Control room"]);
   if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) main.push(["/departures", "Departures"]);
   if (all || r.has("park_clerk") || r.has("owner_admin")) main.push(["/park", "Park"]);
   if (r.has("driver")) main.push(["/driver", "Driver"]);
   const admin: [string, string][] = [];
   if (all || r.has("owner_admin")) admin.push(["/console", "Fleet & routes"]);
+  if (canManageParks(v)) admin.push(["/admin/parks", "Motor parks"]);
+  if (canSeeDirectory(v)) admin.push(["/passengers", "Passengers"]);
+  if (canImport(v)) admin.push(["/admin/import", "Import"]);
   if (canAdminister(v)) { admin.push(["/admin/orgs", "Organisations"]); admin.push(["/admin/staff", "Staff accounts"]); }
   if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(["/admin/corridors", "Risk zones & advisories"]);
   if (canManageAdvisories(v)) admin.push(["/admin/landmarks", "Landmarks"]);
@@ -37,7 +42,7 @@ export function StaffHeader({ v, active, dark = true }: { v: Viewer; active?: st
   const link = (on: boolean) => `rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${on ? (dark ? "bg-slate2 text-snow" : "bg-ink text-white") : dark ? "text-snow/70 hover:text-snow" : "text-ink/70 hover:text-ink"}`;
   return (
     <header className={`relative z-40 flex h-14 shrink-0 items-center gap-3 border-b px-4 ${dark ? "border-white/5 bg-[#0B1426]/95 text-snow backdrop-blur" : "border-black/10 bg-white text-ink"}`}>
-      <Link href="/control" className="shrink-0"><Logo light={dark} className="text-[15px]" /></Link>
+      <Link href={canSeeDashboard(v) ? "/dashboard" : "/control"} className="shrink-0"><Logo light={dark} className="text-[15px]" /></Link>
       <nav className="ml-1 flex min-w-0 items-center gap-1 overflow-x-auto text-sm" aria-label="Main">
         {main.map(([href, label]) => <Link key={href} href={href} className={`${link(active === href)} ${href === "/" ? "hidden sm:block" : ""}`}>{label}</Link>)}
         {admin.length > 0 && (

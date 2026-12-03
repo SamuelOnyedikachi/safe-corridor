@@ -111,7 +111,7 @@ async function buildModel(now = new Date()): Promise<Model> {
   });
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
   const road = await activeAdvisories(now);
-  const parks = (await db.select({ name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat }).from(schema.parks).limit(500));
+  const parks = (await db.select({ name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat, zone: schema.parks.zone, state: schema.parks.state }).from(schema.parks).where(eq(schema.parks.active, true)).limit(500));
   const midnight = lagosMidnight(now);
   const [{ n: tripsToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(sql`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt}) >= ${midnight.toISOString()} and ${schema.trips.status} <> 'cancelled'`);
   const [{ n: arrivedToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(eq(schema.trips.status, "arrived"), gt(schema.trips.arrivedAt, midnight)));

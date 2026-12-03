@@ -9,6 +9,7 @@ import { tenantIdsWith } from "@/lib/permissions";
 import { route } from "@/lib/map/company";
 import { TOWNS } from "@/lib/towns";
 import { audit } from "@/lib/audit";
+import { encrypt } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
@@ -35,13 +36,16 @@ export async function addRoute(_: S, fd: FormData): Promise<S> {
   return done(r.source === "company" ? `Route saved: ${r.distanceKm.toFixed(0)} km road route.` : "Road routing unavailable. Saved a straight line; edit it later.");
 }
 
-const RouteEdit = z.object({ name: z.string().trim().min(3).max(80), expectedMinutes: z.coerce.number().int().min(10).max(3000), bufferM: z.coerce.number().int().min(200).max(20000) });
+const RouteEdit = z.object({ name: z.string().trim().min(3).max(80), expectedMinutes: z.coerce.number().int().min(10).max(3000), bufferM: z.coerce.number().int().min(200).max(20000), fareNaira: z.string().optional() });
 export async function updateRoute(id: string, _: S, fd: FormData): Promise<S> {
   const [r] = await db.select().from(schema.routes).where(eq(schema.routes.id, id)); if (!r) return { error: "Not found." };
   const v = await owner(r.tenantId);
   const p = RouteEdit.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: "Name 3–80 chars, expected time 10–3000 min, buffer 200–20000 m." };
-  await db.update(schema.routes).set(p.data).where(eq(schema.routes.id, id));
+  const { parseFareNaira } = await import("@/lib/money");
+  const fareKobo = p.data.fareNaira ? parseFareNaira(p.data.fareNaira) : null;
+  const { fareNaira: _f, ...rest } = p.data;
+  await db.update(schema.routes).set({ ...rest, fareKobo: fareKobo ?? undefined }).where(eq(schema.routes.id, id));
   await audit(v.user.id, "route_update", "route", id, JSON.stringify(p.data), await ip());
   return done("Route saved.");
 }
@@ -55,13 +59,13 @@ export async function setRouteActive(id: string, active: boolean, _: S): Promise
 
 /* ---------- Vehicles ---------- */
 
-const Veh = z.object({ plate: z.string().trim().min(5).max(12), model: z.string().max(40).optional(), seats: z.coerce.number().int().min(1).max(80), kind: z.enum(["bus", "minibus", "coach", "car"]).optional(), imei: z.string().regex(/^\d{15}$/).optional().or(z.literal("")), trackerModel: z.string().max(40).optional() });
+const Veh = z.object({ plate: z.string().trim().min(5).max(15), model: z.string().max(40).optional(), seats: z.coerce.number().int().min(1).max(80), kind: z.enum(["bus", "minibus", "coach", "car"]).optional(), imei: z.string().regex(/^\d{15}$/).optional().or(z.literal("")), trackerModel: z.string().max(40).optional(), color: z.string().max(30).optional(), year: z.coerce.number().int().min(1980).max(2100).optional().or(z.literal("")), chassis: z.string().max(40).optional(), insuranceExpires: z.string().optional(), roadworthinessExpires: z.string().optional(), fleetStatus: z.enum(["active","maintenance","decommissioned"]).optional() });
 export async function addVehicle(_: S, fd: FormData): Promise<S> {
   const tenantId = String(fd.get("tenantId")); const v = await owner(tenantId);
   const p = Veh.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: "Plate, seats and a 15-digit IMEI (if any) are required." };
   try {
-    const [veh] = await db.insert(schema.vehicles).values({ tenantId, plate: p.data.plate.toUpperCase(), model: p.data.model || null, seats: p.data.seats, kind: p.data.kind ?? "bus" }).returning();
+    const [veh] = await db.insert(schema.vehicles).values({ tenantId, plate: p.data.plate.toUpperCase(), model: p.data.model || null, seats: p.data.seats, kind: p.data.kind ?? "bus", color: p.data.color || null, year: p.data.year ? Number(p.data.year) : null, chassis: p.data.chassis || null, insuranceExpires: p.data.insuranceExpires || null, roadworthinessExpires: p.data.roadworthinessExpires || null, fleetStatus: p.data.fleetStatus ?? "active" }).returning();
     if (p.data.imei) await db.insert(schema.devices).values({ vehicleId: veh.id, kind: "tracker", identifier: p.data.imei, model: p.data.trackerModel || "Teltonika FMC130", protocol: "teltonika" });
     await audit(v.user.id, "vehicle_create", "vehicle", veh.id, veh.plate, await ip());
   } catch { return { error: "That plate or IMEI already exists." }; }
@@ -73,7 +77,7 @@ export async function updateVehicle(id: string, _: S, fd: FormData): Promise<S> 
   const p = Veh.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: "Plate 5–12 chars, seats 1–80, IMEI 15 digits or blank." };
   try {
-    await db.update(schema.vehicles).set({ plate: p.data.plate.toUpperCase(), model: p.data.model || null, seats: p.data.seats, kind: p.data.kind ?? veh.kind }).where(eq(schema.vehicles.id, id));
+    await db.update(schema.vehicles).set({ plate: p.data.plate.toUpperCase(), model: p.data.model || null, seats: p.data.seats, kind: p.data.kind ?? veh.kind, color: p.data.color || null, year: p.data.year ? Number(p.data.year) : null, chassis: p.data.chassis || null, insuranceExpires: p.data.insuranceExpires || null, roadworthinessExpires: p.data.roadworthinessExpires || null, fleetStatus: p.data.fleetStatus ?? veh.fleetStatus }).where(eq(schema.vehicles.id, id));
     const [dev] = await db.select().from(schema.devices).where(eq(schema.devices.vehicleId, id));
     if (p.data.imei && dev && dev.identifier !== p.data.imei) await db.update(schema.devices).set({ identifier: p.data.imei }).where(eq(schema.devices.id, dev.id));
     else if (p.data.imei && !dev) await db.insert(schema.devices).values({ vehicleId: id, kind: "tracker", identifier: p.data.imei, model: "Teltonika FMC130", protocol: "teltonika" });
@@ -93,7 +97,7 @@ export async function setVehicleActive(id: string, active: boolean, _: S): Promi
 /* ---------- Drivers ---------- */
 
 const Pin = z.string().regex(/^\d{4,6}$/);
-const Drv = z.object({ displayName: z.string().trim().min(3).max(80), username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/), phone: z.string(), cancelPin: Pin, duressPin: Pin, licenseNo: z.string().max(30).optional() });
+const Drv = z.object({ displayName: z.string().trim().min(3).max(80), username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/), phone: z.string(), cancelPin: Pin, duressPin: Pin, licenseNo: z.string().max(30).optional(), licenseExpires: z.string().optional(), bloodGroup: z.string().max(8).optional(), nin: z.string().optional(), nokName: z.string().optional(), nokPhone: z.string().optional() });
 export async function addDriver(_: S, fd: FormData): Promise<S> {
   const tenantId = String(fd.get("tenantId")); const v = await owner(tenantId);
   const p = Drv.safeParse(Object.fromEntries(fd));
@@ -104,7 +108,9 @@ export async function addDriver(_: S, fd: FormData): Promise<S> {
   try {
     const [u] = await db.insert(schema.users).values({ username: p.data.username, displayName: p.data.displayName, phone, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
     await db.insert(schema.memberships).values({ userId: u.id, tenantId, role: "driver" });
-    await db.insert(schema.drivers).values({ userId: u.id, tenantId, licenseNo: p.data.licenseNo || null, cancelPinHash: await hashPassword(p.data.cancelPin), duressPinHash: await hashPassword(p.data.duressPin) });
+    const nin = (p.data.nin ?? "").replace(/\D/g, "");
+    const nokPhone = p.data.nokPhone ? normalizeNgPhone(p.data.nokPhone) : null;
+    await db.insert(schema.drivers).values({ userId: u.id, tenantId, licenseNo: p.data.licenseNo || null, licenseExpires: p.data.licenseExpires || null, bloodGroup: p.data.bloodGroup || null, ninEnc: nin.length === 11 ? encrypt(nin) : null, nokNameEnc: p.data.nokName ? encrypt(p.data.nokName) : null, nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null, cancelPinHash: await hashPassword(p.data.cancelPin), duressPinHash: await hashPassword(p.data.duressPin) });
     await audit(v.user.id, "driver_create", "user", u.id, null, await ip());
   } catch { return { error: "Username already taken." }; }
   revalidatePath("/console");
@@ -121,7 +127,16 @@ export async function updateDriver(userId: string, _: S, fd: FormData): Promise<
   const name = String(fd.get("displayName") ?? "").trim(); const phone = normalizeNgPhone(String(fd.get("phone") ?? ""));
   if (name.length < 3 || !phone) return { error: "Full name and a valid Nigerian phone are required." };
   await db.update(schema.users).set({ displayName: name, phone }).where(eq(schema.users.id, userId));
-  await db.update(schema.drivers).set({ licenseNo: String(fd.get("licenseNo") ?? "").trim().slice(0, 30) || null }).where(eq(schema.drivers.userId, userId));
+  const nin = String(fd.get("nin") ?? "").replace(/\D/g, "");
+  const nokPhone = normalizeNgPhone(String(fd.get("nokPhone") ?? "")) || null;
+  await db.update(schema.drivers).set({
+    licenseNo: String(fd.get("licenseNo") ?? "").trim().slice(0, 30) || null,
+    licenseExpires: String(fd.get("licenseExpires") ?? "").trim() || null,
+    bloodGroup: String(fd.get("bloodGroup") ?? "").trim() || null,
+    ninEnc: nin.length === 11 ? encrypt(nin) : undefined,
+    nokNameEnc: String(fd.get("nokName") ?? "").trim() ? encrypt(String(fd.get("nokName")).trim()) : undefined,
+    nokPhoneEnc: nokPhone ? encrypt(nokPhone) : undefined,
+  }).where(eq(schema.drivers.userId, userId));
   await audit(v.user.id, "driver_update", "user", userId, null, await ip());
   return done("Driver saved.");
 }
@@ -167,6 +182,7 @@ export async function addPark(_: S, fd: FormData): Promise<S> {
 }
 export async function updatePark(id: string, _: S, fd: FormData): Promise<S> {
   const [pk] = await db.select().from(schema.parks).where(eq(schema.parks.id, id)); if (!pk) return { error: "Not found." };
+  if (!pk.tenantId) return { error: "Shared platform parks are edited under Motor parks." };
   const v = await owner(pk.tenantId);
   const p = ParkF.safeParse(Object.fromEntries(fd));
   if (!p.success || !inNigeria(p.data.lat, p.data.lon)) return { error: "Name, a point inside Nigeria and a radius of 50–3000 m are required." };
@@ -176,6 +192,7 @@ export async function updatePark(id: string, _: S, fd: FormData): Promise<S> {
 }
 export async function setParkActive(id: string, active: boolean, _: S): Promise<S> {
   const [pk] = await db.select().from(schema.parks).where(eq(schema.parks.id, id)); if (!pk) return { error: "Not found." };
+  if (!pk.tenantId) return { error: "Shared platform parks are edited under Motor parks." };
   const v = await owner(pk.tenantId);
   await db.update(schema.parks).set({ active }).where(eq(schema.parks.id, id));
   await audit(v.user.id, active ? "park_restore" : "park_retire", "park", id, pk.name, await ip());

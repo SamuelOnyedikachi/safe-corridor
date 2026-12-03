@@ -13,12 +13,14 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/seed/index.ts",
     "db:seed:demo": "tsx --env-file-if-exists=.env src/seed/demo.ts",
+    "db:seed:reference": "tsx --env-file-if-exists=.env src/db/seed-reference.ts",
     "simulate": "tsx --env-file-if-exists=.env scripts/simulate.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
     "user:reset-2fa": "tsx --env-file-if-exists=.env src/db/reset-2fa.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "shots": "node scripts/shot.mjs"
+    "shots": "node scripts/shot.mjs",
+    "shots:parity": "node scripts/shot-parity.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -30,6 +32,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsx": "^4.23.15",
+    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

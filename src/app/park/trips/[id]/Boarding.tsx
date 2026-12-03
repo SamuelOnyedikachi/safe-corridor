@@ -17,6 +17,9 @@ export function AddPassenger({ tripId, seats, taken }: { tripId: string; seats: 
       <div className="sm:col-span-2"><label className="label">Next of kin name</label><input name="nokName" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Next of kin phone</label><input name="nokPhone" required inputMode="tel" placeholder="0805 000 0000" className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Relationship</label><input name="nokRelationship" placeholder="Sister, husband…" className="field" /></div>
+      <div className="sm:col-span-2"><label className="label">Fare paid (₦)</label><input name="fareNaira" className="field" placeholder="Uses the trip fare if blank" /></div>
+      <div className="sm:col-span-2"><label className="label">Payment</label><select name="paymentMethod" className="field"><option value="">—</option><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="card">Card</option></select></div>
+      <div className="sm:col-span-2"><label className="label">Receipt / ref</label><input name="paymentRef" className="field" /></div>
       {age === "child" && <div className="sm:col-span-2"><label className="label">Travelling with seat</label><input name="guardianSeat" type="number" min={1} max={seats} required className="field" /></div>}
       <label className="flex items-start gap-2 text-sm sm:col-span-6"><input type="checkbox" name="consent" required className="mt-1" /><span>I read the privacy notice to the passenger. Their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them.</span></label>
       <div className="flex items-center gap-3 sm:col-span-6">

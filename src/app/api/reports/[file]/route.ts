@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/auth";
 import { canSeeReports } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { alarmsCsv, auditCsv, hotspotsCsv, periodOf, reportScope, tripsCsv } from "@/lib/reports";
+import { alarmsCsv, auditCsv, hotspotsCsv, periodOf, reportScope, tripsCsv, revenueCsv } from "@/lib/reports";
 
 export const dynamic = "force-dynamic";
-const FILES = { "trips.csv": tripsCsv, "alarms.csv": alarmsCsv, "hotspots.csv": hotspotsCsv } as const;
+const FILES = { "trips.csv": tripsCsv, "alarms.csv": alarmsCsv, "hotspots.csv": hotspotsCsv, "revenue.csv": revenueCsv } as const;
 
 /**
  * CSV exports. Operator admins get their own fleet; central and the super admin get everything (optionally one operator).

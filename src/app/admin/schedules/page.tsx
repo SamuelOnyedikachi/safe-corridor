@@ -30,7 +30,7 @@ export default async function SchedulesPage() {
   ]);
   const many = tenants.length > 1;
   const tn = new Map(tenants.map((t) => [t.id, t.name]));
-  const pre = (tid: string) => (many ? `${tn.get(tid) ?? "?"} · ` : "");
+  const pre = (tid: string | null | undefined) => (many ? `${(tid && tn.get(tid)) || (tid ? "?" : "Shared")} · ` : "");
   const today = lagosDate(new Date());
 
   const Fields = ({ s }: { s?: typeof schema.schedules.$inferSelect }) => (<>

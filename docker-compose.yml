@@ -33,6 +33,7 @@ services:
       PAGE_MANAGERS: ${PAGE_MANAGERS:-}
       ESCALATION_REMINDER_MINUTES: ${ESCALATION_REMINDER_MINUTES:-}
       REQUIRE_2FA: ${REQUIRE_2FA:-}
+      OVERDUE_PERCENT: ${OVERDUE_PERCENT:-150}
       # Proxies in front of the app (Coolify's Traefik = 1); used to read the real client IP for rate limits.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
     depends_on:

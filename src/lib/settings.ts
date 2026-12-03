@@ -16,6 +16,7 @@ export interface PlatformSettings {
   pageManagers: boolean;       // step 2: SMS the operator's duty line
   reminderMinutes: number;     // step 3+: repeat reminders every N minutes
   require2fa: boolean;         // admins and control-room staff must set up two-step sign-in
+  overduePercent: number;      // departed trip raises overdue after this % of expectedMinutes
 }
 
 export function intOr(raw: unknown, def: number, min: number, max: number): number {
@@ -36,7 +37,7 @@ const senderOr = (raw: unknown, def: string) => { const s = String(raw ?? "").tr
 const driverOr = (raw: unknown, def: "log" | "termii"): "log" | "termii" => { const s = String(raw ?? "").trim().toLowerCase(); return s === "termii" || s === "log" ? s : def; };
 
 export const LIMITS = {
-  publicDelayMin: [5, 720], retentionDays: [7, 3650], defaultAckSeconds: [30, 1800], reminderMinutes: [1, 120],
+  publicDelayMin: [5, 720], retentionDays: [7, 3650], defaultAckSeconds: [30, 1800], reminderMinutes: [1, 120], overduePercent: [110, 400],
 } as const;
 
 /** Defaults from the environment, with the built-in fallbacks. */
@@ -51,6 +52,7 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
     pageManagers: boolOr(env.PAGE_MANAGERS, true),
     reminderMinutes: intOr(env.ESCALATION_REMINDER_MINUTES, 5, ...LIMITS.reminderMinutes),
     require2fa: boolOr(env.REQUIRE_2FA, false),
+    overduePercent: intOr(env.OVERDUE_PERCENT, 150, ...LIMITS.overduePercent),
   };
 }
 
@@ -67,6 +69,7 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
     pageManagers: has("pageManagers") ? boolOr(saved.pageManagers, d.pageManagers) : d.pageManagers,
     reminderMinutes: has("reminderMinutes") ? intOr(saved.reminderMinutes, d.reminderMinutes, ...LIMITS.reminderMinutes) : d.reminderMinutes,
     require2fa: has("require2fa") ? boolOr(saved.require2fa, d.require2fa) : d.require2fa,
+    overduePercent: has("overduePercent") ? intOr(saved.overduePercent, d.overduePercent, ...LIMITS.overduePercent) : d.overduePercent,
   };
 }
 

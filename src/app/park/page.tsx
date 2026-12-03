@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { tenantIdsWith } from "@/lib/permissions";
@@ -18,9 +18,9 @@ export default async function ParkPage() {
   const [tenants, routes, vehicles, drivers, parks, trips] = await Promise.all([
     db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(inArray(schema.tenants.id, tids)),
     db.select({ id: schema.routes.id, name: schema.routes.name, tenantId: schema.routes.tenantId }).from(schema.routes).where(and(inArray(schema.routes.tenantId, tids), eq(schema.routes.active, true))),
-    db.select({ id: schema.vehicles.id, name: sql<string>`${schema.vehicles.plate} || ' · ' || ${schema.vehicles.seats} || ' seats'`, tenantId: schema.vehicles.tenantId }).from(schema.vehicles).where(and(inArray(schema.vehicles.tenantId, tids), eq(schema.vehicles.active, true))),
+    db.select({ id: schema.vehicles.id, name: sql<string>`${schema.vehicles.plate} || ' · ' || ${schema.vehicles.seats} || ' seats'`, tenantId: schema.vehicles.tenantId }).from(schema.vehicles).where(and(inArray(schema.vehicles.tenantId, tids), eq(schema.vehicles.active, true), sql`coalesce(${schema.vehicles.fleetStatus}, 'active') = 'active'`)),
     db.select({ id: schema.drivers.userId, name: schema.users.displayName, tenantId: schema.drivers.tenantId }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(and(inArray(schema.drivers.tenantId, tids), eq(schema.users.status, "active"))),
-    db.select({ id: schema.parks.id, name: schema.parks.name, tenantId: schema.parks.tenantId }).from(schema.parks).where(and(inArray(schema.parks.tenantId, tids), eq(schema.parks.active, true))),
+    db.select({ id: schema.parks.id, name: schema.parks.name, tenantId: schema.parks.tenantId }).from(schema.parks).where(and(eq(schema.parks.active, true), or(isNull(schema.parks.tenantId), inArray(schema.parks.tenantId, tids)))),
     db.select({ t: schema.trips, route: schema.routes.name, plate: schema.vehicles.plate, pax: sql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id})` })
       .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
       .where(and(inArray(schema.trips.tenantId, tids), sql`${schema.trips.scheduledAt} > now() - interval '2 days'`)).orderBy(desc(schema.trips.scheduledAt)).limit(60),

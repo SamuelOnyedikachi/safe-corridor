@@ -7,6 +7,8 @@ import MapToolkit from "@/components/map/MapToolkit";
 import type { MapClientConfig } from "@/lib/map/config";
 import type { LiveSnapshot } from "@/lib/live";
 import { ackIncident } from "@/app/incidents/actions";
+import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
+import { MessageCompose } from "@/components/ops/MessageCompose";
 
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
@@ -120,7 +122,10 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         <MapView config={config} variant="dark" data={{
           vehicles, corridors: snap.corridors as never,
           routes: snap.trips.map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })),
-          points: snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
+          points: [
+            ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),
+            ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
+          ],
           shapes: { type: "FeatureCollection", features: (snap.advisories ?? []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
         <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} />
@@ -149,6 +154,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
               <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>
               {snap.incidents.find((i) => i.tripId === selected.id) && <Link href={`/incidents/${snap.incidents.find((i) => i.tripId === selected.id)!.id}`} className="btn btn-alert flex-1 text-xs">Open alert</Link>}
             </div>
+            <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Message the driver</summary><div className="mt-2"><MessageCompose tenantId={selected.tenantId} tripId={selected.id} routeId={selected.routeId} drivers={(snap.drivers ?? []).filter((d) => d.tenantId === selected.tenantId)} defaultScope={selected.driverUserId ? "driver" : "route"} /></div></details>
+            <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Log an incident</summary><div className="mt-2"><LogIncidentForm tripId={selected.id} compact /></div></details>
           </div>
         )}
       </section>

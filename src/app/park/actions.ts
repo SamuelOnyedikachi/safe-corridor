@@ -25,7 +25,7 @@ async function tripFor(tripId: string) {
   return { v, t };
 }
 
-const NewTrip = z.object({ tenantId: z.string().uuid(), routeId: z.string().uuid(), vehicleId: z.string().uuid(), driverUserId: z.string().uuid().optional().or(z.literal("")), parkId: z.string().uuid().optional().or(z.literal("")), scheduledAt: z.string().min(10) });
+const NewTrip = z.object({ tenantId: z.string().uuid(), routeId: z.string().uuid(), vehicleId: z.string().uuid(), driverUserId: z.string().uuid().optional().or(z.literal("")), parkId: z.string().uuid().optional().or(z.literal("")), destParkId: z.string().uuid().optional().or(z.literal("")), scheduledAt: z.string().min(10), fareNaira: z.string().optional() });
 
 export async function createTrip(_: FormState, fd: FormData): Promise<FormState> {
   const v = await getActiveViewer();
@@ -35,10 +35,22 @@ export async function createTrip(_: FormState, fd: FormData): Promise<FormState>
   const [veh] = await db.select().from(schema.vehicles).where(and(eq(schema.vehicles.id, p.data.vehicleId), eq(schema.vehicles.tenantId, p.data.tenantId)));
   const [rt] = await db.select().from(schema.routes).where(and(eq(schema.routes.id, p.data.routeId), eq(schema.routes.tenantId, p.data.tenantId)));
   if (!veh || !rt) return { error: "Vehicle or route not found for this operator." };
-  if (!veh.active || !rt.active) return { error: "That vehicle or route has been retired." };
+  if (!veh.active || !rt.active || veh.fleetStatus === "maintenance" || veh.fleetStatus === "decommissioned") return { error: "That vehicle or route is not available." };
+  const { parseFareNaira } = await import("@/lib/money");
+  const { departureBlock } = await import("@/lib/compliance");
+  const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, p.data.tenantId));
+  let driverDocs = null;
+  if (p.data.driverUserId) {
+    const [d] = await db.select({ d: schema.drivers, u: schema.users }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.userId, p.data.driverUserId));
+    if (d) driverDocs = { name: d.u.displayName, licenseExpires: d.d.licenseExpires, ninVerified: d.d.ninVerified };
+  }
+  const blocked = departureBlock(tenant?.settings, veh, driverDocs);
+  if (blocked) return { error: blocked };
   const at = new Date(p.data.scheduledAt + (p.data.scheduledAt.length <= 16 ? ":00+01:00" : ""));
   if (Number.isNaN(at.getTime())) return { error: "Invalid departure time." };
-  const [trip] = await db.insert(schema.trips).values({ tenantId: p.data.tenantId, routeId: rt.id, vehicleId: veh.id, driverUserId: p.data.driverUserId || null, parkId: p.data.parkId || null, code: tripCode(), scheduledAt: at, status: "boarding" }).returning();
+  const fareKobo = p.data.fareNaira ? parseFareNaira(p.data.fareNaira) : (rt.fareKobo ?? null);
+  if (p.data.fareNaira && fareKobo == null) return { error: "Fare must be a naira amount, e.g. 22000." };
+  const [trip] = await db.insert(schema.trips).values({ tenantId: p.data.tenantId, routeId: rt.id, vehicleId: veh.id, driverUserId: p.data.driverUserId || null, parkId: p.data.parkId || null, destParkId: p.data.destParkId || rt.destParkId || null, fareKobo, code: tripCode(), scheduledAt: at, status: "boarding" }).returning();
   await audit(v.user.id, "trip_create", "trip", trip.id, null, await clientIp());
   redirect(`/park/trips/${trip.id}`);
 }
@@ -47,6 +59,7 @@ const Pax = z.object({
   seatNo: z.coerce.number().int().min(1).max(80), name: z.string().trim().min(2).max(80), phone: z.string().optional(),
   nokName: z.string().trim().min(2).max(80), nokPhone: z.string().min(7), nokRelationship: z.string().max(30).optional(),
   ageBand: z.string().max(10).optional(), guardianSeat: z.coerce.number().int().optional().or(z.literal("")), consent: z.literal("on"),
+  fareNaira: z.string().optional(), paymentMethod: z.string().optional(), paymentRef: z.string().max(40).optional(),
 });
 
 export async function addPassenger(tripId: string, _: FormState, fd: FormData): Promise<FormState> {
@@ -68,6 +81,9 @@ export async function addPassenger(tripId: string, _: FormState, fd: FormData): 
       tripId, seatNo: p.data.seatNo, nameEnc: encrypt(p.data.name), phoneEnc: phone ? encrypt(phone) : null, phoneHash: phone ? hmac(phone, "phone") : null,
       nokNameEnc: encrypt(p.data.nokName), nokPhoneEnc: encrypt(nok), nokRelationship: p.data.nokRelationship || null, ageBand: p.data.ageBand || "adult",
       guardianSeat: p.data.guardianSeat ? Number(p.data.guardianSeat) : null, verificationLevel: 0, source: "staff", createdBy: v.user.id,
+      farePaidKobo: (await import("@/lib/money")).parseFareNaira(p.data.fareNaira ?? "") ?? t.fareKobo ?? (await db.select().from(schema.routes).where(eq(schema.routes.id, t.routeId)).then((r) => r[0]?.fareKobo ?? null)),
+      paymentMethod: (await import("@/lib/money")).parsePaymentMethod(p.data.paymentMethod ?? "") ?? null,
+      paymentRef: p.data.paymentRef?.trim() || null,
     }).returning({ id: schema.passengers.id });
     await audit(v.user.id, "passenger_add", "passenger", row.id, null, await clientIp());
   } catch { return { error: `Seat ${p.data.seatNo} is already taken.` }; }
@@ -138,6 +154,15 @@ export async function departTrip(tripId: string): Promise<FormState> {
   const min = tenant.settings?.minVerification ?? 0;
   const low = pax.filter((p) => p.boardingStatus !== "no_show" && p.verificationLevel < min);
   if (low.length) return { error: `${low.length} passenger(s) below the operator's minimum verification (L${min}).` };
+  const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, t.vehicleId));
+  let driverDocs = null;
+  if (t.driverUserId) {
+    const [d] = await db.select({ d: schema.drivers, u: schema.users }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.userId, t.driverUserId));
+    if (d) driverDocs = { name: d.u.displayName, licenseExpires: d.d.licenseExpires, ninVerified: d.d.ninVerified };
+  }
+  const { departureBlock } = await import("@/lib/compliance");
+  const blocked = departureBlock(tenant.settings, veh, driverDocs);
+  if (blocked) return { error: blocked };
   await db.update(schema.trips).set({ status: "departed", departedAt: new Date() }).where(eq(schema.trips.id, tripId));
   await audit(v.user.id, "trip_depart", "trip", tripId, `${pax.length} pax`, await clientIp());
   revalidatePath("/park"); revalidatePath(`/park/trips/${tripId}`);

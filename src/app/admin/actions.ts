@@ -79,14 +79,17 @@ export async function setOrgStatus(id: string, status: "active" | "suspended", _
 const Rules = z.object({
   ackSeconds: z.coerce.number().int().min(30).max(1800), longStopMin: z.coerce.number().int().min(3).max(240),
   signalLossMin: z.coerce.number().int().min(3).max(240), deviationM: z.coerce.number().int().min(200).max(20000), minVerification: z.coerce.number().int().min(0).max(3),
+  blockExpiredDocs: z.preprocess((v) => v === "on" || v === true || v === "true", z.boolean()).optional(),
 });
 export async function saveTenantRules(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
   const v = await viewer();
   if (!canAdminTenant(v, id)) return fail("You cannot edit this organisation.");
-  const p = Rules.safeParse(Object.fromEntries(fd));
+  const raw = Object.fromEntries(fd);
+  raw.blockExpiredDocs = fd.get("blockExpiredDocs") === "on" ? "on" : "";
+  const p = Rules.safeParse(raw);
   if (!p.success) return fail("Check the values: ack 30–1800 s, stops and silence 3–240 min, buffer 200–20000 m, verification 0–3.");
-  await db.update(schema.tenants).set({ settings: p.data, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
-  await audit(v.user.id, "org_rules_update", "tenant", id, JSON.stringify(p.data), await clientIp());
+  await db.update(schema.tenants).set({ settings: { ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
+  await audit(v.user.id, "org_rules_update", "tenant", id, JSON.stringify({ ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }), await clientIp());
   revalidatePath(`/admin/orgs/${id}`); revalidatePath("/console");
   return { ok: "Alarm rules saved. New alarms use them straight away." };
 }

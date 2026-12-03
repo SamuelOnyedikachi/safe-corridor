@@ -3,11 +3,11 @@ import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, dou
 export const tenantType = pgEnum("tenant_type", ["platform", "company", "park", "fleet", "agency"]);
 export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin"]);
 export const tripStatus = pgEnum("trip_status", ["scheduled", "boarding", "departed", "arrived", "cancelled"]);
-export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper"]);
+export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper", "breakdown", "accident", "missing_passenger", "overdue", "security", "other"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "confirmed", "false_alarm", "closed"]);
 export const severityEnum = pgEnum("severity", ["low", "medium", "high"]);
 
-export type TenantSettings = { ackSeconds?: number; longStopMin?: number; signalLossMin?: number; deviationM?: number; minVerification?: number };
+export type TenantSettings = { ackSeconds?: number; longStopMin?: number; signalLossMin?: number; deviationM?: number; minVerification?: number; blockExpiredDocs?: boolean };
 
 export const tenants = pgTable("tenants", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -16,6 +16,9 @@ export const tenants = pgTable("tenants", {
   type: tenantType("type").notNull(),
   state: text("state"),
   phone: text("phone"),
+  email: text("email"),
+  cacNumber: text("cac_number"),
+  frscPermit: text("frsc_permit"),
   settings: jsonb("settings").$type<TenantSettings>().notNull().default({}),
   isDemo: boolean("is_demo").notNull().default(false),
   /** active | suspended. Members of a suspended organisation lose its roles until it is reactivated. */
@@ -60,15 +63,34 @@ export const memberships = pgTable("memberships", {
   role: roleEnum("role").notNull(),
 }, (t) => [uniqueIndex("membership_unique").on(t.userId, t.tenantId, t.role)]);
 
+export const PARK_FACILITIES = ["toilets", "waiting_area", "parking", "security_post", "first_aid", "refreshments", "atm", "mosque", "church", "bus_bays"] as const;
+export type ParkFacility = (typeof PARK_FACILITIES)[number];
+
 export const parks = pgTable("parks", {
   id: uuid("id").primaryKey().defaultRandom(),
-  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  /** Null means a platform-wide shared park that any operator can use as an origin or destination. */
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   lat: doublePrecision("lat").notNull(),
   lon: doublePrecision("lon").notNull(),
   radiusM: integer("radius_m").notNull().default(300),
+  state: text("state"),
+  lga: text("lga"),
+  address: text("address"),
+  /** Geopolitical zone: NC NE NW SE SS SW, filled from the state when blank. */
+  zone: text("zone"),
+  managingUnion: text("managing_union"),
+  managerName: text("manager_name"),
+  managerPhone: text("manager_phone"),
+  chairmanName: text("chairman_name"),
+  chairmanPhone: text("chairman_phone"),
+  capacity: integer("capacity"),
+  operatingHours: text("operating_hours"),
+  facilities: jsonb("facilities").$type<string[]>().notNull().default([]),
+  notes: text("notes"),
   active: boolean("active").notNull().default(true),
-});
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("parks_zone").on(t.zone, t.active)]);
 
 export const routes = pgTable("routes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -76,12 +98,29 @@ export const routes = pgTable("routes", {
   name: text("name").notNull(),
   origin: text("origin").notNull(),
   destination: text("destination").notNull(),
+  originParkId: uuid("origin_park_id").references((): AnyPgColumn => parks.id, { onDelete: "set null" }),
+  destParkId: uuid("dest_park_id").references((): AnyPgColumn => parks.id, { onDelete: "set null" }),
   path: jsonb("path").$type<[number, number][]>().notNull(),
   bufferM: integer("buffer_m").notNull().default(1000),
   expectedMinutes: integer("expected_minutes").notNull(),
+  /** Standard fare in kobo (1 naira = 100 kobo). */
+  fareKobo: integer("fare_kobo"),
   source: text("source").notNull().default("manual"),
   active: boolean("active").notNull().default(true),
 });
+
+/** Intermediate stops on a route, in sequence from the origin. */
+export const routeStops = pgTable("route_stops", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  routeId: uuid("route_id").notNull().references((): AnyPgColumn => routes.id, { onDelete: "cascade" }),
+  parkId: uuid("park_id").references((): AnyPgColumn => parks.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  sequence: integer("sequence").notNull(),
+  distFromOriginKm: doublePrecision("dist_from_origin_km"),
+  fareFromOriginKobo: integer("fare_from_origin_kobo"),
+  travelTimeMin: integer("travel_time_min"),
+  notes: text("notes"),
+}, (t) => [uniqueIndex("route_stop_seq").on(t.routeId, t.sequence), index("route_stops_route").on(t.routeId)]);
 
 export const riskCorridors = pgTable("risk_corridors", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -116,6 +155,14 @@ export const vehicles = pgTable("vehicles", {
   kind: text("kind").notNull().default("bus"),
   model: text("model"),
   seats: integer("seats").notNull(),
+  color: text("color"),
+  year: integer("year"),
+  chassis: text("chassis"),
+  /** YYYY-MM-DD in Africa/Lagos. */
+  insuranceExpires: text("insurance_expires"),
+  roadworthinessExpires: text("roadworthiness_expires"),
+  /** active | maintenance | decommissioned. Retired vehicles also have active=false. */
+  fleetStatus: text("fleet_status").notNull().default("active"),
   active: boolean("active").notNull().default(true),
 }, (t) => [uniqueIndex("vehicle_plate").on(t.tenantId, t.plate)]);
 
@@ -133,6 +180,12 @@ export const drivers = pgTable("drivers", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   licenseNo: text("license_no"),
+  licenseExpires: text("license_expires"),
+  ninEnc: text("nin_enc"),
+  ninVerified: boolean("nin_verified").notNull().default(false),
+  bloodGroup: text("blood_group"),
+  nokNameEnc: text("nok_name_enc"),
+  nokPhoneEnc: text("nok_phone_enc"),
   duressPinHash: text("duress_pin_hash"),
   cancelPinHash: text("cancel_pin_hash"),
 });
@@ -144,6 +197,9 @@ export const trips = pgTable("trips", {
   driverUserId: uuid("driver_user_id").references(() => users.id),
   routeId: uuid("route_id").notNull().references(() => routes.id),
   parkId: uuid("park_id").references(() => parks.id),
+  destParkId: uuid("dest_park_id").references(() => parks.id),
+  /** Fare override in kobo; falls back to the route fare. */
+  fareKobo: integer("fare_kobo"),
   code: text("code").notNull().unique(),
   status: tripStatus("status").notNull().default("scheduled"),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
@@ -174,6 +230,8 @@ export const schedules = pgTable("schedules", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   routeId: uuid("route_id").notNull().references(() => routes.id),
   parkId: uuid("park_id").references(() => parks.id),
+  destParkId: uuid("dest_park_id").references(() => parks.id),
+  fareKobo: integer("fare_kobo"),
   vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
   driverUserId: uuid("driver_user_id").references(() => users.id, { onDelete: "set null" }),
   /** Local (Africa/Lagos) departure time, HH:MM. */
@@ -203,6 +261,9 @@ export const passengers = pgTable("passengers", {
   ninVerified: boolean("nin_verified").notNull().default(false),
   ageBand: text("age_band"),
   guardianSeat: integer("guardian_seat"),
+  farePaidKobo: integer("fare_paid_kobo"),
+  paymentMethod: text("payment_method"),
+  paymentRef: text("payment_ref"),
   boardingStatus: text("boarding_status").notNull().default("booked"),
   source: text("source").notNull().default("staff"),
   consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
@@ -241,6 +302,9 @@ export const incidents = pgTable("incidents", {
   tripId: uuid("trip_id").references(() => trips.id),
   vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
   trigger: triggerEnum("trigger").notNull(),
+  reportedBy: text("reported_by"),
+  reporterPhoneEnc: text("reporter_phone_enc"),
+  description: text("description"),
   severity: severityEnum("severity").notNull(),
   status: incidentStatus("status").notNull().default("open"),
   silent: boolean("silent").notNull().default(false),
@@ -354,6 +418,56 @@ export const landmarks = pgTable("landmarks", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("landmarks_kind").on(t.kind, t.active)]);
 
+
+/** Control-room messages to drivers, and their replies. One row per recipient so each has its own read receipt. */
+export const messages = pgTable("messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  threadId: uuid("thread_id").notNull(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
+  fromUserId: uuid("from_user_id").references(() => users.id, { onDelete: "set null" }),
+  toUserId: uuid("to_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  scope: text("scope").notNull(), // driver | route | operator
+  routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  smsAt: timestamp("sms_at", { withTimezone: true }),
+}, (t) => [index("messages_to").on(t.toUserId, t.createdAt), index("messages_thread").on(t.threadId), index("messages_tenant").on(t.tenantId, t.createdAt)]);
+
+/** Self-reported travels from a passenger account, for parks that do not register a manifest with us. */
+export const travelReports = pgTable("travel_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  phoneHash: text("phone_hash").notNull(),
+  nameEnc: text("name_enc").notNull(),
+  phoneEnc: text("phone_enc").notNull(),
+  ninEnc: text("nin_enc"),
+  nokNameEnc: text("nok_name_enc"),
+  nokPhoneEnc: text("nok_phone_enc"),
+  parkId: uuid("park_id").references(() => parks.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  plate: text("plate"),
+  travelDate: text("travel_date").notNull(),
+  seat: text("seat"),
+  notes: text("notes"),
+  /** self_reported | confirmed | rejected */
+  status: text("status").notNull().default("self_reported"),
+  passengerId: uuid("passenger_id").references(() => passengers.id, { onDelete: "set null" }),
+  confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  rejectReason: text("reject_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("travel_reports_phone").on(t.phoneHash, t.createdAt), index("travel_reports_status").on(t.status, t.travelDate)]);
+
+/** Phone-OTP sessions for the passenger self-service pages. */
+export const passengerSessions = pgTable("passenger_sessions", {
+  id: text("id").primaryKey(),
+  phoneHash: text("phone_hash").notNull(),
+  phoneEnc: text("phone_enc").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("pax_sessions_phone").on(t.phoneHash)]);
+
 export type Tenant = typeof tenants.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Trip = typeof trips.$inferSelect;
@@ -365,3 +479,6 @@ export type Park = typeof parks.$inferSelect;
 export type Schedule = typeof schedules.$inferSelect;
 export type Advisory = typeof advisories.$inferSelect;
 export type Landmark = typeof landmarks.$inferSelect;
+export type RouteStop = typeof routeStops.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type TravelReport = typeof travelReports.$inferSelect;

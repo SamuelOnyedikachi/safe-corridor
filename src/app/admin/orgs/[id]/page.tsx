@@ -55,6 +55,7 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
               <Field label="Silence alarm (min)"><input name="signalLossMin" type="number" defaultValue={s.signalLossMin} className="dark-field" /></Field>
               <Field label="Off-route buffer (m)"><input name="deviationM" type="number" defaultValue={s.deviationM} className="dark-field" /></Field>
               <Field label="Min. passenger verification"><select name="minVerification" defaultValue={s.minVerification} className="dark-field">{[0, 1, 2, 3].map((n) => <option key={n} value={n}>L{n}</option>)}</select></Field>
+              <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="blockExpiredDocs" defaultChecked={s.blockExpiredDocs} className="mt-1 accent-[#3DDC97]" /> Block departure and scheduled-trip creation when insurance, roadworthiness or the driver's licence has expired.</label>
               <div className="flex items-end"><button className="btn btn-mint btn-sm">Save rules</button></div>
             </ActionForm>
           </Panel>

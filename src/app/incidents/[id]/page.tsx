@@ -58,6 +58,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const help = point ? await nearestLandmarks(point, { perKind: 2, maxKm: 120 }) : null;
   const helpList = help ? Object.entries(help).flatMap(([, ls]) => ls) : [];
   const handedTo = agencies.find((a) => a.id === i.agencyTenantId)?.name ?? null;
+  let driverInfo: { name: string; phone: string | null; bloodGroup: string | null; nokName: string; nokPhone: string } | null = null;
+  if (trip?.t.driverUserId) {
+    const [d] = await db.select({ u: schema.users, d: schema.drivers }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.userId, trip.t.driverUserId));
+    if (d) {
+      const { decrypt } = await import("@/lib/crypto");
+      driverInfo = { name: d.u.displayName, phone: d.u.phone, bloodGroup: d.d.bloodGroup, nokName: decrypt(d.d.nokNameEnc), nokPhone: decrypt(d.d.nokPhoneEnc) };
+    }
+  }
   const statusColor = i.status === "open" ? "bg-alert text-white" : i.status === "confirmed" ? "bg-amber text-night" : i.status === "acknowledged" ? "bg-slate2 text-snow" : "bg-safe/20 text-safe";
   return (
     <div className="flex min-h-screen flex-col bg-night text-snow">
@@ -70,6 +78,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             <div className="mt-2 flex items-center gap-2"><span className={`pill capitalize ${statusColor}`}>{i.status.replace("_", " ")}</span><span className="pill bg-slate2 capitalize">{i.severity}</span>{i.silent && <span className="pill bg-slate2">silent alarm</span>}{i.legalHold && <span className="pill bg-amber/20 text-amber">legal hold</span>}</div>
             <h1 className="mt-2 text-2xl font-semibold">{TRIGGER_LABEL[i.trigger as Trigger]}</h1>
             <p className="text-sm text-snow/70">{row.tenant.name} · {row.plate}{row.model ? ` (${row.model})` : ""}{trip ? ` · ${trip.t.code} ${trip.r.origin} → ${trip.r.destination}` : ""}</p>
+            {driverInfo && <p className="mt-1 text-sm text-snow/70">Driver {driverInfo.name}{driverInfo.phone ? ` · ${driverInfo.phone}` : ""}{driverInfo.bloodGroup ? ` · blood group ${driverInfo.bloodGroup}` : ""}{driverInfo.nokName ? ` · NOK ${driverInfo.nokName} ${driverInfo.nokPhone}` : ""}</p>}
             <p className="mt-1 text-sm text-snow/50">{near ? `Near ${near.name}, ${near.state} · ` : ""}{point ? `${point[1].toFixed(5)}, ${point[0].toFixed(5)}` : "No position"}</p>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center text-xs">

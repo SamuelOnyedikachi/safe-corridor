@@ -2,11 +2,13 @@ import { and, asc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canSeeReports } from "@/lib/permissions";
-import { AdminPage, Panel, Empty } from "@/components/admin/ui";
+import { AdminPage, Panel, Empty, Badge } from "@/components/admin/ui";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import type { Trigger } from "@/lib/rules";
 import { addDays, lagosDate } from "@/lib/schedules";
-import { alarmReport, fillDays, periodOf, reportScope, tripReport } from "@/lib/reports";
+import { alarmReport, fillDays, periodOf, reportScope, tripReport, paymentBreakdown } from "@/lib/reports";
+import { complianceReport } from "@/lib/compliance";
+import { formatNaira } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Reports" };
@@ -28,7 +30,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const operators = await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants)
     .where(and(inArray(schema.tenants.type, ["company", "fleet"]), scope === null ? undefined : inArray(schema.tenants.id, scope.length ? scope : ["00000000-0000-0000-0000-000000000000"]))).orderBy(asc(schema.tenants.name));
   const operator = sp.operator && operators.some((o) => o.id === sp.operator) ? sp.operator : null;
-  const [trips, alarms] = await Promise.all([tripReport(scope, p, operator), alarmReport(scope, p, operator)]);
+  const [trips, alarms, pay, comp] = await Promise.all([tripReport(scope, p, operator), alarmReport(scope, p, operator), paymentBreakdown(scope, p, operator), complianceReport(scope)]);
   const qs = new URLSearchParams({ from: p.from, to: p.to, ...(operator ? { operator } : {}) }).toString();
   const maxDay = Math.max(1, ...trips.perDay.map((d) => d.trips));
   const maxTrig = Math.max(1, ...alarms.byTrigger.map((t) => t.n));
@@ -39,6 +41,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <a className="btn btn-ghost btn-sm" href={`/api/reports/trips.csv?${qs}`}>Trips CSV</a>
         <a className="btn btn-ghost btn-sm" href={`/api/reports/alarms.csv?${qs}`}>Alarms CSV</a>
         <a className="btn btn-ghost btn-sm" href={`/api/reports/hotspots.csv?${qs}`}>Hotspots CSV</a>
+        <a className="btn btn-ghost btn-sm" href={`/api/reports/revenue.csv?${qs}`}>Revenue CSV</a>
         {v.isSuperAdmin && <a className="btn btn-ghost btn-sm" href={`/api/reports/audit.csv?${qs}`}>Audit CSV</a>}
       </div>}>
       <form className="mb-4 flex flex-wrap items-end gap-2 text-sm">
@@ -57,6 +60,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Kpi label="Average departure delay" value={mins(trips.avgDelayMin)} />
         <Kpi label="Cancelled" value={trips.cancelled} hint={pct(trips.cancelled, trips.trips) + " of trips"} tone={trips.cancelled ? "text-amber" : ""} />
         <Kpi label="Passengers boarded" value={trips.passengers} />
+        <Kpi label="Revenue recorded" value={formatNaira(trips.revenueKobo)} hint={`${trips.payingPassengers} with a fare entered`} />
       </div>
       <Panel title="Trips per day" className="mt-3">
         {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
@@ -103,13 +107,37 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       <Panel title="Routes" className="mt-3">
         {trips.byRoute.length === 0 ? <Empty>No trips in this period.</Empty> : (
-          <div className="overflow-x-auto"><table className="sc-table w-full text-sm"><thead><tr><th>Route</th>{scope === null && !operator && <th>Operator</th>}<th>Trips</th><th>Departed</th><th>On time</th><th>Avg delay</th><th>Cancelled</th></tr></thead>
+          <div className="overflow-x-auto"><table className="sc-table w-full text-sm"><thead><tr><th>Route</th>{scope === null && !operator && <th>Operator</th>}<th>Trips</th><th>Departed</th><th>On time</th><th>Avg delay</th><th>Cancelled</th><th>Revenue</th></tr></thead>
             <tbody>{trips.byRoute.map((r) => (
-              <tr key={r.route + r.operator}><td>{r.route}</td>{scope === null && !operator && <td className="text-snow/70">{r.operator}</td>}<td className="tabular">{r.trips}</td><td className="tabular">{r.departed}</td><td className="tabular">{pct(r.onTime, r.departed)}</td><td className="tabular">{mins(r.avgDelayMin)}</td><td className="tabular">{r.cancelled}</td></tr>
+              <tr key={r.route + r.operator}><td>{r.route}</td>{scope === null && !operator && <td className="text-snow/70">{r.operator}</td>}<td className="tabular">{r.trips}</td><td className="tabular">{r.departed}</td><td className="tabular">{pct(r.onTime, r.departed)}</td><td className="tabular">{mins(r.avgDelayMin)}</td><td className="tabular">{r.cancelled}</td><td className="tabular">{formatNaira(r.revenueKobo)}</td></tr>
             ))}</tbody></table></div>
         )}
       </Panel>
-      <p className="mt-4 text-xs text-snow/40">Exports contain no passenger names, phone numbers or coordinates. Every export is written to the audit log.</p>
+      <h2 className="mb-2 mt-6 text-sm font-semibold text-snow/70">Revenue by payment method</h2>
+      <Panel>
+        {pay.length === 0 ? <Empty>No fares recorded in this period.</Empty> : (
+          <ul className="space-y-1 text-sm">{pay.map((r) => (
+            <li key={r.method} className="flex justify-between"><span className="capitalize">{r.method}</span><span className="tabular">{r.n} · {formatNaira(r.revenueKobo)}</span></li>
+          ))}</ul>
+        )}
+      </Panel>
+      <h2 className="mb-2 mt-6 text-sm font-semibold text-snow/70">Compliance</h2>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <Kpi label="Score" value={`${comp.score}%`} tone={comp.score < 80 ? "text-amber" : "text-mint"} hint={`${comp.vehicles} vehicles · ${comp.drivers} drivers`} />
+        <Kpi label="Expired insurance" value={comp.expiredInsurance} tone={comp.expiredInsurance ? "text-amber" : ""} />
+        <Kpi label="Expired roadworthiness" value={comp.expiredRoadworthiness} tone={comp.expiredRoadworthiness ? "text-amber" : ""} />
+        <Kpi label="Expired licences" value={comp.expiredLicenses} tone={comp.expiredLicenses ? "text-amber" : ""} />
+        <Kpi label="Unverified driver NIN" value={comp.unverifiedDriverNin} tone={comp.unverifiedDriverNin ? "text-amber" : ""} />
+        <Kpi label="Unverified passenger NIN" value={comp.unverifiedPassengerNin} tone={comp.unverifiedPassengerNin ? "text-amber" : ""} />
+      </div>
+      {comp.flags.length > 0 && (
+        <Panel title="Flagged items" className="mt-3">
+          <ul className="space-y-1 text-sm">{comp.flags.slice(0, 40).map((f, i) => (
+            <li key={i} className="flex flex-wrap gap-2"><Badge tone="warn">{f.kind}</Badge><span>{f.subject}</span><span className="text-snow/50">{f.operator} · {f.detail}</span></li>
+          ))}</ul>
+        </Panel>
+      )}
+      <p className="mt-4 text-xs text-snow/40">Exports contain no passenger names, phone numbers or coordinates. Revenue CSV has trip totals and payment-method counts only. Every export is written to the audit log.</p>
     </AdminPage>
   );
 }

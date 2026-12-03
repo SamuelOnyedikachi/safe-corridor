@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import { db, schema } from "@/db";
 import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { SEVERITY, settingsOf, nextEscalation, type Trigger } from "./rules";
+import { TRIGGER_LABEL, type ReportedBy } from "./incidentMeta";
+export type { Trigger };
 import { decrypt } from "./crypto";
 import { enqueue } from "./sms";
 import { nearestTown } from "./towns";
@@ -9,10 +11,7 @@ import { getSettings } from "./settings";
 
 const ACTIVE = ["open", "acknowledged", "confirmed"] as const;
 
-export const TRIGGER_LABEL: Record<Trigger, string> = {
-  panic: "Panic button", duress: "Duress PIN", passenger_panic: "Passenger SOS", crash: "Crash or sudden stop",
-  deviation: "Route deviation", long_stop: "Long unexplained stop", signal_loss: "Signal lost in risk corridor", tamper: "Tracker tamper or jamming",
-};
+export { TRIGGER_LABEL, MANUAL_TRIGGERS, REPORTED_BY, REPORTED_BY_LABEL, type ReportedBy } from "./incidentMeta";
 
 /** Key-sorted JSON so the hash survives Postgres jsonb re-ordering keys. */
 export function canonical(v: unknown): string {
@@ -166,6 +165,50 @@ export async function runEscalations(now = new Date()) {
       if (row.phone) await enqueue({ to: row.phone, purpose: "page_manager", incidentId: row.i.id, body: `Safe Corridor ALERT for ${row.tenantName}: ${TRIGGER_LABEL[row.i.trigger]} not acknowledged. Open the control room now.` });
     }
     n++;
+  }
+  return n;
+}
+
+/** Staff-logged incident. Uses the same creation path as device alarms (ack deadline, escalation, hash chain). */
+export async function raiseManual(a: {
+  tripId: string; trigger: Trigger; reportedBy: ReportedBy; description?: string | null;
+  reporterPhone?: string | null; actorUserId: string; lat?: number | null; lon?: number | null;
+}) {
+  const { encrypt } = await import("./crypto");
+  const [trip] = await db.select().from(schema.trips).where(eq(schema.trips.id, a.tripId));
+  if (!trip) throw new Error("Trip not found");
+  const r = await raiseIncident({
+    tripId: trip.id, vehicleId: trip.vehicleId, tenantId: trip.tenantId, trigger: a.trigger,
+    lat: a.lat ?? trip.lastLat, lon: a.lon ?? trip.lastLon, actorUserId: a.actorUserId, silent: false,
+    data: { reportedBy: a.reportedBy, description: a.description ?? null, manual: true },
+  });
+  if (r.created) {
+    await db.update(schema.incidents).set({
+      reportedBy: a.reportedBy,
+      reporterPhoneEnc: a.reporterPhone ? encrypt(a.reporterPhone) : null,
+      description: a.description ?? null,
+    }).where(eq(schema.incidents.id, r.incident.id));
+  }
+  return r;
+}
+
+/** Worker rule: a departed trip that has gone well past its expected time, and has not arrived, raises an overdue incident. */
+export async function runOverdue(now = new Date()) {
+  const { overduePercent } = await getSettings();
+  const rows = await db.select({ t: schema.trips, expected: schema.routes.expectedMinutes }).from(schema.trips)
+    .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
+    .where(eq(schema.trips.status, "departed"));
+  let n = 0;
+  for (const { t, expected } of rows) {
+    if (!t.departedAt || !expected) continue;
+    const due = t.departedAt.getTime() + expected * (overduePercent / 100) * 60_000;
+    if (now.getTime() < due) continue;
+    const r = await raiseIncident({
+      tripId: t.id, vehicleId: t.vehicleId, tenantId: t.tenantId, trigger: "overdue",
+      lat: t.lastLat, lon: t.lastLon, silent: false,
+      data: { expectedMinutes: expected, overduePercent, departedAt: t.departedAt.toISOString() },
+    });
+    if (r.created) n++;
   }
   return n;
 }

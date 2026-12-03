@@ -41,3 +41,27 @@ export async function noteIncident(id: string, note: string) {
   const v = await authorize(id, { agencyOk: true });
   if (note.trim()) await inc.addNote(id, v.user.id, note.trim().slice(0, 1000)); done(id);
 }
+
+export async function reportIncident(_: { error?: string; ok?: string; id?: string }, fd: FormData): Promise<{ error?: string; ok?: string; id?: string }> {
+  const v = await getActiveViewer();
+  if (!v) return { error: "Sign in to report an incident." };
+  const tripId = String(fd.get("tripId") ?? "");
+  const trigger = String(fd.get("trigger") ?? "") as inc.Trigger;
+  const reportedBy = String(fd.get("reportedBy") ?? "") as inc.ReportedBy;
+  const description = String(fd.get("description") ?? "").trim().slice(0, 2000);
+  const phoneRaw = String(fd.get("reporterPhone") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/.test(tripId)) return { error: "Pick a trip." };
+  if (!inc.MANUAL_TRIGGERS.includes(trigger)) return { error: "Pick an incident type." };
+  if (!inc.REPORTED_BY.includes(reportedBy)) return { error: "Say who reported it." };
+  const [trip] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
+  if (!trip) return { error: "Trip not found." };
+  const ok = v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, [...OPERATOR_ROLES, "park_clerk"]).includes(trip.tenantId);
+  if (!ok) return { error: "Not allowed for this trip." };
+  const { normalizeNgPhone } = await import("@/lib/phone");
+  const phone = phoneRaw ? normalizeNgPhone(phoneRaw) : null;
+  if (phoneRaw && !phone) return { error: "Reporter phone is not a valid Nigerian number." };
+  const r = await inc.raiseManual({ tripId, trigger, reportedBy, description: description || null, reporterPhone: phone, actorUserId: v.user.id });
+  await audit(v.user.id, "incident_manual", "incident", r.incident.id, trigger, await clientIp());
+  revalidatePath("/control"); revalidatePath(`/incidents/${r.incident.id}`); revalidatePath(`/park/trips/${tripId}`);
+  return { ok: r.created ? "Incident logged. The control room has it." : "Added to the open incident of this type.", id: r.incident.id };
+}
