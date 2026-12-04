@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Map as MlMap, GeoJSONSource, MapMouseEvent, LngLatBoundsLike } from "maplibre-gl";
+import { registerHoverSource, resolveToolkitFeature, TOOLKIT_HOVER_LAYERS } from "@/lib/map/hover";
 import type { LngLat } from "@/lib/geo";
 import { toolbarShift } from "@/lib/toolbarShift";
 import { useMapStyle } from "@/lib/client/mapStyle";
@@ -97,7 +98,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   /** The map item the host has selected (e.g. a vehicle); Nearest landmark uses it. */
   focus?: NearFocus | null;
   /** Called when an item from Query area is shown on the map; return true when the host handled it (e.g. selected the vehicle). */
-  onItem?: (it: AreaItem) => boolean | void;
+  onItem?: (it: AreaItem | null) => boolean | void;
   /** Distance of the toolbar from the top of the map, in px (the live map leaves room for its top bar). */
   top?: number;
   map: MlMap | null; storageKey?: string; tools?: Tool[]; initialOpen?: boolean;
@@ -187,6 +188,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     paintMeasures(m, S.current.theme);
     L({ id: "tk-handle-mid", type: "circle", source: "tk-handles", minzoom: 10, filter: ["==", ["get", "mid"], 1], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.25, 13, 2, 16, 2.25], "circle-color": "#0B1426", "circle-stroke-color": "#fff", "circle-stroke-width": 1, "circle-opacity": 0.9 } });
     L({ id: "tk-handle", type: "circle", source: "tk-handles", minzoom: 9, filter: ["==", ["get", "mid"], 0], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 12, 3, 16, 3.5], "circle-color": "#fff", "circle-stroke-color": "#0B1426", "circle-stroke-width": 1 } });
+    registerHoverSource(m, "toolkit", TOOLKIT_HOVER_LAYERS, resolveToolkitFeature);
   }, []);
 
   const render = useCallback(() => {
@@ -354,6 +356,12 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] as LngLatBoundsLike, { padding: 60, maxZoom: 13, duration: 600 });
   }, [map]);
+
+  useEffect(() => {
+    if (!map) return;
+    return () => { registerHoverSource(map, "toolkit", [], () => null)(); };
+  }, [map]);
+
   const markArea = async (id: string) => {
     const r = await fetch(`/api/areas/${encodeURIComponent(id)}?km=${townKm}`); if (!r.ok) { setMsg("Could not load that area."); return; }
     const a = await r.json() as { name: string; level: string; ring: LngLat[]; note: string | null };

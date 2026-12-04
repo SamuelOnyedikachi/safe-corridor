@@ -5,10 +5,14 @@ import type { Map as MlMap, GeoJSONSource, MapLayerMouseEvent } from "maplibre-g
 import type { MapClientConfig } from "@/lib/map/config";
 import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { makeTrack, pointAt, sliceTrack, bounds, type Track, type LngLat } from "./track";
-import { STATUS_COLOR, KINDS, kindKey, vehicleIcon, chevronIcon } from "./icons";
+import { kindKey, chevronIcon, ensureVehicleImages, mapVehicleIconId, mapVehicleLabel } from "./icons";
+import { ensureEntityImages, entityImageId, PARK_SYMBOL_LAYOUT } from "@/lib/map/entityIcons";
 import { TopBar, Widgets, DetailPanel, Dock, Footer, MapControls, useWidgetState, type Filters, type SearchPick } from "./Panels";
 import { setMapStyle, useMapStyle } from "@/lib/client/mapStyle";
 import dynamic from "next/dynamic";
+import MapHoverCard from "@/components/map/MapHoverCard";
+import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverPark, hoverRoute, hoverVehicle, LIVE_HOVER_LAYERS, registerHoverSource, type HoverTip } from "@/lib/map/hover";
+import { highlightPaint, hostVehicleId } from "@/lib/map/highlight";
 
 const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
 
@@ -16,8 +20,6 @@ if (typeof window !== "undefined") maplibregl.setWorkerUrl("/maplibre/maplibre-g
 
 const NIGERIA: [LngLat, LngLat] = [[2.6, 4.2], [14.7, 13.9]];
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
-const colorKey = (v: FeedVehicle) => (v.state && v.state !== "ok" ? v.state : v.status);
-
 interface Anim { base: number; rate: number; ageSec: number; t0: number; from: number; shown: number; routeId: string }
 
 export default function LiveHome({ config, initial, signedIn, drawTools = false }: { config: MapClientConfig; initial: Feed; signedIn: boolean; drawTools?: boolean }) {
@@ -35,6 +37,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   const [style] = useMapStyle();
   const setStyle = setMapStyle;
   const [mapObj, setMapObj] = useState<MlMap | null>(null);
+  const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const [toolTop, setToolTop] = useState(70);
   useEffect(() => { const f = () => setToolTop(innerWidth < 768 ? 122 : 74); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
@@ -95,27 +98,65 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
 
   const addLayers = useCallback((m: MlMap) => {
     const dark = style !== "light";
-    for (const k of KINDS) for (const [ck, col] of Object.entries(STATUS_COLOR)) { const id = `veh-${k}-${ck}`; if (!m.hasImage(id)) m.addImage(id, vehicleIcon(k, col), { pixelRatio: 2 }); }
+    ensureVehicleImages(m);
+    ensureEntityImages(m, { dark, advisoryColors: feedRef.current.advisories.map((a) => a.color).filter((c): c is string => !!c) });
     const src = (id: string) => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: fc([]) }); };
-    ["sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-me"].forEach(src);
+    ["sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-amb", "sc-me"].forEach(src);
     const halo = dark ? "#07101F" : "#ffffff";
     if (!m.hasImage("sc-chev")) m.addImage("sc-chev", dark ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
     m.addLayer({ id: "sc-adv-fill", type: "fill", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
     m.addLayer({ id: "sc-adv-line", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-dasharray": [2, 2] } });
     m.addLayer({ id: "sc-adv-road", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.5, "line-opacity": 0.85 } });
-    m.addLayer({ id: "sc-adv-pt", type: "circle", source: "sc-adv", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 10, 9, 22], "circle-color": ["get", "color"], "circle-opacity": 0.14, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 1, "circle-stroke-opacity": 0.6 } });
+    m.addLayer({ id: "sc-adv-pt", type: "circle", source: "sc-adv", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 8, 9, 12], "circle-color": ["get", "color"], "circle-opacity": 0.08, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 1, "circle-stroke-opacity": 0.25 } });
+    m.addLayer({ id: "sc-adv-icon", type: "symbol", source: "sc-adv", filter: ["==", ["geometry-type"], "Point"], layout: { "icon-image": ["get", "icon"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 10, 0.9, 14, 1.05] } });
     m.addLayer({ id: "sc-routes", type: "line", source: "sc-routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["case", ["==", ["get", "hl"], 1], "#8FF0C4", dark ? "#7FA3C9" : "#3A5A80"], "line-opacity": ["case", ["==", ["get", "hl"], 1], 0.9, dark ? 0.22 : 0.3], "line-width": ["case", ["==", ["get", "hl"], 1], 2.4, 1.1] } });
     m.addLayer({ id: "sc-sel-todo", type: "line", source: "sc-sel-todo", layout: { "line-cap": "round" }, paint: { "line-color": dark ? "#E8EEF6" : "#14213A", "line-opacity": 0.7, "line-width": 2, "line-dasharray": [1.5, 2] } });
     m.addLayer({ id: "sc-sel-done-glow", type: "line", source: "sc-sel-done", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3DDC97", "line-opacity": 0.25, "line-width": 9, "line-blur": 3 } });
     m.addLayer({ id: "sc-sel-done", type: "line", source: "sc-sel-done", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3DDC97", "line-width": 3 } });
-    m.addLayer({ id: "sc-parks", type: "circle", source: "sc-parks", minzoom: 7, paint: { "circle-radius": 3.5, "circle-color": dark ? "#C9D4E3" : "#14213A", "circle-stroke-color": halo, "circle-stroke-width": 1.5 } });
-    m.addLayer({ id: "sc-parks-label", type: "symbol", source: "sc-parks", minzoom: 10, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.1], "text-anchor": "top", "text-font": ["Noto Sans Regular"] }, paint: { "text-color": dark ? "#C9D4E3" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.4 } });
-    m.addLayer({ id: "sc-veh-sel", type: "circle", source: "sc-veh", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 15, 12, 24], "circle-color": "#3DDC97", "circle-opacity": 0.18, "circle-stroke-color": "#3DDC97", "circle-stroke-width": 1.5 } });
+    m.addLayer({ id: "sc-parks", type: "symbol", source: "sc-parks", minzoom: 7, layout: PARK_SYMBOL_LAYOUT as never });
+    m.addLayer({ id: "sc-parks-label", type: "symbol", source: "sc-parks", minzoom: 10, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.35], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#C9D4E3" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.4 } });
+    m.addLayer({ id: "sc-veh-sel", type: "circle", source: "sc-veh", filter: ["==", ["get", "sel"], 1], paint: highlightPaint({ color: "#3DDC97", kind: "vehicle" }) as never });
     m.addLayer({ id: "sc-veh", type: "symbol", source: "sc-veh", layout: { "icon-image": ["get", "icon"], "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.62, 7, 0.85, 12, 1.25] }, paint: { "icon-opacity": ["case", ["==", ["get", "mode"], "live"], 1, 0.9] } });
     // Heading chevron shown only for the vehicle under the pointer: offset "ahead" of the icon, rotated with it.
     m.addLayer({ id: "sc-veh-hover", type: "symbol", source: "sc-veh", filter: ["==", ["get", "id"], "__none__"], layout: { "icon-image": "sc-chev", "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-offset": [0, -26], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 12, 1.1] } });
     m.addLayer({ id: "sc-veh-label", type: "symbol", source: "sc-veh", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
+    m.addLayer({ id: "sc-amb", type: "symbol", source: "sc-amb", layout: { "icon-image": "veh-ambulance", "icon-rotate": ["coalesce", ["get", "heading"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 7, 0.9, 12, 1.2] } });
+    m.addLayer({ id: "sc-amb-label", type: "symbol", source: "sc-amb", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
     m.addLayer({ id: "sc-me", type: "circle", source: "sc-me", paint: { "circle-radius": 6, "circle-color": "#4C9BFF", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    registerHoverSource(m, "live", LIVE_HOVER_LAYERS, (feat, layer) => {
+      const pr = (feat.properties ?? {}) as Record<string, unknown>;
+      const id = String(pr.id ?? "");
+      const f = feedRef.current;
+      if (layer.startsWith("sc-veh")) {
+        const v = f.vehicles.find((x) => x.id === id);
+        if (!v) return hoverGeneric(`veh:${id}`, "Vehicle", String(pr.label ?? "Vehicle"));
+        return hoverVehicle({
+          id: v.id, plate: v.plate, code: v.code, operator: v.operator, origin: v.origin, destination: v.destination,
+          route: `${v.origin} → ${v.destination}`, status: v.status, state: v.state, speedKph: v.speedKph, ageSec: v.ageSec,
+          private: v.private, kind: v.kind,
+        });
+      }
+      if (layer.startsWith("sc-adv")) {
+        const a = f.advisories.find((x) => x.id === id);
+        return a ? hoverAdvisory({ id: a.id, title: a.name, kind: a.kindLabel || a.kind, severity: a.severity, area: a.area, until: a.until }) : hoverAdvisory({ id, title: "Advisory" });
+      }
+      if (layer === "sc-routes") {
+        const r = f.routes[id];
+        return hoverRoute(id, r ? `${r.origin} → ${r.destination}` : "Route");
+      }
+      if (layer.startsWith("sc-sel-")) {
+        const sel = f.vehicles.find((v) => v.id === selRef.current);
+        const title = sel ? `${sel.origin} → ${sel.destination}` : "Route";
+        return hoverGeneric(`sel:${layer}`, layer.includes("todo") ? "Remaining" : "Travelled", title);
+      }
+      if (layer.startsWith("sc-amb")) {
+        const a = (f.ambulances ?? []).find((x) => x.id === id);
+        return hoverAmbulance(id || "amb", a?.name ?? String(pr.label ?? "Ambulance"), a?.status ?? (typeof pr.status === 'string' ? pr.status : undefined), a?.sub ?? null);
+      }
+      if (layer.startsWith("sc-park")) return hoverPark(id || String(pr.id ?? pr.name ?? "park"), String(pr.name ?? "Motor park"));
+      if (layer === "sc-me") return hoverGeneric("me", "You", "Your location");
+      return null;
+    });
   }, [style]);
 
   // Map creation and style switching.
@@ -125,6 +166,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
     const m = new maplibregl.Map({ container: el.current, style: url, bounds: NIGERIA, fitBoundsOptions: { padding: 30 }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
+    const detachHover = attachHoverSink(m, setHoverTip);
     const fallback = () => { if (fellBack) return; fellBack = true; setNote("Map unreachable. Showing OpenStreetMap."); m.setStyle(config.fallbackStyleUrl); };
     const timer = setTimeout(() => { if (!styled) fallback(); }, 9000);
     m.on("error", (e) => { const msg = String((e as unknown as { error?: { message?: string } }).error?.message ?? ""); if (!styled && /style|fetch|Failed/i.test(msg)) fallback(); });
@@ -140,7 +182,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     m.on("mouseleave", "sc-veh", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("dragstart", () => setFollow(false));
     setMapObj(m);
-    return () => { clearTimeout(timer); setMapObj(null); m.remove(); map.current = null; };
+    return () => { clearTimeout(timer); detachHover(); setMapObj(null); setHoverTip(null); m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [style, config.styleUrl, config.fallbackStyleUrl]);
 
@@ -156,12 +198,14 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     const sev: Record<string, string> = { high: "#FF5A5F", medium: "#F59E3B", low: "#F5B841" };
     const adv: GeoJSON.Feature[] = !fl.advisories ? [] : f.advisories.flatMap((a): GeoJSON.Feature[] => {
       const color = a.color ?? sev[a.severity];
-      if (a.shapes?.features?.length) return a.shapes.features.map((s) => ({ ...s, properties: { id: a.id, color } }));
-      if (a.polygon && a.polygon.length >= 3) return [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...a.polygon, a.polygon[0]]] }, properties: { id: a.id, color } }];
-      return [{ type: "Feature", geometry: { type: "Point", coordinates: a.center }, properties: { id: a.id, color } }];
+      const icon = entityImageId("advisory", color);
+      if (a.shapes?.features?.length) return a.shapes.features.map((s) => ({ ...s, properties: { id: a.id, color, icon } }));
+      if (a.polygon && a.polygon.length >= 3) return [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...a.polygon, a.polygon[0]]] }, properties: { id: a.id, color, icon } }];
+      return [{ type: "Feature", geometry: { type: "Point", coordinates: a.center }, properties: { id: a.id, color, icon } }];
     });
     (m.getSource("sc-adv") as GeoJSONSource).setData(fc(adv));
-    (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { name: p.name } }))));
+    (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: "id" in p && p.id ? p.id : p.name, name: p.name } }))));
+    if (m.getSource("sc-amb")) (m.getSource("sc-amb") as GeoJSONSource).setData(fc((f.ambulances ?? []).map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] }, properties: { id: a.id, label: a.name, status: a.status, heading: a.heading ?? 0, sub: a.sub ?? "" } }))));
   }, [hlRoutes, visible]);
   useEffect(() => { drawStatic(); }, [feed, filters, selected, drawStatic]);
 
@@ -188,7 +232,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
       const pos = positionOf(v, v.status === "boarding" ? 0 : p); if (!pos) continue;
       const sel = v.id === selRef.current;
       if (sel) { selPos = pos.p; selProg = p; selRoute = v.routeId; }
-      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: pos.p }, properties: { id: v.id, icon: `veh-${kindKey(v.kind)}-${colorKey(v)}`, bearing: pos.bearing, mode: v.mode, sel: sel ? 1 : 0, label: v.code ?? v.plate } });
+      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: pos.p }, properties: { id: v.id, icon: mapVehicleIconId(v), bearing: pos.bearing, mode: v.mode, sel: sel ? 1 : 0, label: mapVehicleLabel(v), private: v.private ? 1 : 0 } });
     }
     (m.getSource("sc-veh") as GeoJSONSource).setData(fc(feats));
     const t = selRoute ? tracks.current.get(selRoute) : null;
@@ -252,9 +296,14 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   return (
     <div className="sc-live fixed inset-0 overflow-hidden bg-deep text-snow">
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
+      <MapHoverCard tip={hoverTip} />
       <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
       {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} bottom={104} smart={signedIn} focus={toolFocus}
-        onItem={(it) => { if ((it.type === "trip" || it.type === "private") && feedRef.current.vehicles.some((x) => x.id === it.id)) { setSelected(it.id); flyToVehicle(it.id); return true; } }} />}
+        onItem={(it) => {
+          const id = hostVehicleId(it);
+          if (!id) { setSelected(null); return; }
+          if (feedRef.current.vehicles.some((x) => x.id === id)) { setSelected(id); flyToVehicle(id); return true; }
+        }} />}
       <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} onVehicle={(id) => { setSelected(id); flyToVehicle(id); }} />
       {sel && (
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}

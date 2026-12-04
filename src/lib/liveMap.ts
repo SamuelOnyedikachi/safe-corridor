@@ -31,10 +31,15 @@ export interface FeedVehicle {
 export interface FeedRoute { id: string; origin: string; destination: string; path: LngLat[] }
 /** `kind` is "zone" for a standing risk zone, or a live road advisory kind (roadblock, flood, ...). Shapes are for staff only. */
 export interface FeedAdvisory { id: string; name: string; kind: string; kindLabel: string; color: string | null; severity: "low" | "medium" | "high"; area: string; hours: string | null; until: string | null; center: LngLat; polygon: LngLat[] | null; shapes: GeoJSON.FeatureCollection | null; notes: string | null }
+export interface FeedAmbulance {
+  id: string; name: string; status: "available" | "busy" | "en_route"; lon: number; lat: number; heading: number | null;
+  sub: string | null;
+}
 export interface Feed {
   at: string;
   viewer: { mode: "live" | "delayed" | "mixed"; delayMin: number; staff: boolean; superAdmin: boolean; name: string | null };
-  vehicles: FeedVehicle[]; routes: Record<string, FeedRoute>; parks: { name: string; lon: number; lat: number }[];
+  vehicles: FeedVehicle[]; routes: Record<string, FeedRoute>; parks: { id: string; name: string; lon: number; lat: number }[];
+  ambulances?: FeedAmbulance[];
   advisories: FeedAdvisory[]; busiest: { name: string; count: number; routeIds: string[] }[];
   stats: { onRoad: number; tripsToday: number; arrivedToday: number; operators: number; boarding: number };
   demo: boolean;
@@ -49,7 +54,7 @@ interface ModelTrip {
 }
 interface Model {
   at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[]; road: (typeof schema.advisories.$inferSelect)[];
-  parks: { name: string; lon: number; lat: number }[]; tripsToday: number; arrivedToday: number; demo: boolean; delayMin: number;
+  parks: { id: string; name: string; lon: number; lat: number }[]; tripsToday: number; arrivedToday: number; demo: boolean; delayMin: number;
 }
 
 const simplified = new Map<string, LngLat[]>();
@@ -114,7 +119,7 @@ async function buildModel(now = new Date()): Promise<Model> {
   });
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
   const road = await activeAdvisories(now);
-  const parks = (await db.select({ name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat, zone: schema.parks.zone, state: schema.parks.state }).from(schema.parks).where(eq(schema.parks.active, true)).limit(500));
+  const parks = (await db.select({ id: schema.parks.id, name: schema.parks.name, lon: schema.parks.lon, lat: schema.parks.lat, zone: schema.parks.zone, state: schema.parks.state }).from(schema.parks).where(eq(schema.parks.active, true)).limit(500));
   const midnight = lagosMidnight(now);
   const [{ n: tripsToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(sql`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt}) >= ${midnight.toISOString()} and ${schema.trips.status} <> 'cancelled'`);
   const [{ n: arrivedToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(eq(schema.trips.status, "arrived"), gt(schema.trips.arrivedAt, midnight)));
@@ -202,6 +207,33 @@ function vehicleFor(t: ModelTrip, live: boolean, nowMs: number, delayMin: number
 
 function centroid(poly: LngLat[]): LngLat { const n = poly.length || 1; return [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n]; }
 
+
+const OPEN_AMB = ["requested", "accepted", "en_route", "on_scene", "transporting"] as const;
+
+async function loadAmbulances(): Promise<FeedAmbulance[]> {
+  const providers = await db.select({
+    id: schema.ambulanceProviders.id, name: schema.ambulanceProviders.orgName, available: schema.ambulanceProviders.available,
+    lon: schema.ambulanceProviders.baseLon, lat: schema.ambulanceProviders.baseLat, lga: schema.ambulanceProviders.baseLga,
+  }).from(schema.ambulanceProviders).where(eq(schema.ambulanceProviders.status, "verified")).limit(200);
+  if (!providers.length) return [];
+  const jobs = await db.select({
+    id: schema.dispatches.id, providerId: schema.dispatches.providerId, status: schema.dispatches.status,
+    lon: schema.dispatches.lastLon, lat: schema.dispatches.lastLat, unit: schema.dispatches.unit,
+  }).from(schema.dispatches).where(and(eq(schema.dispatches.kind, "ambulance"), inArray(schema.dispatches.status, [...OPEN_AMB])));
+  const jobBy = new Map<string, (typeof jobs)[number]>();
+  for (const j of jobs) if (j.providerId) jobBy.set(j.providerId, j);
+  const out: FeedAmbulance[] = [];
+  for (const p of providers) {
+    const j = jobBy.get(p.id);
+    if (j && j.lon != null && j.lat != null) {
+      out.push({ id: `job:${j.id}`, name: j.unit || p.name, status: "en_route", lon: j.lon, lat: j.lat, heading: null, sub: j.status.replace(/_/g, " ") });
+    } else if (p.lon != null && p.lat != null) {
+      out.push({ id: p.id, name: p.name, status: p.available ? "available" : "busy", lon: p.lon, lat: p.lat, heading: null, sub: p.lga ?? null });
+    }
+  }
+  return out;
+}
+
 export async function mapFeed(v: Viewer | null): Promise<Feed> {
   const m = await model();
   const staff = !!v && isStaff(v);
@@ -250,6 +282,7 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
     at: new Date(nowMs).toISOString(),
     viewer: { mode: liveN === 0 ? "delayed" : liveN === m.trips.length || scope?.all ? "live" : "mixed", delayMin: m.delayMin, staff, superAdmin: !!v?.isSuperAdmin, name: v?.user.displayName ?? null },
     vehicles, routes, parks: m.parks,
+    ambulances: staff ? await loadAmbulances() : [],
     advisories,
     busiest: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 6).map((p) => ({ name: p.name, count: p.count, routeIds: [...p.routeIds] })),
     stats: { onRoad: moving.length, tripsToday: m.tripsToday, arrivedToday: m.arrivedToday, operators: new Set(m.trips.filter((t) => !t.priv).map((t) => t.tenantId)).size, boarding: vehicles.filter((x) => x.status === "boarding").length },

@@ -30,7 +30,7 @@ import { areaCond } from "./sql";
 import { areaDescription, pointInArea, type Area } from "./geometry";
 
 export type Tone = "ok" | "warn" | "alert" | "muted" | "info";
-export interface AreaItem { type: "trip" | "incident" | "park" | "landmark" | "advisory" | "private" | "ambulance" | "driver" | "passenger" | "alert" | "departure"; id: string; title: string; sub?: string; badge?: { label: string; tone: Tone }; at?: LngLat | null; href?: string | null; tripId?: string | null; distanceM?: number | null }
+export interface AreaItem { type: "trip" | "incident" | "park" | "landmark" | "advisory" | "private" | "ambulance" | "driver" | "passenger" | "alert" | "departure"; id: string; title: string; sub?: string; badge?: { label: string; tone: Tone }; at?: LngLat | null; href?: string | null; tripId?: string | null; distanceM?: number | null; lmKind?: string }
 export interface AreaSection { id: string; title: string; icon: string; total: number; items: AreaItem[]; by?: { label: string; n: number }[]; note?: string }
 export interface AreaStat { key: string; label: string; value: number; sub?: string; section: string; tone?: Tone }
 export interface AreaResult { area: { label: string; size: string; center: LngLat; kind: string; description: string }; at: string; stats: AreaStat[]; sections: AreaSection[]; help: AreaItem[]; summary: string; hidden: string[] }
@@ -240,11 +240,11 @@ export async function queryArea(v: Viewer, area: Area, opts: { ip?: string | nul
 
   /* ---- Landmarks inside, and the nearest help (police, hospitals) even just outside ---- */
   const lm = await landmarksWhere(areaCond(area, sql`lon`, sql`lat`), area.center, 80);
-  sections.push({ id: "landmarks", title: "Landmarks", icon: "pin", total: lm.total, by: Object.entries(lm.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: LANDMARK_KINDS[k as LandmarkKind] ?? k, n })), items: lm.hits.map((h) => ({ type: "landmark", id: h.id, title: h.name, sub: [h.kindLabel, h.lga, h.state].filter(Boolean).join(" · "), at: h.at, distanceM: h.distanceM, href: null })) });
+  sections.push({ id: "landmarks", title: "Landmarks", icon: "pin", total: lm.total, by: Object.entries(lm.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: LANDMARK_KINDS[k as LandmarkKind] ?? k, n })), items: lm.hits.map((h) => ({ type: "landmark", id: h.id, title: h.name, sub: [h.kindLabel, h.lga, h.state].filter(Boolean).join(" · "), at: h.at, distanceM: h.distanceM, href: null, lmKind: h.kind })) });
   const help: AreaItem[] = [];
   for (const kinds of [["police", "frsc"], ["hospital", "health"]] as LandmarkKind[][]) {
     const [h] = await nearestLandmarksTo(area.center, { kinds, limit: 1, maxKm: 150 });
-    if (h) help.push({ type: "landmark", id: h.id, title: h.name, sub: `${h.kindLabel} · ${h.distanceM != null ? (h.distanceM < 1000 ? `${h.distanceM} m` : `${(h.distanceM / 1000).toFixed(1)} km`) : ""} from the centre`, at: h.at, distanceM: h.distanceM });
+    if (h) help.push({ type: "landmark", id: h.id, title: h.name, sub: `${h.kindLabel} · ${h.distanceM != null ? (h.distanceM < 1000 ? `${h.distanceM} m` : `${(h.distanceM / 1000).toFixed(1)} km`) : ""} from the centre`, at: h.at, distanceM: h.distanceM, lmKind: h.kind });
   }
 
   /* ---- Headline numbers ---- */

@@ -5,17 +5,23 @@ import type { Map as MlMap, GeoJSONSource, MapMouseEvent, MapLayerMouseEvent, Er
 import type { MapClientConfig } from "@/lib/map/config";
 import { useMapPrefs } from "@/lib/client/mapStyle";
 import type { MapStyle, MarkerStyle } from "@/lib/theme";
-import { vehicleIcon, parkIcon, chevronIcon, kindKey, KINDS, STATUS_COLOR } from "@/components/live/icons";
+import { chevronIcon, ensureVehicleImages, kindKey, mapVehicleIconId, mapVehicleLabel, AMBULANCE_ICON_ID } from "@/components/live/icons";
+import { ensureEntityImages, entityImageId, isEntityIconKind } from "@/lib/map/entityIcons";
+import { isLandmarkKind } from "@/lib/landmarkKinds";
+import { addLandmarkSymbolLayer } from "@/lib/map/landmarkSymbols";
+import { attachHoverSink, MAPVIEW_HOVER_LAYERS, registerHoverSource, resolveMapViewFeature, type HoverTip } from "@/lib/map/hover";
+import MapHoverCard from "@/components/map/MapHoverCard";
 
 export type LngLat = [number, number];
 export type VehicleState = "ok" | "warn" | "alert" | "stale";
-export interface MapVehicle { id: string; label: string; lon: number; lat: number; heading: number | null; state: VehicleState; tripId?: string; kind?: string }
-export interface MapRoute { id: string; path: LngLat[]; highlight?: boolean }
+export interface MapVehicleHover { plate?: string; code?: string; operator?: string; route?: string; origin?: string; destination?: string; status?: string; speedKph?: number | null; lastFixAt?: string | null; private?: boolean }
+export interface MapVehicle { id: string; label: string; lon: number; lat: number; heading: number | null; state: VehicleState; tripId?: string; kind?: string; hover?: MapVehicleHover }
+export interface MapRoute { id: string; path: LngLat[]; highlight?: boolean; title?: string }
 export interface MapCorridor { id: string; name: string; severity: "low" | "medium" | "high"; polygon: LngLat[] }
-export interface MapLine { id: string; path: LngLat[]; color: string; width?: number; dashed?: boolean; opacity?: number }
+export interface MapLine { id: string; path: LngLat[]; color: string; width?: number; dashed?: boolean; opacity?: number; title?: string; kicker?: string }
 export interface MapData {
   vehicles?: MapVehicle[]; routes?: MapRoute[]; corridors?: MapCorridor[]; draft?: LngLat[];
-  points?: { id: string; lon: number; lat: number; label: string; kind: "park" | "incident" | "me" | "landmark" | "replay" | "nearby"; color?: string }[];
+  points?: { id: string; lon: number; lat: number; label: string; kind: "park" | "incident" | "me" | "landmark" | "replay" | "nearby" | "ambulance" | "advisory" | "alert"; color?: string; lmKind?: string; sel?: boolean; severity?: string; at?: string; plate?: string; operator?: string; state?: string; lga?: string; distanceM?: number }[];
   /** Advisory shapes (GeoJSON with a `color` property on each feature). */
   shapes?: GeoJSON.FeatureCollection;
   /** Free lines, e.g. a replayed trail and its deviation segments. */
@@ -28,6 +34,27 @@ const COLORS: Record<VehicleState, string> = { ok: "#1FA45B", warn: "#F2A93B", a
 const SEV: Record<string, string> = { low: "#F2A93B", medium: "#F28C3B", high: "#E5484D" };
 /** Realistic markers reuse the live map's top-down vehicle icons, coloured by state. */
 const REAL_COLOR: Record<VehicleState, string> = { ok: "on_route", warn: "warn", alert: "alert", stale: "stale" };
+
+
+const CIRCLE_POINT_FILTER: maplibregl.FilterSpecification = ["==", ["get", "kind"], "me"];
+
+function vehicleIcons(v: MapVehicle) {
+  const priv = !!v.hover?.private;
+  const kind = priv ? "car" : (v.kind ?? "bus");
+  const real = priv || kind === "ambulance"
+    ? mapVehicleIconId({ private: priv, kind, state: v.state, status: v.hover?.status })
+    : `veh-${kindKey(kind)}-${REAL_COLOR[v.state]}`;
+  const icon = priv || kind === "ambulance" ? real : "chev-" + v.state;
+  const label = priv ? mapVehicleLabel({ private: true, plate: v.hover?.plate, code: v.hover?.code }) : v.label;
+  return { icon, real, label };
+}
+
+function pointIcon(p: { kind: string; color?: string }): string | undefined {
+  if (p.kind === "ambulance") return AMBULANCE_ICON_ID;
+  if (p.kind === "advisory") return entityImageId("advisory", p.color);
+  if (isEntityIconKind(p.kind)) return entityImageId(p.kind, p.color);
+  return undefined;
+}
 
 function chevron(color: string, size = 44) {
   const c = document.createElement("canvas"); c.width = c.height = size;
@@ -42,16 +69,19 @@ const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 
 
 function toGeo(d: MapData) {
   return {
-    vehicles: fc((d.vehicles ?? []).map((v) => ({ type: "Feature", id: undefined, geometry: { type: "Point", coordinates: [v.lon, v.lat] }, properties: { id: v.id, label: v.label, heading: v.heading ?? 0, icon: "chev-" + v.state, real: `veh-${kindKey(v.kind ?? "bus")}-${REAL_COLOR[v.state]}`, state: v.state, tripId: v.tripId ?? "" } }))),
-    routes: fc((d.routes ?? []).map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: r.path }, properties: { id: r.id, hl: r.highlight ? 1 : 0 } }))),
-    corridors: fc((d.corridors ?? []).filter((c) => c.polygon.length >= 3).map((c) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...c.polygon, c.polygon[0]]] }, properties: { id: c.id, name: c.name, color: SEV[c.severity] } }))),
+    vehicles: fc((d.vehicles ?? []).map((v) => {
+      const ic = vehicleIcons(v);
+      return { type: "Feature" as const, id: undefined, geometry: { type: "Point" as const, coordinates: [v.lon, v.lat] }, properties: { id: v.id, label: ic.label, heading: v.heading ?? 0, icon: ic.icon, real: ic.real, state: v.state, tripId: v.tripId ?? "", kind: v.kind ?? "bus", plate: v.hover?.plate ?? v.label, code: v.hover?.code ?? "", operator: v.hover?.operator ?? "", route: v.hover?.route ?? "", origin: v.hover?.origin ?? "", destination: v.hover?.destination ?? "", status: v.hover?.status ?? "", speedKph: v.hover?.speedKph ?? "", lastFixAt: v.hover?.lastFixAt ?? "", private: v.hover?.private ? 1 : 0 } };
+    })),
+    routes: fc((d.routes ?? []).map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: r.path }, properties: { id: r.id, hl: r.highlight ? 1 : 0, title: r.title ?? "" } }))),
+    corridors: fc((d.corridors ?? []).filter((c) => c.polygon.length >= 3).map((c) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...c.polygon, c.polygon[0]]] }, properties: { id: c.id, name: c.name, color: SEV[c.severity], severity: c.severity } }))),
     draft: fc(d.draft && d.draft.length ? [
       { type: "Feature", geometry: { type: "LineString", coordinates: d.draft.length > 2 ? [...d.draft, d.draft[0]] : d.draft }, properties: {} },
       ...d.draft.map((p) => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: p }, properties: {} })),
     ] : []),
     shapes: d.shapes ?? fc([]),
-    lines: fc((d.lines ?? []).filter((l) => l.path.length >= 2).map((l) => ({ type: "Feature", geometry: { type: "LineString", coordinates: l.path }, properties: { id: l.id, color: l.color, width: l.width ?? 3, dashed: l.dashed ? 1 : 0, opacity: l.opacity ?? 0.95 } }))),
-    points: fc((d.points ?? []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: p.id, label: p.label, kind: p.kind, ...(p.color ? { color: p.color } : {}) } }))),
+    lines: fc((d.lines ?? []).filter((l) => l.path.length >= 2).map((l) => ({ type: "Feature", geometry: { type: "LineString", coordinates: l.path }, properties: { id: l.id, color: l.color, width: l.width ?? 3, dashed: l.dashed ? 1 : 0, opacity: l.opacity ?? 0.95, title: l.title ?? "", kicker: l.kicker ?? "" } }))),
+    points: fc((d.points ?? []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: p.id, label: p.label, kind: p.kind, ...(pointIcon(p) ? { icon: pointIcon(p) } : {}), ...(p.color ? { color: p.color } : {}), ...(p.kind === "landmark" ? { lmKind: isLandmarkKind(p.lmKind) ? p.lmKind : "other", sel: p.sel ? 1 : 0 } : {}), ...(p.severity ? { severity: p.severity } : {}), ...(p.at ? { at: p.at } : {}), ...(p.plate ? { plate: p.plate } : {}), ...(p.operator ? { operator: p.operator } : {}), ...(p.state ? { state: p.state } : {}), ...(p.lga ? { lga: p.lga } : {}), ...(p.distanceM != null ? { distanceM: p.distanceM } : {}) } }))),
   };
 }
 
@@ -73,6 +103,7 @@ export default function MapView({
   const el = useRef<HTMLDivElement>(null);
   const gEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
+  const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const dataRef = useRef(data); dataRef.current = data;
   const cbRef = useRef({ onVehicleClick, onMapClick, onReady }); cbRef.current = { onVehicleClick, onMapClick, onReady };
   const [provider, setProvider] = useState<"company" | "osm-public" | "google">("company");
@@ -92,6 +123,7 @@ export default function MapView({
       dragRotate: false, pitchWithRotate: false, maxBounds: [[-1, 1.5], [18, 16]],
     });
     map.current = m;
+    const detachHover = attachHoverSink(m, setHoverTip);
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     const fallback = () => {
       if (fellBack) return; fellBack = true;
@@ -105,8 +137,8 @@ export default function MapView({
       const hdr = (m.getStyle() as { metadata?: Record<string, string> }).metadata;
       if (hdr?.["sc:provider"] === "osm-public") { setProvider("osm-public"); setNote("Map unreachable. Showing OpenStreetMap."); }
       for (const s of ["ok", "warn", "alert", "stale"] as VehicleState[]) if (!m.hasImage("chev-" + s)) m.addImage("chev-" + s, chevron(COLORS[s]), { pixelRatio: 2 });
-      for (const k of KINDS) for (const c of Object.values(REAL_COLOR)) { const id = `veh-${k}-${c}`; if (!m.hasImage(id)) m.addImage(id, vehicleIcon(k, STATUS_COLOR[c] ?? "#3DDC97"), { pixelRatio: 2 }); }
-      if (!m.hasImage("sc-park-bldg")) m.addImage("sc-park-bldg", parkIcon(tone === "dark" ? "#6CB8FF" : "#2563EB", tone === "dark"), { pixelRatio: 2 });
+      ensureVehicleImages(m);
+      ensureEntityImages(m, { dark: tone === "dark" });
       if (!m.hasImage("sc-chev-hover")) m.addImage("sc-chev-hover", tone === "dark" ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
       const real = markersRef.current === "realistic";
       const g = toGeo(dataRef.current);
@@ -124,14 +156,17 @@ export default function MapView({
       m.addLayer({ id: "sc-lines-dash", type: "line", source: "sc-lines", filter: ["==", ["get", "dashed"], 1], paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "opacity"], "line-dasharray": [1.5, 1.5] } });
       m.addLayer({ id: "sc-draft-line", type: "line", source: "sc-draft", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#F2A93B", "line-width": 2 } });
       m.addLayer({ id: "sc-draft-pt", type: "circle", source: "sc-draft", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#F2A93B", "circle-stroke-color": "#0B1426", "circle-stroke-width": 2 } });
-      m.addLayer({ id: "sc-points", type: "circle", source: "sc-points", paint: { "circle-radius": ["match", ["get", "kind"], "incident", 9, "replay", 7, "nearby", 7, "landmark", 6, 6], "circle-color": ["coalesce", ["get", "color"], ["match", ["get", "kind"], "incident", "#E5484D", "me", "#3B82F6", "landmark", "#4EA8FF", "replay", "#F5B841", "nearby", "#FF9F43", "park", "#3DDC97", "#F4F6F8"]], "circle-stroke-color": "#0B1426", "circle-stroke-width": 2, "circle-opacity": 0.95 } });
-      m.addLayer({ id: "sc-point-labels", type: "symbol", source: "sc-points", filter: ["in", ["get", "kind"], ["literal", ["landmark", "park", "nearby"]]], minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#CFE3FF", "text-halo-color": "#0B1426", "text-halo-width": 1.4 } });
-      m.addLayer({ id: "sc-park-bldg", type: "symbol", source: "sc-points", filter: ["==", ["get", "kind"], "park"], layout: { visibility: real ? "visible" : "none", "icon-image": "sc-park-bldg", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.55, 10, 0.85, 14, 1.1] } });
+      m.addLayer({ id: "sc-points", type: "circle", source: "sc-points", filter: CIRCLE_POINT_FILTER, paint: { "circle-radius": 6, "circle-color": "#3B82F6", "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-opacity": 0.95 } });
+      m.addLayer({ id: "sc-pt-icons", type: "symbol", source: "sc-points", filter: ["in", ["get", "kind"], ["literal", ["incident", "alert", "advisory", "nearby", "replay"]]], layout: { "icon-image": ["get", "icon"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 10, 0.9, 14, 1.05] } });
+      m.addLayer({ id: "sc-pt-amb", type: "symbol", source: "sc-points", filter: ["==", ["get", "kind"], "ambulance"], layout: { "icon-image": ["get", "icon"], "icon-rotate": ["coalesce", ["get", "heading"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.75, 12, 1.15] } });
+      m.addLayer({ id: "sc-point-labels", type: "symbol", source: "sc-points", filter: ["in", ["get", "kind"], ["literal", ["park", "nearby", "ambulance", "incident", "advisory"]]], minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.35], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": tone === "dark" ? "#F4F6F8" : "#14213A", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.4 } });
+      addLandmarkSymbolLayer(m, { id: "sc-lm", source: "sc-points", dark: tone === "dark", filter: ["==", ["get", "kind"], "landmark"] });
+      m.addLayer({ id: "sc-park-bldg", type: "symbol", source: "sc-points", filter: ["==", ["get", "kind"], "park"], layout: { "icon-image": "sc-park-bldg", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.55, 10, 0.85, 14, 1.1] } });
       m.addLayer({ id: "sc-vehicles", type: "symbol", source: "sc-vehicles", layout: { "icon-image": real ? ["get", "real"] : ["get", "icon"], "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 12, 1.2] } });
       m.addLayer({ id: "sc-vehicle-labels", type: "symbol", source: "sc-vehicles", minzoom: 7, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.6], "text-font": ["Noto Sans Regular"] }, paint: { "text-color": tone === "dark" ? "#F4F6F8" : "#14213A", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.5 } });
       // Tiny 1px heading chevron for the vehicle under the pointer, placed ahead of it and rotated with it.
       m.addLayer({ id: "sc-veh-hover", type: "symbol", source: "sc-vehicles", filter: ["==", ["get", "id"], "__none__"], layout: { "icon-image": "sc-chev-hover", "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-offset": [0, -24], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.85, 12, 1.1] } });
-      if (real) m.setFilter("sc-points", ["!=", ["get", "kind"], "park"]);
+      registerHoverSource(m, "mapview", MAPVIEW_HOVER_LAYERS, resolveMapViewFeature);
     });
     m.on("style.load", () => cbRef.current.onReady?.(m));
     m.on("click", "sc-vehicles", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id) cbRef.current.onVehicleClick?.(String(id)); });
@@ -139,7 +174,7 @@ export default function MapView({
     m.on("mousemove", "sc-vehicles", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id && m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], String(id)]); });
     m.on("mouseleave", "sc-vehicles", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("click", (e: MapMouseEvent) => cbRef.current.onMapClick?.([e.lngLat.lng, e.lngLat.lat]));
-    return () => { clearTimeout(timer); m.remove(); map.current = null; };
+    return () => { clearTimeout(timer); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl, tone]);
 
@@ -148,8 +183,8 @@ export default function MapView({
     const m = map.current; if (!m || !m.getLayer("sc-vehicles")) return;
     const real = markers === "realistic";
     m.setLayoutProperty("sc-vehicles", "icon-image", real ? ["get", "real"] : ["get", "icon"]);
-    if (m.getLayer("sc-park-bldg")) m.setLayoutProperty("sc-park-bldg", "visibility", real ? "visible" : "none");
-    if (m.getLayer("sc-points")) m.setFilter("sc-points", real ? ["!=", ["get", "kind"], "park"] : null);
+    if (m.getLayer("sc-park-bldg")) m.setLayoutProperty("sc-park-bldg", "visibility", "visible");
+    if (m.getLayer("sc-points")) m.setFilter("sc-points", CIRCLE_POINT_FILTER);
   }, [markers]);
 
   useEffect(() => {
@@ -192,6 +227,7 @@ export default function MapView({
   return (
     <div className={`absolute inset-0 ${className}`}>
       <div ref={el} style={{ position: "absolute", inset: 0, visibility: provider === "google" ? "hidden" : "visible" }} />
+      {provider !== "google" && <MapHoverCard tip={hoverTip} />}
       {provider === "google" && <div ref={gEl} style={{ position: "absolute", inset: 0 }} />}
       {showToggle && (
         <div data-sc-avoid="provider" className="sc-glass absolute left-3 bottom-3 z-10 flex items-center gap-1 rounded-lg p-1 text-xs font-semibold text-snow shadow ring-1 ring-fg/10">

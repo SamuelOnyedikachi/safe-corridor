@@ -6,6 +6,10 @@ import type { LngLat } from "@/lib/geo";
 import { LANDMARK_ICON, LANDMARK_KINDS, type LandmarkKind } from "@/lib/landmarkKinds";
 import type { LandmarkHit } from "@/lib/landmarkSearch";
 import { fmtDist } from "@/lib/mapTools";
+import { useMapStyle } from "@/lib/client/mapStyle";
+import { themeFor } from "@/lib/theme";
+import { addLandmarkSymbolLayer, landmarkFeatureProps, landmarkSymbolLayerIds } from "@/lib/map/landmarkSymbols";
+import { NEAREST_HOVER_LAYERS, registerHoverSource, resolveNearestFeature } from "@/lib/map/hover";
 
 export type NearFocus = { label: string; at: LngLat };
 const FILTERS: { id: string; label: string; kinds: LandmarkKind[] }[] = [
@@ -39,6 +43,8 @@ export default function NearestPanel({ map, focus, onClear }: { map: MlMap; focu
   const [picked, setPicked] = useState<string | null>(null);
   const kinds = useMemo(() => FILTERS.find((f) => f.id === filter)?.kinds ?? [], [filter]);
   const boxRef = useRef<HTMLDivElement>(null);
+  const [mapStyle] = useMapStyle();
+  const dark = themeFor(mapStyle) === "dark";
 
   useEffect(() => {
     if (!focus) { setHits(null); return; }
@@ -63,21 +69,24 @@ export default function NearestPanel({ map, focus, onClear }: { map: MlMap; focu
       if (!map.getSource("tk-near")) {
         map.addSource("tk-near", { type: "geojson", data: EMPTY });
         map.addLayer({ id: "tk-near-link", type: "line", source: "tk-near", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#3DDC97", "line-width": 2, "line-dasharray": [2, 1.5] } });
-        map.addLayer({ id: "tk-near-pt", type: "circle", source: "tk-near", filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "focus"], 1]], paint: { "circle-radius": ["case", ["==", ["get", "sel"], 1], 8, 5.5], "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
         map.addLayer({ id: "tk-near-focus", type: "circle", source: "tk-near", filter: ["==", ["get", "focus"], 1], paint: { "circle-radius": 7, "circle-color": "#3DDC97", "circle-opacity": 0.35, "circle-stroke-color": "#3DDC97", "circle-stroke-width": 2 } });
+        addLandmarkSymbolLayer(map, { id: "tk-near-lm", source: "tk-near", dark, filter: ["has", "lmKind"] });
+      } else {
+        addLandmarkSymbolLayer(map, { id: "tk-near-lm", source: "tk-near", dark, filter: ["has", "lmKind"] });
       }
       const fs: GeoJSON.Feature[] = [];
-      if (focus) fs.push({ type: "Feature", geometry: { type: "Point", coordinates: focus.at }, properties: { focus: 1 } });
-      for (const h of hits ?? []) fs.push({ type: "Feature", geometry: { type: "Point", coordinates: h.at }, properties: { id: h.id, color: (LANDMARK_ICON[h.kind] ?? LANDMARK_ICON.other).color, sel: h.id === picked ? 1 : 0 } });
+      if (focus) fs.push({ type: "Feature", geometry: { type: "Point", coordinates: focus.at }, properties: { focus: 1, label: focus.label } });
+      for (const h of hits ?? []) fs.push({ type: "Feature", geometry: { type: "Point", coordinates: h.at }, properties: { id: h.id, state: h.state, lga: h.lga, distanceM: h.distanceM, ...landmarkFeatureProps(h.name, h.kind, h.id === picked) } });
       const p = (hits ?? []).find((h) => h.id === picked);
       if (focus && p) fs.push({ type: "Feature", geometry: { type: "LineString", coordinates: [focus.at, p.at] }, properties: {} });
       (map.getSource("tk-near") as GeoJSONSource).setData({ type: "FeatureCollection", features: fs });
+      registerHoverSource(map, "nearest", NEAREST_HOVER_LAYERS, (feat, layer) => resolveNearestFeature(feat, layer, focus?.label));
     };
     try { draw(); } catch { /* style loading */ }
     map.on("style.load", draw);
     return () => { map.off("style.load", draw); };
-  }, [map, focus, hits, picked]);
-  useEffect(() => () => { try { for (const l of ["tk-near-link", "tk-near-pt", "tk-near-focus"]) if (map.getLayer(l)) map.removeLayer(l); if (map.getSource("tk-near")) map.removeSource("tk-near"); } catch { /* map gone */ } }, [map]);
+  }, [map, focus, hits, picked, dark]);
+  useEffect(() => () => { try { registerHoverSource(map, "nearest", [], () => null)(); for (const l of ["tk-near-link", "tk-near-pt", ...landmarkSymbolLayerIds("tk-near-lm"), "tk-near-focus"]) if (map.getLayer(l)) map.removeLayer(l); if (map.getSource("tk-near")) map.removeSource("tk-near"); } catch { /* map gone */ } }, [map]);
 
   const fly = (h: LandmarkHit) => { setPicked(h.id); map.flyTo({ center: h.at, zoom: Math.max(map.getZoom(), 13), duration: 900 }); };
   const choose = (h: LandmarkHit) => { setQ(""); setSugg([]); setHits((x) => (x?.some((y) => y.id === h.id) ? x : [h, ...(x ?? [])])); fly(h); };

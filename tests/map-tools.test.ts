@@ -71,7 +71,9 @@ describe("kept measurements and toolbar groups (pure)", () => {
   it("draws every kept measurement with a label, and the colours contrast with the map", () => {
     const fc = measureFeatures([m("a"), m("b", 3)], { kind: "line", pts: [[6, 8]], done: false }, [6.2, 8], "b");
     const labels = fc.features.filter((f) => f.properties?.label);
-    expect(labels.length).toBe(3);
+    // A length/area label on the stroke (for hover) and on the endpoint (the visible text).
+    expect(labels.filter((f) => f.geometry.type === "LineString" || f.geometry.type === "Polygon").length).toBe(3);
+    expect(labels.filter((f) => f.geometry.type === "Point").length).toBe(3);
     expect(fc.features.some((f) => f.properties?.id === "b" && f.properties?.sel === 1)).toBe(true);
     expect(fc.features.filter((f) => f.properties?.id === "a").every((f) => f.properties?.kind === "line" && !f.properties?.color)).toBe(true);
     const day = measureColors("light"), night = measureColors("dark");

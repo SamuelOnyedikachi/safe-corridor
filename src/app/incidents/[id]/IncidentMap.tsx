@@ -28,16 +28,16 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
   const [fit] = useState<LngLat[]>(() => (replay?.clean.length ? replay.clean : point ? [point, ...nearby.map((n) => [n.lon, n.lat] as LngLat)] : route));
   const lines: MapLine[] = [];
   if (replay) {
-    if (showRaw) lines.push({ id: "raw", path: replay.raw, color: "#9AA8BC", width: 1.5, dashed: true, opacity: 0.7 });
-    lines.push({ id: "clean", path: replay.clean, color: "#3DDC97", width: 3 });
-    replay.segments.forEach((s, k) => lines.push({ id: `dev${k}`, path: s.points, color: "#FF5A5F", width: 4.5 }));
+    if (showRaw) lines.push({ id: "raw", path: replay.raw, color: "#9AA8BC", width: 1.5, dashed: true, opacity: 0.7, title: "Raw fixes", kicker: "Replay" });
+    lines.push({ id: "clean", path: replay.clean, color: "#3DDC97", width: 3, title: "Cleaned trail", kicker: "Replay" });
+    replay.segments.forEach((s, k) => lines.push({ id: `dev${k}`, path: s.points, color: "#FF5A5F", width: 4.5, title: "Deviation", kicker: "Replay" }));
   }
   return (
     <>
       <MapView config={config} fitTo={fit} data={{
         routes: route.length ? [{ id: "r", path: route }] : [], lines,
         points: [
-          ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const, color: LANDMARK_ICON[isLandmarkKind(l.kind) ? l.kind : "other"].color })),
+          ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const, lmKind: l.kind, color: LANDMARK_ICON[isLandmarkKind(l.kind) ? l.kind : "other"].color })),
           ...nearby.map((n) => ({ id: `n-${n.id}`, lon: n.lon, lat: n.lat, label: n.name, kind: "nearby" as const })),
           ...(point ? [{ id: "i", lon: point[0], lat: point[1], label: "Alert", kind: "incident" as const }] : []),
           ...(f ? [{ id: "replay", lon: f.lon, lat: f.lat, label: "Vehicle", kind: "replay" as const }] : []),

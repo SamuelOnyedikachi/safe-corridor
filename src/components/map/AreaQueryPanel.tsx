@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { Map as MlMap, GeoJSONSource, LngLatBoundsLike } from "maplibre-gl";
 import { Ambulance, ArrowUpRight, Bell, Bus, CarFront, ChevronLeft, ChevronRight, Clock, Crosshair, Landmark, LayoutGrid, List, LocateFixed, MapPin, MessageSquareText, RefreshCw, Send, Shield, Siren, Sparkles, UserRound, Users } from "lucide-react";
 import type { AreaInput } from "@/lib/area/geometry";
@@ -9,6 +9,11 @@ import type { CopilotMessage } from "@/db/schema";
 import { setCopilot } from "@/components/copilot/store";
 import { fmtDist } from "@/lib/mapTools";
 import { InfoTip } from "@/components/ui/Tooltip";
+import { useMapStyle } from "@/lib/client/mapStyle";
+import { themeFor } from "@/lib/theme";
+import { addLandmarkSymbolLayer, landmarkFeatureProps, landmarkSymbolLayerIds } from "@/lib/map/landmarkSymbols";
+import { addHighlightLayer, fadeInHighlight, hostVehicleId, needsQueryMarker } from "@/lib/map/highlight";
+import { QUERY_HOVER_LAYERS, registerHoverSource, resolveQueryFeature } from "@/lib/map/hover";
 
 export type QueryCandidate = { id: string; label: string; input: AreaInput };
 const ICON: Record<string, ComponentType<{ className?: string }>> = { bus: Bus, user: UserRound, users: Users, alert: Siren, bell: Bell, car: CarFront, ambulance: Ambulance, park: MapPin, clock: Clock, shield: Shield, pin: Landmark };
@@ -19,9 +24,9 @@ type View = { kind: "overview" } | { kind: "section"; id: string } | { kind: "it
 
 function Badge({ b }: { b?: AreaItem["badge"] }) { return b ? <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold capitalize ${TONE[b.tone]}`}>{b.label}</span> : null; }
 
-function Row({ it, onOpen }: { it: AreaItem; onOpen: (it: AreaItem) => void }) {
+function Row({ it, onOpen, onHover }: { it: AreaItem; onOpen: (it: AreaItem) => void; onHover?: (it: AreaItem | null) => void }) {
   return (
-    <li><button onClick={() => onOpen(it)} className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5" data-testid="area-item">
+    <li><button onClick={() => onOpen(it)} onMouseEnter={() => onHover?.(it)} onMouseLeave={() => onHover?.(null)} className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5" data-testid="area-item">
       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TYPE_COLOR[it.type] }} aria-hidden />
       <span className="min-w-0 flex-1"><span className="block truncate text-[12.5px] font-medium">{it.title}</span>{it.sub && <span className="block truncate text-[11px] text-snow/50">{it.sub}</span>}</span>
       <Badge b={it.badge} />{it.distanceM != null && <span className="shrink-0 text-[11px] tabular text-snow/45">{fmtDist(it.distanceM)}</span>}
@@ -77,7 +82,7 @@ function StatRow({ s, icon: S, disabled, onOpen }: { s: AreaResult["stats"][numb
 /** Query area: what is inside a drawn shape (only what this account may see), with drill-down, Ask AI and Open in AI chat. */
 export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw, bufferM, setBufferM, onItem, layout = "list" }: {
   map: MlMap; target: QueryCandidate | null; candidates: QueryCandidate[]; onPick: (c: QueryCandidate) => void; onDraw: (tool: "circle" | "polygon" | "measure-area" | "line") => void;
-  bufferM: number; setBufferM: (m: number) => void; onItem?: (it: AreaItem) => boolean | void;
+  bufferM: number; setBufferM: (m: number) => void; onItem?: (it: AreaItem | null) => boolean | void;
   /** Overview layout (list is the default). Chosen from the panel header. */
   layout?: "list" | "cards";
 }) {
@@ -90,6 +95,11 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const [sid, setSid] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [tick, setTick] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  const [hoverIt, setHoverIt] = useState<AreaItem | null>(null);
+  const lastHl = useRef<string | null>(null);
+  const [mapStyle] = useMapStyle();
+  const dark = themeFor(mapStyle) === "dark";
   const view = stack[stack.length - 1]!;
   const push = (v: View) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
@@ -116,10 +126,17 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
       if (!map.getSource("tk-qarea")) {
         map.addSource("tk-qarea", { type: "geojson", data: EMPTY });
         map.addSource("tk-qitems", { type: "geojson", data: EMPTY });
+        map.addSource("tk-q-hl", { type: "geojson", data: EMPTY });
         map.addLayer({ id: "tk-qarea-fill", type: "fill", source: "tk-qarea", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#3DDC97", "fill-opacity": 0.07 } });
         map.addLayer({ id: "tk-qarea-buffer", type: "line", source: "tk-qarea", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3DDC97", "line-opacity": 0.14, "line-width": 4 } });
         map.addLayer({ id: "tk-qarea-line", type: "line", source: "tk-qarea", paint: { "line-color": "#3DDC97", "line-width": 2, "line-dasharray": [3, 2] } });
-        map.addLayer({ id: "tk-qitems", type: "circle", source: "tk-qitems", paint: { "circle-radius": ["case", ["==", ["get", "sel"], 1], 9, 5], "circle-color": ["get", "color"], "circle-stroke-color": "#0B1426", "circle-stroke-width": ["case", ["==", ["get", "sel"], 1], 2.5, 1.2] } });
+        addHighlightLayer(map, { id: "tk-q-hl", source: "tk-q-hl" });
+        addLandmarkSymbolLayer(map, { id: "tk-qitems-lm", source: "tk-qitems", dark, filter: ["has", "lmKind"] });
+      } else {
+        if (map.getLayer("tk-qitems") && map.getLayer("tk-qitems")?.type === "circle") map.removeLayer("tk-qitems");
+        if (!map.getSource("tk-q-hl")) map.addSource("tk-q-hl", { type: "geojson", data: EMPTY });
+        addHighlightLayer(map, { id: "tk-q-hl", source: "tk-q-hl" });
+        addLandmarkSymbolLayer(map, { id: "tk-qitems-lm", source: "tk-qitems", dark, filter: ["has", "lmKind"] });
       }
       const outline: GeoJSON.Feature[] = [];
       if (target) {
@@ -133,16 +150,30 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
         const k = (2 * bufferM) / (156543.03 * Math.cos((target.input.path[0]![1] * Math.PI) / 180));
         map.setPaintProperty("tk-qarea-buffer", "line-width", ["interpolate", ["exponential", 2], ["zoom"], 0, k, 22, k * 2 ** 22]);
       }
-      const shown = sel ? [sel] : secItems ?? all;
-      (map.getSource("tk-qitems") as GeoJSONSource).setData({ type: "FeatureCollection", features: shown.filter((x) => x.at).map((x) => ({ type: "Feature", geometry: { type: "Point", coordinates: x.at! }, properties: { color: TYPE_COLOR[x.type], sel: sel?.id === x.id ? 1 : 0 } })) });
+      const pool = secItems ?? all;
+      const markers = (showAll ? pool : (sel && needsQueryMarker(sel.type) ? [sel] : [])).filter((x) => x.at && needsQueryMarker(x.type));
+      (map.getSource("tk-qitems") as GeoJSONSource).setData({ type: "FeatureCollection", features: markers.map((x) => ({ type: "Feature", geometry: { type: "Point", coordinates: x.at! }, properties: { id: x.id, type: x.type, sub: x.sub ?? "", distanceM: x.distanceM ?? "", ...(x.type === "landmark" || x.lmKind ? landmarkFeatureProps(x.title, x.lmKind ?? "other", sel?.id === x.id) : { label: x.title, sel: sel?.id === x.id ? 1 : 0, lmKind: "other" }) } })) });
+      const ring = sel ?? hoverIt;
+      // Vehicles already get the live map's own selection ring — don't stack a second one.
+      const ringFeat = ring && ring.at && !hostVehicleId(ring)
+        ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: ring.at }, properties: { kind: ring.type === "landmark" ? "landmark" : ring.type === "park" ? "park" : "vehicle", color: TYPE_COLOR[ring.type] ?? "#3DDC97" } }]
+        : [];
+      (map.getSource("tk-q-hl") as GeoJSONSource)?.setData({ type: "FeatureCollection", features: ringFeat });
+      const hlKey = ringFeat.length && ring ? ring.id : null;
+      if (hlKey && hlKey !== lastHl.current) fadeInHighlight(map, "tk-q-hl");
+      lastHl.current = hlKey;
+      registerHoverSource(map, "query", QUERY_HOVER_LAYERS, resolveQueryFeature);
     };
     try { draw(); } catch { /* style loading */ }
     map.on("style.load", draw);
     return () => { map.off("style.load", draw); };
-  }, [map, target, all, sel, secItems, bufferM]);
-  useEffect(() => () => { try { for (const l of ["tk-qitems", "tk-qarea-line", "tk-qarea-buffer", "tk-qarea-fill"]) if (map.getLayer(l)) map.removeLayer(l); for (const s of ["tk-qitems", "tk-qarea"]) if (map.getSource(s)) map.removeSource(s); } catch { /* map gone */ } }, [map]);
+  }, [map, target, all, sel, secItems, bufferM, dark, showAll, hoverIt]);
+  useEffect(() => () => { try { registerHoverSource(map, "query", [], () => null)(); onItem?.(null); for (const l of [...landmarkSymbolLayerIds("tk-qitems-lm"), "tk-q-hl", "tk-qitems", "tk-qarea-line", "tk-qarea-buffer", "tk-qarea-fill"]) if (map.getLayer(l)) map.removeLayer(l); for (const s of ["tk-qitems", "tk-q-hl", "tk-qarea"]) if (map.getSource(s)) map.removeSource(s); } catch { /* map gone */ } }, [map]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (it: AreaItem) => { push({ kind: "item", item: it }); if (it.at) map.flyTo({ center: it.at, zoom: Math.max(map.getZoom(), 11), duration: 800 }); };
+  // Keep the host (vehicle ring) in sync with the selected result; clear it on Back or when the panel closes.
+  useEffect(() => { onItem?.(sel ?? null); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = (it: AreaItem) => { push({ kind: "item", item: it }); setHoverIt(null); if (!onItem?.(it) && it.at) map.flyTo({ center: it.at, zoom: Math.max(map.getZoom(), 11), duration: 800 }); };
   const fitArea = () => {
     if (!target) return;
     const i = target.input;
@@ -196,6 +227,12 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
         <label className="mt-1.5 flex items-center gap-2 text-[11px] text-snow/55">Either side<input type="range" min={250} max={10000} step={250} value={bufferM} onChange={(e) => setBufferM(Number(e.target.value))} className="flex-1 accent-mint" aria-label="Distance either side of the line" /><span className="w-12 text-right tabular">{fmtDist(bufferM)}</span></label>
       )}
       {err && <p className="mt-2 text-[12px] text-alert">{err}</p>}
+      {res && (all.some((x) => needsQueryMarker(x.type)) || res.help.some((x) => needsQueryMarker(x.type))) && (
+        <button type="button" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll} data-testid="area-show-all"
+          className={`mt-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${showAll ? "bg-mint/15 text-mint ring-1 ring-mint/30" : "text-snow/55 hover:bg-fg/10 hover:text-snow"}`}>
+          {showAll ? "Showing all on the map" : "Show all on map"}
+        </button>
+      )}
       {busy && !res && <div className="mt-3 space-y-0.5">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-fg/5" />)}</div>}
 
       {res && view.kind !== "overview" && (
@@ -228,7 +265,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
           {res.help.length > 0 && (
             <div className="mt-2.5">
               <div className="text-[11px] uppercase tracking-wide text-snow/45">Nearest help</div>
-              <ul className="mt-1 space-y-0.5">{res.help.map((h) => <Row key={h.id} it={h} onOpen={open} />)}</ul>
+              <ul className="mt-1 space-y-0.5">{res.help.map((h) => <Row key={h.id} it={h} onOpen={open} onHover={setHoverIt} />)}</ul>
             </div>
           )}
           {(sec("vehicles")?.by?.length ?? 0) > 0 && (
@@ -245,7 +282,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
             <div className="flex items-center gap-2"><span className="sc-ico sc-ico-sm" data-on="true"><S /></span><b className="text-[13px]">{s.title}</b><span className="ml-auto rounded-full bg-mint/15 px-2 py-0.5 text-[11px] font-semibold text-mint tabular">{s.total}</span></div>
             {s.by && s.by.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{s.by.slice(0, 8).map((b) => <span key={b.label} className="rounded-full bg-fg/5 px-2 py-0.5 text-[11px] capitalize text-snow/70">{b.label} <b className="tabular">{b.n}</b></span>)}</div>}
             {s.note && <p className="mt-1.5 text-[11px] text-snow/50">{s.note}</p>}
-            <ul className="mt-1.5 max-h-[38vh] space-y-0.5 overflow-y-auto">{s.items.map((it) => <Row key={it.id} it={it} onOpen={open} />)}</ul>
+            <ul className="mt-1.5 max-h-[38vh] space-y-0.5 overflow-y-auto">{s.items.map((it) => <Row key={it.id} it={it} onOpen={open} onHover={setHoverIt} />)}</ul>
             {s.items.length < s.total && <p className="mt-1 text-[11px] text-snow/45">Showing {s.items.length} of {s.total}.</p>}
           </div>
         );
@@ -264,7 +301,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
           {related.length > 0 && (
             <div className="mt-2.5">
               <div className="text-[11px] uppercase tracking-wide text-snow/45">On this trip</div>
-              <ul className="mt-1 max-h-[30vh] space-y-0.5 overflow-y-auto">{related.map((it) => <Row key={it.id} it={it} onOpen={open} />)}</ul>
+              <ul className="mt-1 max-h-[30vh] space-y-0.5 overflow-y-auto">{related.map((it) => <Row key={it.id} it={it} onOpen={open} onHover={setHoverIt} />)}</ul>
             </div>
           )}
         </div>

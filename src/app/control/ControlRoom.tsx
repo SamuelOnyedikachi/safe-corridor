@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Map as MlMap } from "maplibre-gl";
 import MapView, { type LngLat, type MapVehicle } from "@/components/MapView";
 import MapToolkit from "@/components/map/MapToolkit";
+import { hostVehicleId } from "@/lib/map/highlight";
 import type { MapClientConfig } from "@/lib/map/config";
 import type { LiveSnapshot } from "@/lib/live";
 import { ackIncident } from "@/app/incidents/actions";
@@ -73,7 +74,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
   const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
   const shownTrip = (t: Trip) => (!filters.kinds.length || filters.kinds.includes(t.vehicleKind ?? "bus")) && (!filters.statuses.length || filters.statuses.includes(t.state)) && (!filters.operator || t.operator === filters.operator);
-  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.vehicleKind ?? "bus" }));
+  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: t.private ? "Private trip" : `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.private ? "car" : (t.vehicleKind ?? "bus"), hover: { plate: t.plate, code: t.private ? undefined : t.code, operator: t.operator, route: `${t.origin} → ${t.destination}`, origin: t.origin, destination: t.destination, status: t.status, speedKph: t.speed, lastFixAt: t.lastFixAt, private: !!t.private } }));
   const operators = [...new Set(snap.trips.map((t) => t.operator))].sort();
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
   const staleTrips = snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000));
@@ -157,15 +158,20 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
       <section id="control-map" data-k="Control room map" className="relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
         <MapView noteTop={64} config={config} data={{
           vehicles, corridors: (filters.advisories ? snap.corridors : []) as never,
-          routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true })),
+          routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel, title: `${t.origin} → ${t.destination}` })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true, title: `${t.origin} → ${t.destination}` })),
           points: [
             ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),
-            ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
+            ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const, severity: i.severity, at: i.createdAt, plate: i.plate, operator: i.operator })),
             ...(snap.nearby ?? []).filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: `n-${n.id}`, lat: n.lat!, lon: n.lon!, label: `${n.plate} warned`, kind: "nearby" as const })),
           ],
-          shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
+          shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color, id: a.id, title: a.title, kind: a.kind, severity: a.severity, area: a.area, until: a.expiresAt } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
-        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart />
+        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart
+          onItem={(it) => {
+            const id = hostVehicleId(it);
+            if (!id) { setSel(null); return; }
+            if (snap.trips.some((t) => t.id === id)) { setSel(id); setTab("trips"); return true; }
+          }} />
         {widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
           {stats.map(([k, n, c]) => (
             <button key={k} type="button" data-testid={`cr-card-${k}`} aria-pressed={card === k} onClick={() => setCard(card === k ? null : k)}

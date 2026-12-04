@@ -254,15 +254,16 @@ export function measureFeatures(list: Measurement[], current: MeasureCurrent | n
     const sel = id === selected ? 1 : 0;
     const col = kind === "area" ? asHexColor(color) : undefined;
     const ink = col ? contrastInk(col) : undefined;
+    const label = kind === "line" && pts.length >= 2 ? fmtDist(measureLine(pts)) : kind === "area" && pts.length >= 3 ? fmtArea(measureArea(pts)) : undefined;
     const props = { id, sel, kind, ...(col ? { color: col, casing: ink!.casing, halo: ink!.halo } : {}) };
     pts.forEach((p) => out.push({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { ...props } }));
     if (kind === "line" && pts.length >= 2) {
-      out.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: { ...props } });
-      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label: fmtDist(measureLine(pts)) } });
+      out.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: { ...props, ...(label ? { label } : {}) } });
+      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label } });
     }
     if (kind === "area" && pts.length >= 3) {
-      out.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: { ...props } });
-      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label: fmtArea(measureArea(pts)) } });
+      out.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: { ...props, ...(label ? { label } : {}) } });
+      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label } });
     } else if (kind === "area" && pts.length === 2) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: { ...props } });
   };
   for (const m of list) draw(m.id, m.kind, m.pts, m.color);

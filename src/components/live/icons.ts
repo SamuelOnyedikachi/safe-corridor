@@ -67,3 +67,62 @@ export function parkIcon(color = "#4EA8FF", dark = true) {
   g.strokeStyle = color; g.lineWidth = 1.5; rr(g, 7, 12, 26, 20, 3); g.stroke();
   return { width: S, height: S, data: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer) };
 }
+
+/** Distinct blue used for a private traveller's car, so it is not mistaken for an operator vehicle. */
+export const PRIVATE_COLOR = "#4EA8FF";
+export const PRIVATE_ICON_ID = "veh-car-private";
+/** Ambulance units: a slightly wider van with a roof cross, in a muted medical rose. */
+export const AMBULANCE_COLOR = "#F472B6";
+export const AMBULANCE_ICON_ID = "veh-ambulance";
+
+/** Top-down ambulance: same family as the operator vehicles, with a white cross on the roof. */
+export function ambulanceIcon(color = AMBULANCE_COLOR) {
+  const S = 48, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  const w = 16, h = 32, x = (S - w) / 2, y = (S - h) / 2, r = 3.5;
+  g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 4; g.shadowOffsetY = 1;
+  rr(g, x - 1.5, y - 1.5, w + 3, h + 3, r + 1.5); g.fillStyle = "#07101F"; g.fill();
+  g.shadowColor = "transparent";
+  rr(g, x, y, w, h, r); g.fillStyle = color; g.fill();
+  g.fillStyle = "rgba(7,16,31,.78)";
+  rr(g, x + 2, y + 2.5, w - 4, Math.max(4, h * 0.14), 2); g.fill();
+  rr(g, x + 2.5, y + h - 4.5, w - 5, 2.5, 1.2); g.fill();
+  // Roof cross
+  g.fillStyle = "#FFFFFF";
+  const cx = S / 2, cy = S / 2 + 1;
+  g.fillRect(cx - 1.25, cy - 5.5, 2.5, 11);
+  g.fillRect(cx - 4.5, cy - 1.25, 9, 2.5);
+  return { width: S, height: S, data: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer) };
+}
+
+export function colorKeyOf(v: { state?: string | null; status?: string | null }): string {
+  const s = v.state && v.state !== "ok" ? v.state : (v.status ?? "on_route");
+  return STATUS_COLOR[s] ? s : "on_route";
+}
+
+/** Image id for a vehicle on the map: private cars are always the blue car; ambulances use the ambulance sprite. */
+export function mapVehicleIconId(v: { private?: boolean; kind?: string | null; status?: string | null; state?: string | null }): string {
+  if (v.private) return PRIVATE_ICON_ID;
+  if ((v.kind ?? "").toLowerCase() === "ambulance") return AMBULANCE_ICON_ID;
+  return `veh-${kindKey(v.kind ?? "bus")}-${colorKeyOf(v)}`;
+}
+
+/**
+ * Map label under a vehicle. Private trips stay masked on the canvas ("Private trip") even when staff may see a plate in the hover card or panel.
+ */
+export function mapVehicleLabel(v: { private?: boolean; plate?: string | null; code?: string | null }): string {
+  if (v.private) return "Private trip";
+  return v.code ?? v.plate ?? "Vehicle";
+}
+
+/** Register operator-vehicle, private-car and ambulance sprites. Safe to call again after a style switch. */
+export function ensureVehicleImages(map: { hasImage: (id: string) => boolean; addImage: (id: string, img: { width: number; height: number; data: Uint8Array }, opts?: { pixelRatio?: number }) => void }) {
+  for (const k of KINDS) {
+    for (const [ck, col] of Object.entries(STATUS_COLOR)) {
+      const id = `veh-${k}-${ck}`;
+      if (!map.hasImage(id)) map.addImage(id, vehicleIcon(k, col), { pixelRatio: 2 });
+    }
+  }
+  if (!map.hasImage(PRIVATE_ICON_ID)) map.addImage(PRIVATE_ICON_ID, vehicleIcon("car", PRIVATE_COLOR), { pixelRatio: 2 });
+  if (!map.hasImage(AMBULANCE_ICON_ID)) map.addImage(AMBULANCE_ICON_ID, ambulanceIcon(), { pixelRatio: 2 });
+}

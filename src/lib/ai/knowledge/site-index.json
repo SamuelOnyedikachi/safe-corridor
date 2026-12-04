@@ -1058,6 +1058,17 @@
    "pages": []
   },
   {
+   "id": "doc:live-map#hover",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "hover",
+   "title": "Hover",
+   "page": "Live map",
+   "text": "Hover. On a pointer, hover any item on the map (a vehicle, landmark, incident, park, advisory, route, corridor, measurement, drawing, query result, and so on) to see a short card: name, kind, and the useful facts — never a phone or NIN. Private trips follow the same masking as the rest of the map. The card stays off on touch; a tap still selects as before.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:live-map#map-style",
    "kind": "doc",
    "route": "/docs/live-map",
@@ -1086,7 +1097,7 @@
    "anchor": "nearest-landmark",
    "title": "Nearest landmark",
    "page": "Live map",
-   "text": "Nearest landmark. Staff only. Select a vehicle, or pick the tool and click a map item or any point, to list the closest approved landmarks with straight-line distances. Filter by kind (police, FRSC, hospitals, health centres, fuel, motor parks, government, schools, churches, mosques) or search by name; click a result to fly to it.",
+   "text": "Nearest landmark. Staff only. Select a vehicle, or pick the tool and click a map item or any point, to list the closest approved landmarks with straight-line distances. Filter by kind (police, FRSC, hospitals, health centres, fuel, motor parks, government, schools, churches, mosques) or search by name; click a result to fly to it. Each landmark on the map is a small coloured pin with a kind glyph (a shield for police, a cross for hospitals, and so on) and its name underneath. When pins are crowded the labels hide; the one you selected stays labelled.",
    "access": "public",
    "pages": []
   },
@@ -1108,7 +1119,7 @@
    "anchor": "query-area",
    "title": "Query area",
    "page": "Live map",
-   "text": "Query area. Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances and landmarks. You only see what your role and organisation may see: private trips are central and super admin only, passenger lists need manifest access, phone and NIN are masked, and opening the passenger list is recorded in the audit log. Ask AI answers questions about ",
+   "text": "Query area. Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances and landmarks. Landmarks shown on the map (including Show on map, Show all on map, and nearest help) use the same kind pins and name labels. A result that is already on the map (a vehicle, park, incident or advisory) is not drawn again; the existing icon gets a thin, quiet",
    "access": "public",
    "pages": []
   },
@@ -1119,7 +1130,7 @@
    "anchor": "reading",
    "title": "Reading the map",
    "page": "Live map",
-   "text": "Reading the map. Vehicles are shown as small arrows or icons coloured by status. Tap a vehicle to see its route, progress and last update. Search finds a vehicle, trip code, operator, route or town.",
+   "text": "Reading the map. Vehicles are shown as small top-down icons coloured by status (or arrows in the simpler marker style). A private traveller's car is always a blue car icon labelled “Private trip” (the plate and code stay off the map; the hover card follows the same masking as the rest of the page). Ambulances use a rose ambulance icon with a roof cross. Motor parks use a small building icon, not a bare dot. Point advisories, incidents and alerts use the same family of coloured pins as landmarks. Your own location stays a simple blue dot. Tap a vehicle to see its route, progress and last update. Search finds a vehicle, trip code, operator, route or town.",
    "access": "public",
    "pages": []
   },
