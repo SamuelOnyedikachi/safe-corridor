@@ -15,12 +15,15 @@ export function appMetadata(slug: AppSlug, title?: string): Metadata {
 const ICON: Record<string, string> = {
   trip: "M4 17l5-5 4 4 7-7M14 9h6v6", messages: "M4 5h16v11H8l-4 4z", me: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0",
   trips: "M4 6h16M4 12h16M4 18h10", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10", tickets: "M4 7h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4z",
-  book: "M12 5v14M5 12h14", sos: "M12 3l9 16H3zM12 10v4M12 17v.5", alerts: "M12 3a6 6 0 016 6v4l2 3H4l2-3V9a6 6 0 016-6zM10 19a2 2 0 004 0", arrivals: "M4 12h13M13 6l6 6-6 6",
+  book: "M12 5v14M5 12h14", help: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17v.5", sos: "M12 3l9 16H3zM12 10v4M12 17v.5", alerts: "M12 3a6 6 0 016 6v4l2 3H4l2-3V9a6 6 0 016-6zM10 19a2 2 0 004 0", arrivals: "M4 12h13M13 6l6 6-6 6",
 };
 
 /** Mobile app frame: top bar, scrollable content, bottom tab bar. Registers the app's own service worker (scope /app/<slug>). */
-export function AppShell({ slug, tab, title, children, badge }: { slug: AppSlug; tab: string; title?: string; children: React.ReactNode; badge?: Partial<Record<string, number>> }) {
-  const a = APPS[slug];
+export function AppShell({ slug, tab, title, children, badge, extraTabs = [] }: { slug: AppSlug; tab: string; title?: string; children: React.ReactNode; badge?: Partial<Record<string, number>>; extraTabs?: readonly (readonly [string, string])[] }) {
+  const base = APPS[slug];
+  // Optional tabs (e.g. the AI "Help" tab) go before "Me", and only when the page turns them on.
+  const tabs = extraTabs.length ? [...base.tabs.filter(([k]) => k !== "me"), ...extraTabs, ...base.tabs.filter(([k]) => k === "me")] : base.tabs;
+  const a = { ...base, tabs };
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-night text-snow" data-app={slug}>
       <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-white/5 bg-night/95 px-4 py-3 backdrop-blur" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>

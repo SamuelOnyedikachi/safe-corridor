@@ -12,6 +12,7 @@ import { runDailySettlement } from "@/lib/settlement";
 import { publishLive } from "@/lib/bus";
 import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
+import { runAiTick } from "@/lib/ai/worker";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
@@ -35,6 +36,8 @@ async function tick() {
   const stl = await step("settlement", () => runDailySettlement());
   if (Date.now() - lastSchedules > 5 * 60_000) { lastSchedules = Date.now(); const n = await step("schedules", () => generateScheduledTrips()); if (n) console.log(`[worker] scheduled trips created=${n}`); }
   if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await step("retention", () => runRetention()); console.log("[worker] retention", r); }
+  const ai = await step("ai", () => runAiTick());
+  if (ai) console.log("[worker] ai", ai);
   await step("live push", () => publishLive("tick"));
   if (esc || overdue || rules || sent || prox?.sent || prox?.sms || missing || stl?.length) console.log(`[worker] escalations=${esc} overdue=${overdue} new_alerts=${rules} proximity=${prox?.sent ?? 0}/${prox?.sms ?? 0}sms missing=${missing} messages=${sent}${stl?.length ? ` settled=${stl.length}` : ""}`);
 }

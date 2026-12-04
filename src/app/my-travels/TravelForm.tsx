@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { AiSnap } from "@/components/ai/AiSnap";
 import { requestPaxOtp, verifyPaxOtp, logoutPax, submitTravel, type S } from "./actions";
 
 export function PaxAuth({ next }: { next?: string } = {}) {
@@ -28,10 +29,13 @@ export function PaxLogout() {
   return <form action={() => logoutPax()}><button className="btn btn-ghost btn-sm">Sign out</button></form>;
 }
 
-export function TravelForm({ parks, operators }: { parks: { id: string; name: string; state: string | null }[]; operators: { id: string; name: string }[] }) {
+export function TravelForm({ parks, operators, ai }: { parks: { id: string; name: string; state: string | null }[]; operators: { id: string; name: string }[]; ai?: { ticket: boolean } }) {
   const [state, action, pending] = useActionState(submitTravel, {} as S);
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
+      {ai?.ticket && <AiSnap kind="ticket" extra={{ target: "travel" }} className="sm:col-span-2" />}
+      <input type="hidden" name="tripId" defaultValue="" />
+      <input type="hidden" name="aiAssisted" defaultValue="" />
       <label className="label sm:col-span-2">Your name<input name="name" required className="field" /></label>
       <label className="label">Park<select name="parkId" className="field"><option value="">—</option>{parks.map((p) => <option key={p.id} value={p.id}>{p.name}{p.state ? ` (${p.state})` : ""}</option>)}</select></label>
       <label className="label">Operator<select name="tenantId" className="field"><option value="">—</option>{operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>

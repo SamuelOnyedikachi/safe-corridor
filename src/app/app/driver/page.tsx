@@ -10,6 +10,8 @@ import { AppShell, appMetadata, Card } from "@/components/app/AppShell";
 import DriverApp from "@/app/driver/DriverApp";
 import { DriverInbox } from "./DriverInbox";
 import { appSignOut } from "../actions";
+import { aiFlags } from "@/lib/ai/config";
+import { ReportProblem } from "@/components/ai/ReportProblem";
 import type { LngLat } from "@/lib/geo";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +42,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
     );
   }
   const ctx = await driverContext();
+  const ai = await aiFlags("triage", "voice");
   let trip = null;
   if (ctx?.trip) {
     const [r] = await db.select({ r: schema.routes, plate: schema.vehicles.plate }).from(schema.routes).innerJoin(schema.vehicles, eq(schema.vehicles.id, ctx.trip.vehicleId)).where(eq(schema.routes.id, ctx.trip.routeId));
@@ -48,6 +51,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
       <div className="-mx-4 -mt-4 bg-paper text-ink"><DriverApp trip={trip} config={mapClientConfig({ staff: false })} /></div>
+      {ai.triage && <Card><p className="mb-2 text-sm font-semibold">Report a problem (not an emergency)</p><ReportProblem voice={ai.voice} /></Card>}
     </AppShell>
   );
 }

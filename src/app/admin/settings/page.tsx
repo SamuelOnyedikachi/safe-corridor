@@ -34,7 +34,7 @@ export default async function SettingsPage() {
     </label>
   );
   return (
-    <AdminPage v={v} active="/admin/settings" title="Platform settings" subtitle="Saved values override the server environment. Leave a box blank to go back to the default. Blank or invalid values never switch a safety rule off.">
+    <AdminPage v={v} active="/admin/settings" title="Platform settings" subtitle="Saved values override the server environment. Leave a box blank to go back to the default. Blank or invalid values never switch a safety rule off." actions={<a href="/admin/ai" className="btn btn-ghost btn-sm">AI assistance settings</a>}>
       <Panel title="CisTech manifest read" hint="Who: the super admin and the central 24/7 room. Operators always see their own manifests; agencies only during a handed-off incident.">
         <div data-testid="cistech-notice" className={`mb-3 rounded-lg p-3 text-sm ring-1 ${s.cistechManifestRead === "always" ? "bg-amber/10 text-amber ring-amber/40" : "bg-mint/10 text-mint ring-mint/30"}`}>
           {s.cistechManifestRead === "always"

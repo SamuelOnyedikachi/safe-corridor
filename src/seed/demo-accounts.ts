@@ -179,6 +179,8 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   const [report] = await db.select({ id: schema.travelReports.id }).from(schema.travelReports).where(eq(schema.travelReports.phoneHash, hmac(p2, "phone")));
   if (!report) await db.insert(schema.travelReports).values({ phoneHash: hmac(p2, "phone"), nameEnc: encrypt("Demo Passenger Two"), phoneEnc: encrypt(p2), nokNameEnc: encrypt("Next of kin of Two"), nokPhoneEnc: encrypt("2348030009988"), plate: "DEMO-999-XX", travelDate: new Date(now - 86_400_000).toISOString().slice(0, 10), seat: "5", notes: "Self-reported demo travel (park not on the platform)." });
 
+  const { seedDemoAi } = await import("./demo-ai");
+  await seedDemoAi({ tid, uid, routeA, routeB, v1, v2, v3, garrison, utako, trip2, trip3, path: DEMO_PATH });
   console.log(`[demo-accounts] ${DEMO_ACCOUNTS.length} demo accounts ready (emails <name>.sc@${DEMO_DOMAIN}); password = DEMO_ACCOUNT_PASSWORD (not printed).`);
   console.log(`[demo-accounts] walkthrough trip ${trip1.code} is boarding at Garrison Park (demo) → Utako Motor Park (demo). On the road: ${trip2.code} (driver2) and ${trip3.code} (driver3, ~2.5 km behind).`);
   if (printed.length) console.log(`[demo-accounts] driver PINs (shown once; set DEMO_CANCEL_PIN and DEMO_DURESS_PIN to choose them):\n  ${printed.join("\n  ")}`);

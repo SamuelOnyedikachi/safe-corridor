@@ -4,6 +4,7 @@ import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
 import { agencyIncidents } from "@/lib/agency";
 import { TRIGGER_LABEL } from "@/lib/incidents";
+import { publishedBriefs } from "@/lib/ai/brief";
 import type { Trigger } from "@/lib/rules";
 import { nearestTown } from "@/lib/towns";
 import { AppShell, appMetadata, Card, Empty } from "@/components/app/AppShell";
@@ -31,6 +32,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   }
   const rows = await agencyIncidents(v);
   const active = rows.filter((r) => ["open", "acknowledged", "confirmed"].includes(r.i.status));
+  const briefs = await publishedBriefs(rows.map((r) => r.i.id)).catch(() => new Map<string, string>());
   return (
     <AppShell slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
       <AutoRefresh seconds={15} />
@@ -41,6 +43,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
             <div><b>{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><p className="text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p></div>
             <span className={`pill shrink-0 capitalize ${i.severity === "high" ? "bg-alert/25 text-alert" : "bg-amber/20 text-amber"}`}>{i.status}</span>
           </div>
+          {briefs.get(i.id) && <p className="mt-2 whitespace-pre-line rounded-lg bg-white/[0.05] p-2 text-xs text-snow/80" data-ai="agency-brief"><b className="block text-[11px] uppercase tracking-wide text-snow/50">Brief (AI drafted, staff checked)</b>{briefs.get(i.id)}</p>}
           <p className="mt-2 text-xs text-snow/45">{hhmm(i.createdAt)} WAT · {g.source === "auto" ? "automatic feed" : "handed over"}{g.ackAt ? ` · acknowledged ${hhmm(g.ackAt)}` : ""}</p>
           <div className="mt-3 flex gap-2">
             {!g.ackAt && active.some((a) => a.i.id === i.id) && <AgencyAck id={i.id} />}

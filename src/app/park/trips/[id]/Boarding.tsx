@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState, useTransition } from "react";
+import { AiSnap } from "@/components/ai/AiSnap";
 import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, verifyPassengerNin, markPhotoId, type FormState } from "../../actions";
 
 export type StepModes = { nokCall: string; phoneOtp: string; nin: string; ninCapture: string; photoId: string; phonePresent: string; minLevel: number };
@@ -8,7 +9,7 @@ const req = (m: string) => (m === "required" ? <span className="normal-case text
 
 export type PaxRow = { id: string; seatNo: number; name: string; phone: string | null; nokName: string; nokPhone: string; level: number; levelCode: string; levelLabel: string; boarding: string; ageBand: string | null; ticketUrl: string; ninMasked: string | null; checks: string[]; hasPhotoId: boolean; ninStatus: string | null };
 
-export function AddPassenger({ tripId, seats, taken, modes }: { tripId: string; seats: number; taken: number[]; modes: StepModes }) {
+export function AddPassenger({ tripId, seats, taken, modes, ai }: { tripId: string; seats: number; taken: number[]; modes: StepModes; ai?: { ticket: boolean; id: boolean } }) {
   const [idSeen, setIdSeen] = useState(false);
   const [state, action, pending] = useActionState<FormState, FormData>(addPassenger.bind(null, tripId), {});
   const [age, setAge] = useState("adult");
@@ -19,6 +20,12 @@ export function AddPassenger({ tripId, seats, taken, modes }: { tripId: string; 
   const free = Array.from({ length: seats }, (_, i) => i + 1).filter((s) => !taken.includes(s));
   return (
     <form action={action} key={state.ok ?? "f"} className="grid gap-3 sm:grid-cols-6">
+      {(ai?.id || ai?.ticket) && (
+        <div className="grid gap-2 sm:col-span-6 sm:grid-cols-2">
+          {ai.id && <AiSnap kind="id" />}
+          {ai.ticket && <AiSnap kind="ticket" extra={{ target: "boarding" }} />}
+        </div>
+      )}
       <div className="sm:col-span-1"><label className="label">Seat</label><select name="seatNo" className="field">{free.map((s) => <option key={s}>{s}</option>)}</select></div>
       <div className="sm:col-span-3"><label className="label">Passenger full name</label><input name="name" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Age</label><select name="ageBand" value={age} onChange={(e) => setAge(e.target.value)} className="field"><option value="adult">Adult</option><option value="child">Child</option><option value="elderly">Elderly</option></select></div>

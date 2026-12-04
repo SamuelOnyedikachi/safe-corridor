@@ -9,6 +9,8 @@ import { maskName } from "@/lib/directory";
 import { clientIp } from "@/lib/auth";
 import { formatNaira } from "@/lib/money";
 import { reviewTravel } from "./actions";
+import { inArray } from "drizzle-orm";
+import { db, schema } from "@/db";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Passengers" };
@@ -24,6 +26,8 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
   const result = await searchPassengers(v, { q: sp.q, from: sp.from, to: sp.to }, ip);
   const pending = scope.kind === "agency" ? [] : await listPendingReports(v);
   const profile = sp.id ? await passengerProfile(v, sp.id, ip) : null;
+  const hinted = pending.map((r) => r.tripId).filter((x): x is string => !!x);
+  const tripCodes = new Map(hinted.length ? (await db.select({ id: schema.trips.id, code: schema.trips.code }).from(schema.trips).where(inArray(schema.trips.id, hinted))).map((t) => [t.id, t.code]) : []);
   return (
     <AdminPage v={v} active="/passengers" title="Passenger directory" subtitle="Searches and profile views are written to the audit log. Names, phones, NIN and next of kin are masked in the list. There is no public list." wide>
       <Panel title="Search">
@@ -46,6 +50,8 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
                   <span className="font-medium">{name}</span>
                   <span className="text-snow/50">{r.travelDate} · {r.plate ?? "no plate"}{r.seat ? ` · seat ${r.seat}` : ""}</span>
                   <Badge tone="warn">self-reported</Badge>
+                  {r.aiAssisted && <Badge tone="info">ticket read by AI, check it</Badge>}
+                  {r.tripId && tripCodes.get(r.tripId) && <span className="text-xs text-snow/60">AI trip match: <Link href={`/park/trips/${r.tripId}`} className="underline">{tripCodes.get(r.tripId)}</Link></span>}
                   <div className="ml-auto flex gap-2">
                     <ActionForm action={reviewTravel.bind(null, r.id, "confirmed")}><button className="btn btn-mint btn-sm">Confirm</button></ActionForm>
                     <ActionForm action={reviewTravel.bind(null, r.id, "rejected")} className="flex gap-1"><input name="reason" placeholder="Reason" className="dark-field !w-40 !py-1" /><button className="btn btn-ghost btn-sm">Reject</button></ActionForm>

@@ -11,6 +11,7 @@ import { AppShell, appMetadata, Card, Empty } from "@/components/app/AppShell";
 import { Scanner } from "@/components/app/Scanner";
 import { AddPassenger, PaxList, TripControls } from "@/app/park/trips/[id]/Boarding";
 import { appSignOut, scanBoard } from "../actions";
+import { aiFlags } from "@/lib/ai/config";
 
 export const dynamic = "force-dynamic";
 export const metadata = appMetadata("agent");
@@ -37,6 +38,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
     const b = await boardingView(sp.trip);
     if (!b || !isClerkFor(v, b.t.tenantId)) redirect("/app/agent");
     const taken = await takenSeats(sp.trip);
+    const ai = await aiFlags("ticketSnap", "idSnap");
     return (
       <AppShell slug="agent" tab="trips" title={`${b.t.code} · ${b.r.origin} → ${b.r.destination}`}>
         <Link href="/app/agent" className="text-sm text-snow/60">← Trips</Link>
@@ -46,7 +48,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
           {b.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/60">Manifest sealed · SHA-256 {b.t.manifestSha256?.slice(0, 12)}…</p>}
           <div className="mt-3 rounded-xl bg-paper p-3 text-ink"><TripControls tripId={b.t.id} status={b.t.status} /></div>
         </Card>
-        {b.open && <section className="rounded-2xl bg-paper p-4 text-ink"><h2 className="mb-3 font-semibold">Add passenger</h2><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} /></section>}
+        {b.open && <section className="rounded-2xl bg-paper p-4 text-ink"><h2 className="mb-3 font-semibold">Add passenger</h2><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
         <section className="rounded-2xl bg-paper p-2 text-ink"><PaxList rows={b.rows} open={b.open} modes={b.modes} /></section>
       </AppShell>
     );

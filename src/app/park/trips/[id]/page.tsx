@@ -13,6 +13,7 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { formatNaira } from "@/lib/money";
+import { aiFlags } from "@/lib/ai/config";
 
 export const dynamic = "force-dynamic";
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -34,6 +35,7 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
   const open = ["scheduled", "boarding"].includes(row.t.status) && !row.t.manifestClosedAt;
   const vs = await getVerificationSettings();
   const minL = effectiveMinLevel(vs.minLevel, row.tenant.settings?.minVerification);
+  const ai = await aiFlags("ticketSnap", "idSnap", "triage");
   const modes = { nokCall: vs.nokCall, phoneOtp: vs.phoneOtp, nin: vs.nin, ninCapture: vs.ninCapture, photoId: vs.photoId, phonePresent: vs.phonePresent, minLevel: vs.minLevel };
   const required = (Object.entries(modes) as [string, string | number][]).filter(([k, m]) => k !== "minLevel" && m === "required").map(([k]) => k);
   return (
@@ -63,8 +65,8 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
             </section>
           );
         })()}
-        {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} /></section>}
-        <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} /></section>
+        {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
+        <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
         <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} modes={modes} /></section>
       </main>
     </div>

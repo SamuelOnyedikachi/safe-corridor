@@ -57,6 +57,8 @@ export async function submitTravel(_: S, fd: FormData): Promise<S> {
     nokName: String(fd.get("nokName") ?? "") || null,
     nokPhone: String(fd.get("nokPhone") ?? "") || null,
     notes: String(fd.get("notes") ?? "") || null,
+    tripId: String(fd.get("tripId") ?? "") || null,
+    aiAssisted: fd.get("aiAssisted") === "1",
   });
   if ("error" in r && r.error) return { error: r.error };
   return { ok: r.ok };

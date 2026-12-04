@@ -1,9 +1,10 @@
 "use client";
 import { useActionState } from "react";
 import { reportIncident } from "@/app/incidents/actions";
+import { TriageSuggest } from "@/components/ai/TriageSuggest";
 import { MANUAL_TRIGGERS, REPORTED_BY, TRIGGER_LABEL, REPORTED_BY_LABEL } from "@/lib/incidentMeta";
 
-export function LogIncidentForm({ tripId, compact = false }: { tripId: string; compact?: boolean }) {
+export function LogIncidentForm({ tripId, compact = false, ai = false }: { tripId: string; compact?: boolean; ai?: boolean }) {
   const [state, action, pending] = useActionState(reportIncident, {});
   const field = compact ? "dark-field" : "field";
   return (
@@ -25,6 +26,7 @@ export function LogIncidentForm({ tripId, compact = false }: { tripId: string; c
       <label className={`block text-xs opacity-70 ${compact ? "" : "sm:col-span-2"}`}><span className="mb-1 block">Description</span>
         <textarea name="description" rows={compact ? 2 : 3} className={field} placeholder="What happened?" />
       </label>
+      {ai && <div className={compact ? "" : "sm:col-span-2"}><TriageSuggest dark={compact} /></div>}
       <div className={compact ? "" : "sm:col-span-2"}>
         <button className={compact ? "btn btn-alert btn-sm" : "btn btn-alert"} disabled={pending}>{pending ? "Logging…" : "Log incident"}</button>
         {state.error && <p className="mt-2 text-sm text-alert">{state.error}</p>}

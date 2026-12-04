@@ -6,6 +6,9 @@ import { mapClientConfig } from "@/lib/map/config";
 import { StaffHeader } from "@/components/StaffHeader";
 import CorridorEditor from "./CorridorEditor";
 import type { LngLat } from "@/lib/geo";
+import Link from "next/link";
+import { sql } from "drizzle-orm";
+import { aiOn } from "@/lib/ai/config";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Risk zones & advisories" };
@@ -21,9 +24,16 @@ export default async function CorridorsPage({ searchParams }: { searchParams: Pr
     db.select({ a: schema.advisories, by: schema.users.displayName }).from(schema.advisories).leftJoin(schema.users, eq(schema.users.id, schema.advisories.updatedBy))
       .where(or(gt(schema.advisories.updatedAt, weekAgo), eq(schema.advisories.active, true))).orderBy(desc(schema.advisories.updatedAt)).limit(200),
   ]);
+  const hot = (await aiOn("hotspots")) ? (await db.select({ n: sql<number>`count(*)::int` }).from(schema.hotspotSuggestions).where(eq(schema.hotspotSuggestions.status, "suggested")))[0]?.n ?? 0 : null;
   return (
     <div className="flex h-screen flex-col bg-night">
       <StaffHeader v={v} active="/admin/corridors" />
+      {hot !== null && (
+        <div className="flex items-center gap-2 border-b border-line bg-amber/10 px-4 py-1.5 text-xs text-amber" data-ai="hotspot-bar">
+          <span className="ai-pill">AI</span>{hot ? `${hot} hotspot suggestion${hot === 1 ? "" : "s"} from past incidents` : "No new hotspot suggestions"}
+          <Link href="/admin/corridors/suggestions" className="underline">Review</Link>
+        </div>
+      )}
       <CorridorEditor config={mapClientConfig({ staff: true })} routes={routes as { id: string; path: LngLat[] }[]} canZones={isCorridorAdmin(v)}
         initialTab={tab === "zones" ? "zones" : "advisories"}
         advisories={advs.map(({ a, by }) => ({ id: a.id, kind: a.kind, title: a.title, details: a.details, severity: a.severity, isPublic: a.isPublic, area: a.area, expiresAt: a.expiresAt?.toISOString() ?? null,

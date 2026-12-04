@@ -80,6 +80,26 @@ Tip: use separate browsers or private windows for each account, so several peopl
 | 18 | Self-reported travel | passenger2 | `/my-travels` | Look at the saved travel; add another. | Marked self-reported until a park or operator confirms it. |
 | 19 | Printing / USSD (stubs) | clerk | ticket page → **Print** | `/ticket/<id>/print` prints a 58 mm ticket from the browser. USSD (`/api/ussd`) only answers when `USSD_ENABLED=true`. | — |
 
+## AI steps (optional)
+
+These need `AI_PROVIDER=replicate` with `REPLICATE_API_TOKEN` (real models), or `AI_PROVIDER=mock` (canned answers that match the demo data). Run `npm run db:seed:demo` and then `npm run ai:backfill` first. The sample photos are fictional and live in `public/demo/ai/`; open them from `https://<your-domain>/demo/ai/ticket-sample.jpg`, `…/id-sample.jpg` and `…/insurance-sample.jpg`, save them to the phone or PC, and pick them when the camera opens. Every suggestion carries an "AI suggested, check before saving" label; nothing is saved until you press the normal button. Details in `docs/ai.md`.
+
+| # | Feature | Account | Where | What to do | What you should see |
+|---|---|---|---|---|---|
+| A1 | Settings and audit | superadmin | `/admin/ai` | Look at the provider box, the feature switches and **Keep ID photos** (off). | Models listed; after the steps below, every call appears in **AI call audit** (feature, model, time, cost; no text or images). |
+| A2 | Ticket snap (passenger) | passenger2 (phone sign-in) | `/my-travels` (or passenger app → **Snap a paper ticket**) | **Snap ticket** → pick `ticket-sample.jpg`. | Name, park, operator, plate, date, seat and notes filled and highlighted; "Looks like trip SC-DEMO-xxxx …" (driver2's trip on the road). Check and press **Add travel**; `/passengers` shows "ticket read by AI" with the trip match. |
+| A3 | ID + ticket snap (clerk) | clerk | `/park` → walkthrough trip → Add passenger | **Snap ID** → `id-sample.jpg`, then **Snap ticket** → `ticket-sample.jpg`. | Name and NIN from the ID; seat, fare and receipt from the ticket. The name from the ID is kept. "I saw the photo ID" stays for you to tick. |
+| A4 | Document expiry | owner | `/console` → vehicle DEMO-101-SC → edit | **Read expiry from document** → `insurance-sample.jpg`. | Insurance expiry filled; a note if the plate on the document differs. Press **Save** to keep it. |
+| A5 | Duplicates | owner (superadmin sees vehicles and drivers; passengers only during an incident, per CisTech read mode) | `/admin/duplicates` | Look at the vehicle pair (DEMO-102-SC / DEMO 102 SC) and the passenger pair (same phone, seats 2 and 7) on driver2's trip. | **Merge** the vehicles (keep DEMO-102-SC) or **Not a duplicate**; for passengers only **Mark extra seat no-show** (open manifests) or **Not a duplicate**. Each action is audited. |
+| A6 | Driver report | driver1 | `/app/driver` → **Report a problem** | Type (or press **Speak**) "Gunmen don block road after Okene". | "Sent to the control room". |
+| A7 | Triage | control | `/control` → **Field reports** | Look at the suggestion, change type or severity if needed, press **Log as incident**. | Incident raised with your choice; timeline shows "AI triage suggestion". |
+| A8 | Agency brief | control | `/incidents/<id>` → AI assist | **Draft brief**, edit the text, **Publish to agencies**. | Timeline entry "AI brief"; police/nscdc see the brief on their incident page and `/app/agency`. No names or phones in it. |
+| A9 | Plain-words search | control (or superadmin on `/admin/audit`) | `/control` → **Ask in plain words** | "closed security incidents near Okene". | The filters it used as chips, and the matching incidents. |
+| A10 | Unusual movement + ETA | central | `/control` → Trips → driver3's trip (tagged "Unusual movement") | Open the trip. | "Unusual movement (advisory)": about 25 km/h where 72 is usual; predicted arrival window. Not an alert. |
+| A11 | Hotspots | corridor (or superadmin) | `/admin/corridors/suggestions` | Look at the night cluster near Auchi–Okene; **Approve** or **Dismiss**. | Approve creates a night-only risk corridor (versioned, audited). |
+| A12 | Settlement flags | finance | `/finance` → **Unusual days** | Press **Explain (AI)** on yesterday's flag. | Garrison Park (demo) cash total far below usual, with a short neutral explanation. A flag is a prompt to check, not a finding. |
+| A13 | Passenger assistant | passenger1 | `/app/passenger` → **Help** | Ask "Motor don reach where?", then "Robbers are attacking the bus". | Pidgin answer with the delayed, town-level status of their own trip; for the problem, **Send report** goes to Field reports (A7). |
+
 ## After testing
 
 - **Admin → Staff accounts → Disable all demo accounts** switches every demo login off (they can be re-enabled by running the seed again).

@@ -18,6 +18,11 @@ import { replayTrail } from "@/lib/trail";
 import { nearestLandmarks, LANDMARK_KINDS } from "@/lib/advisories";
 import { formatDistance } from "@/lib/geo";
 import type { LngLat } from "@/lib/geo";
+import { aiFlags } from "@/lib/ai/config";
+import { getBrief } from "@/lib/ai/brief";
+import { AiIncidentPanel, PublishedBrief } from "./AiPanel";
+
+const EVENT_LABEL: Record<string, string> = { ai_brief: "AI brief", ai_triage: "AI triage suggestion", severity_set: "Severity set" };
 
 export const dynamic = "force-dynamic";
 const t = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -73,6 +78,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       driverInfo = { name: d.u.displayName, phone: d.u.phone, bloodGroup: d.d.bloodGroup, nokName: decrypt(d.d.nokNameEnc), nokPhone: decrypt(d.d.nokPhoneEnc) };
     }
   }
+  const ai = await aiFlags("agencyBrief", "triage");
+  const brief = await getBrief(i.id);
   const statusColor = i.status === "open" ? "bg-alert text-white" : i.status === "confirmed" ? "bg-amber text-night" : i.status === "acknowledged" ? "bg-slate2 text-snow" : "bg-safe/20 text-safe";
   return (
     <div className="flex min-h-screen flex-col bg-night text-snow">
@@ -94,6 +101,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             <div className="rounded-lg bg-night p-2"><div className="text-snow/50">Agency</div><div className="font-semibold">{handedTo ?? "—"}</div></div>
           </div>
           {row.tenant.phone && <a href={`tel:${row.tenant.phone}`} className="btn btn-ghost w-full">Call operator duty line {row.tenant.phone}</a>}
+          {operatorOk && <AiIncidentPanel id={i.id} brief={brief} briefOn={ai.agencyBrief} triageOn={ai.triage} severity={i.severity} hasDescription={!!i.description} />}
+          {!operatorOk && brief?.status === "published" && <PublishedBrief body={brief.body} at={brief.publishedAt} />}
           <IncidentActions id={i.id} status={i.status} canOperate={operatorOk} agencies={agencies} handedTo={handedTo} />
           <AgencyPanel id={i.id} active={["open", "acknowledged", "confirmed"].includes(i.status)} isAgency={agencyOk && !operatorOk} myAck={myAck}
             grants={grants.map((g) => ({ agency: g.agency, kind: g.kind, source: g.g.source, ackAt: g.g.ackAt?.toISOString() ?? null }))}
@@ -122,7 +131,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
               {events.map((e) => (
                 <li key={e.id} className="text-sm">
                   <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full bg-slate2 ring-2 ring-panel" />
-                  <div className="flex justify-between gap-2"><b className="capitalize">{e.type.replace(/_/g, " ")}</b><span className="text-xs text-snow/40 tabular">{t(e.at)}</span></div>
+                  <div className="flex justify-between gap-2"><b className={EVENT_LABEL[e.type] ? "" : "capitalize"}>{EVENT_LABEL[e.type] ?? e.type.replace(/_/g, " ")}</b><span className="text-xs text-snow/40 tabular">{t(e.at)}</span></div>
                   {e.note && <p className="text-snow/70">{e.note}</p>}
                   <p className="text-xs text-snow/40">{e.actorUserId ? who.get(e.actorUserId) : "System"} · {e.hash.slice(0, 10)}</p>
                 </li>

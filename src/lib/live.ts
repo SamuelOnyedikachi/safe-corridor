@@ -79,7 +79,9 @@ export async function liveSnapshot(v: Viewer) {
   const opView = scope.all || scope.tenantIds.length > 0;
   const nearby = opView ? await proximityFor(incidents.filter((x) => scope.all || scope.tenantIds.includes(x.i.tenantId)).map((x) => x.i.id)).catch(() => []) : [];
   const warned = new Set(nearby.map((n) => n.tripId));
+  const ai = await liveAi(v, opView, trips.map((x) => ({ id: x.t.id, routeId: x.route.id, status: x.t.status, departedAt: x.t.departedAt, progress: x.t.progress, expectedMinutes: x.route.expectedMinutes })));
   return {
+    ai,
     at: new Date().toISOString(),
     nearby,
     trips: trips.map(({ t, plate, tenant, route }) => {
@@ -106,3 +108,30 @@ export async function liveSnapshot(v: Viewer) {
   };
 }
 export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;
+
+/**
+ * AI extras for control rooms (operator, central, super admin): unusual-movement advisories, staff-only ETAs and the count of
+ * new field reports. Agencies and the public never get these. Everything is empty when AI is off.
+ */
+async function liveAi(v: Viewer, opView: boolean, trips: { id: string; routeId: string; status: string; departedAt: Date | null; progress: number | null; expectedMinutes: number }[]) {
+  const empty = { flags: { triage: false, nlSearch: false }, movement: [] as { tripId: string; kind: string; explanation: string; score: number; since: string }[], eta: {} as Record<string, { at: string; from: string; to: string; basis: string }>, reports: 0 };
+  if (!opView) return empty;
+  try {
+    const { aiFlags } = await import("./ai/config");
+    const f = await aiFlags("routeAnomaly", "eta", "triage", "nlSearch");
+    const out = { ...empty, flags: { triage: f.triage, nlSearch: f.nlSearch } };
+    if (f.routeAnomaly) {
+      const { openAdvisories } = await import("./ai/movement");
+      out.movement = (await openAdvisories(trips.map((t) => t.id))).map((a) => ({ tripId: a.tripId, kind: a.kind, explanation: a.explanation, score: a.score, since: a.createdAt.toISOString() }));
+    }
+    const moving = trips.filter((t) => t.status === "departed" && t.departedAt);
+    if (f.eta && moving.length) {
+      const { predictEta } = await import("./ai/movement");
+      const profiles = await db.select({ routeId: schema.routeProfiles.routeId, durations: schema.routeProfiles.durations }).from(schema.routeProfiles).where(inArray(schema.routeProfiles.routeId, [...new Set(moving.map((t) => t.routeId))]));
+      const dur = new Map(profiles.map((p) => [p.routeId, p.durations]));
+      for (const t of moving) { const e = predictEta({ departedAt: t.departedAt!, progress: t.progress, expectedMinutes: t.expectedMinutes }, dur.get(t.routeId) ?? []); if (e) out.eta[t.id] = e; }
+    }
+    if (f.triage) { const { newReportCount } = await import("./ai/triage"); out.reports = await newReportCount(v); }
+    return out;
+  } catch (e) { console.error("[ai] live extras failed", (e as Error).message); return empty; }
+}

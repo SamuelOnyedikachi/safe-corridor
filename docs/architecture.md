@@ -58,6 +58,8 @@ flowchart LR
 | TimescaleDB | `positions` as a hypertable (compression/retention-friendly) | Plain table with the existing indexes |
 | Redis | Shared rate limits, live pub/sub between worker and web containers, small caches | In-process limits per container; WebSocket clients refresh every 3 s |
 | WebSocket | Push snapshots to control rooms on every live event | SSE every 3 s (automatic fallback in the browser after two failed WebSocket attempts) |
+| AI provider (Replicate, optional) | Suggestions only: ticket/ID/document reading, report triage, agency briefs, plain-words search, passenger assistant (see `docs/ai.md`). Called from the web server and the worker through `src/lib/ai`; statistical features (movement, ETA, hotspots, duplicates, settlement flags) run locally | `AI_PROVIDER=off` (default): no AI UI, every form is manual |
+| pgvector (optional) | Nearest-neighbour search over name embeddings | Similarity computed in the app from a `real[]` column |
 | Flutter `/mobile` | Native driver (background GPS, offline queue), agent and passenger | The PWAs at `/app/<slug>` cover the same flows |
 
 ## Live data path

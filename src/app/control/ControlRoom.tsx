@@ -53,6 +53,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
     return [...list].sort((a, b) => rank[a.state] - rank[b.state] || (a.status === "departed" ? -1 : 1));
   }, [snap.trips, q]);
   const selected = snap.trips.find((t) => t.id === sel) ?? null;
+  const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
+  const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
   const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"] }));
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
   const stats = [
@@ -79,6 +81,13 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             <button onClick={() => setTab("alerts")} className={`rounded-md py-1.5 ${tab === "alerts" ? "bg-slate2" : "text-snow/60"}`}>Alerts {snap.incidents.length > 0 && <span className="ml-1 rounded-full bg-alert px-1.5 text-xs">{snap.incidents.length}</span>}</button>
             <button onClick={() => setTab("trips")} className={`rounded-md py-1.5 ${tab === "trips" ? "bg-slate2" : "text-snow/60"}`}>Trips <span className="ml-1 text-snow/50">{snap.trips.length}</span></button>
           </div>
+          {(aiX.flags.triage || aiX.flags.nlSearch || aiX.movement.length > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-ai="control-strip">
+              {aiX.flags.triage && <Link href="/control/reports" className="rounded-md bg-night px-2 py-1 ring-1 ring-line hover:bg-slate2">Field reports {aiX.reports > 0 && <span className="ml-1 rounded-full bg-amber px-1.5 text-night">{aiX.reports}</span>}</Link>}
+              {aiX.flags.nlSearch && <Link href="/control/search" className="rounded-md bg-night px-2 py-1 ring-1 ring-line hover:bg-slate2"><span aria-hidden>✦</span> Ask in plain words</Link>}
+              {aiX.movement.length > 0 && <button onClick={() => setTab("trips")} className="rounded-md bg-amber/15 px-2 py-1 text-amber ring-1 ring-amber/30">{aiX.movement.length} unusual movement</button>}
+            </div>
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === "alerts" ? (
@@ -110,6 +119,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
               <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
+              {moveBy.get(t.id) && <p className="mt-1 text-xs text-amber" data-ai="movement-tag"><span className="ai-pill mr-1">AI</span>Unusual movement: {moveBy.get(t.id)!.kind === "stop" ? "unexpected stop" : moveBy.get(t.id)!.kind === "slow" ? "much slower than usual" : "much faster than usual"}</p>}
               <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">
                 <div className="h-1 flex-1 overflow-hidden rounded bg-night"><div className="h-full bg-safe" style={{ width: `${Math.round((t.progress ?? 0) * 100)}%` }} /></div>
                 <span>near {t.near}</span><span>· {ago(t.lastFixAt, now)}</span>
@@ -151,12 +161,14 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             </dl>
             <div className="mt-3 h-1.5 overflow-hidden rounded bg-slate2"><div className="h-full bg-safe" style={{ width: `${Math.round((selected.progress ?? 0) * 100)}%` }} /></div>
             <p className="mt-1 text-right text-xs text-snow/50">{Math.round((selected.progress ?? 0) * 100)}% of route</p>
+            {aiX.eta[selected.id] && <p className="mt-2 text-xs text-snow/70" data-ai="eta"><span className="ai-pill mr-1">AI</span>Predicted arrival <b className="text-snow">{lagos(aiX.eta[selected.id]!.at)}</b> WAT (likely {lagos(aiX.eta[selected.id]!.from)}–{lagos(aiX.eta[selected.id]!.to)}, from {aiX.eta[selected.id]!.basis}). Staff only.</p>}
+            {moveBy.get(selected.id) && <div className="mt-2 rounded-lg bg-amber/10 p-2 text-xs text-amber ring-1 ring-amber/30" data-ai="movement"><b>Unusual movement (advisory)</b><p className="mt-0.5 text-snow/75">{moveBy.get(selected.id)!.explanation}</p><p className="mt-1 text-snow/45">Not an alert. Call the driver or log an incident if needed.</p></div>}
             <div className="mt-4 flex gap-2">
               <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>
               {snap.incidents.find((i) => i.tripId === selected.id) && <Link href={`/incidents/${snap.incidents.find((i) => i.tripId === selected.id)!.id}`} className="btn btn-alert flex-1 text-xs">Open alert</Link>}
             </div>
             <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Message the driver</summary><div className="mt-2"><MessageCompose tenantId={selected.tenantId} tripId={selected.id} routeId={selected.routeId} drivers={(snap.drivers ?? []).filter((d) => d.tenantId === selected.tenantId)} defaultScope={selected.driverUserId ? "driver" : "route"} /></div></details>
-            <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Log an incident</summary><div className="mt-2"><LogIncidentForm tripId={selected.id} compact /></div></details>
+            <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Log an incident</summary><div className="mt-2"><LogIncidentForm tripId={selected.id} compact ai={aiX.flags.triage} /></div></details>
           </div>
         )}
       </section>

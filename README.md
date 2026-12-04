@@ -125,6 +125,11 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `PUBLIC_DELAY_MINUTES` | no | Default 30. Public (signed-out) map and status delay. Staff see their own vehicles live. |
 | `DEMO_TIME_SCALE` | no | Default 5. Speed-up for demo trips added with the Demo button on the home map. |
 | `SEED_ON_START` | no | Default true. The web server re-runs the idempotent base seed (platform tenant, super admin) at startup. |
+| `AI_PROVIDER` | no | `off` (default), `replicate` or `mock` (tests/demo only). Off = no AI UI and nothing sent. See `docs/ai.md`. |
+| `REPLICATE_API_TOKEN` | with replicate | Replicate API token (secret). Without it, AI stays off. |
+| `AI_VISION_MODEL` / `AI_TEXT_MODEL` / `AI_EMBED_MODEL` / `AI_ASR_MODEL` | no | Defaults `qwen/qwen3-7-plus` / `qwen/qwen3-7-plus` / `ibm-granite/granite-embedding-278m-multilingual` / `openai/whisper`. `owner/name` or `owner/name:version`. |
+| `AI_TIMEOUT_MS` / `AI_COST_TABLE` | no | Default 60000. Optional JSON price overrides for the cost estimate on `/admin/ai`. |
+| `DISABLE_PGVECTOR` | no | Set to `1` to ignore pgvector even when installed. |
 | `RETENTION_DAYS` | no | Default 90. |
 | `WORKER_TICK_MS` | no | Default 10000. |
 | `DEFAULT_ACK_SECONDS` | no | Default 120 (30–1800). Acknowledge timer for operators that have not set their own. |

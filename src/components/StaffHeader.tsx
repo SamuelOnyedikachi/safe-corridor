@@ -34,6 +34,10 @@ export function navFor(v: Viewer) {
   if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(["/admin/schedules", "Schedules"]);
   if (canSeeReports(v)) admin.push(["/reports", "Reports"]);
   if (all) { admin.push(["/admin/settings", "Platform settings"]); admin.push(["/admin/audit", "Audit log"]); }
+  // AI pages: the settings page is always there for the super admin; the rest only when AI_PROVIDER is set.
+  const aiEnv = !!process.env.AI_PROVIDER && process.env.AI_PROVIDER !== "off";
+  if (aiEnv && canAdminister(v)) admin.push(["/admin/duplicates", "Duplicates"]);
+  if (all) admin.push(["/admin/ai", "AI assistance"]);
   return { main, admin };
 }
 

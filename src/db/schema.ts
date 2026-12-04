@@ -505,6 +505,10 @@ export const travelReports = pgTable("travel_reports", {
   confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   rejectReason: text("reject_reason"),
+  /** Trip the AI ticket snap matched (a suggestion; staff still confirm the report). */
+  tripId: uuid("trip_id").references((): AnyPgColumn => trips.id, { onDelete: "set null" }),
+  /** The passenger used the AI ticket snap to fill the form (they confirmed every field before saving). */
+  aiAssisted: boolean("ai_assisted").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("travel_reports_phone").on(t.phoneHash, t.createdAt), index("travel_reports_status").on(t.status, t.travelDate)]);
 
@@ -630,6 +634,152 @@ export const deviceTokens = pgTable("device_tokens", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* ---------------- AI (migration 0008). Suggestions and metadata only: nothing here changes a manifest or an incident by itself. ---------------- */
+
+/** One row per AI call: feature, model, latency and cost estimate. Never the input or output text, never images. */
+export const aiCalls = pgTable("ai_calls", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  feature: text("feature").notNull(),
+  provider: text("provider").notNull(),
+  model: text("model"),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  /** staff | passenger | system */
+  actorKind: text("actor_kind").notNull().default("staff"),
+  ok: boolean("ok").notNull(),
+  latencyMs: integer("latency_ms"),
+  costUsd: doublePrecision("cost_usd"),
+  inputChars: integer("input_chars"),
+  outputChars: integer("output_chars"),
+  /** Short error code (off, disabled, rate_limited, timeout, http_4xx, invalid_output…); never provider text that could echo input. */
+  error: text("error"),
+}, (t) => [index("ai_calls_at").on(t.at), index("ai_calls_feature").on(t.feature, t.at)]);
+
+/** Text embeddings for parks, operators, vehicles and routes (real[]; an extra pgvector column "emb" exists when the extension is installed). */
+export const aiEmbeddings = pgTable("ai_embeddings", {
+  entity: text("entity").notNull(),
+  entityId: uuid("entity_id").notNull(),
+  tenantId: uuid("tenant_id"),
+  model: text("model").notNull(),
+  dim: integer("dim").notNull(),
+  textHash: text("text_hash").notNull(),
+  vec: doublePrecision("vec").array().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ name: "ai_embeddings_pk", columns: [t.entity, t.entityId] }), index("ai_embeddings_model").on(t.entity, t.model)]);
+
+/** Problem reports from the driver app, the passenger app (assistant) and clerks, with the AI triage as a suggestion. Staff decide. */
+export const fieldReports = pgTable("field_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** driver | passenger | clerk */
+  source: text("source").notNull(),
+  /** text | voice | assistant */
+  via: text("via").notNull().default("text"),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  reporterUserId: uuid("reporter_user_id").references(() => users.id, { onDelete: "set null" }),
+  reporterPhoneHash: text("reporter_phone_hash"),
+  /** The report as written or transcribed, AES-GCM encrypted (it may name people). */
+  textEnc: text("text_enc").notNull(),
+  lang: text("lang"),
+  aiTrigger: text("ai_trigger"),
+  aiSeverity: text("ai_severity"),
+  aiSummary: text("ai_summary"),
+  aiConfidence: doublePrecision("ai_confidence"),
+  aiModel: text("ai_model"),
+  /** new | logged | dismissed */
+  status: text("status").notNull().default("new"),
+  incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("field_reports_status").on(t.status, t.createdAt)]);
+
+/** Agency handoff brief: an AI draft that staff edit and publish into the incident timeline. */
+export const aiBriefs = pgTable("ai_briefs", {
+  incidentId: uuid("incident_id").primaryKey().references(() => incidents.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  /** draft | published */
+  status: text("status").notNull().default("draft"),
+  model: text("model"),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  generatedBy: uuid("generated_by").references(() => users.id, { onDelete: "set null" }),
+  editedBy: uuid("edited_by").references(() => users.id, { onDelete: "set null" }),
+  editedAt: timestamp("edited_at", { withTimezone: true }),
+  publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+});
+
+export type RouteBin = { n: number; medianKph: number; madKph: number; stopShare: number };
+/** Learned normal movement per route (20 progress bins) and past journey durations in minutes. Statistical, no LLM. */
+export const routeProfiles = pgTable("route_profiles", {
+  routeId: uuid("route_id").primaryKey().references(() => routes.id, { onDelete: "cascade" }),
+  trips: integer("trips").notNull(),
+  samples: integer("samples").notNull(),
+  profile: jsonb("profile").$type<RouteBin[]>().notNull(),
+  durations: jsonb("durations").$type<number[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Soft "unusual movement" advisories for the control room. Never an incident by themselves. */
+export const movementAdvisories = pgTable("movement_advisories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  /** stop | slow | fast */
+  kind: text("kind").notNull(),
+  score: doublePrecision("score").notNull(),
+  explanation: text("explanation").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  clearedAt: timestamp("cleared_at", { withTimezone: true }),
+  ackBy: uuid("ack_by").references(() => users.id, { onDelete: "set null" }),
+  ackAt: timestamp("ack_at", { withTimezone: true }),
+});
+
+/** Suggested risk corridors from clustered past incidents. An admin approves (creates a corridor) or dismisses. */
+export const hotspotSuggestions = pgTable("hotspot_suggestions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  signature: text("signature").notNull().unique(),
+  name: text("name").notNull(),
+  polygon: jsonb("polygon").$type<[number, number][]>().notNull(),
+  center: jsonb("center").$type<[number, number]>().notNull(),
+  incidentCount: integer("incident_count").notNull(),
+  nightShare: doublePrecision("night_share").notNull(),
+  activeFromHour: integer("active_from_hour"),
+  activeToHour: integer("active_to_hour"),
+  severity: severityEnum("severity").notNull().default("medium"),
+  triggers: jsonb("triggers").$type<Record<string, number>>().notNull().default({}),
+  explanation: text("explanation").notNull(),
+  /** suggested | approved | dismissed */
+  status: text("status").notNull().default("suggested"),
+  corridorId: uuid("corridor_id").references(() => riskCorridors.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Staff decisions on suggested duplicates (merged, same person, not a duplicate). Audited as well. */
+export const duplicateDecisions = pgTable("duplicate_decisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entity: text("entity").notNull(),
+  aId: uuid("a_id").notNull(),
+  bId: uuid("b_id").notNull(),
+  decision: text("decision").notNull(),
+  note: text("note"),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("duplicate_pair").on(t.entity, t.aId, t.bId)]);
+
+/** ID photos kept only when the super admin switches "keep ID images" on (default off). Encrypted; deleted by retention. */
+export const aiImages = pgTable("ai_images", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  dataEnc: text("data_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Booking = typeof bookings.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
 export type User = typeof users.$inferSelect;
@@ -645,3 +795,6 @@ export type Landmark = typeof landmarks.$inferSelect;
 export type RouteStop = typeof routeStops.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type TravelReport = typeof travelReports.$inferSelect;
+export type FieldReport = typeof fieldReports.$inferSelect;
+export type MovementAdvisory = typeof movementAdvisories.$inferSelect;
+export type HotspotSuggestion = typeof hotspotSuggestions.$inferSelect;

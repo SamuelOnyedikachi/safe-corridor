@@ -9,6 +9,8 @@ import { TOWNS } from "@/lib/towns";
 import { AdminPage, Panel, Badge, Field, Empty } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import * as A from "./actions";
+import { aiOn } from "@/lib/ai/config";
+import { AiSnap } from "@/components/ai/AiSnap";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fleet & routes" };
@@ -19,6 +21,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
   const v = await requireViewer((x) => x.isSuperAdmin || tenantIdsWith(x, ["owner_admin"]).length > 0, "/console");
   const owned = v.isSuperAdmin ? await db.select().from(schema.tenants).where(inArray(schema.tenants.type, ["company", "park", "fleet"])).orderBy(asc(schema.tenants.isDemo), asc(schema.tenants.name)) : await db.select().from(schema.tenants).where(inArray(schema.tenants.id, tenantIdsWith(v, ["owner_admin"])));
   const { t, show } = await searchParams;
+  const docAi = await aiOn("docExpiry");
   const all = show === "all";
   const tenant = owned.find((x) => x.id === t) ?? owned[0];
   if (!tenant) return <AdminPage v={v} active="/console" title="Fleet & routes"><Empty>No operator yet. Create one under Organisations.</Empty></AdminPage>;
@@ -92,6 +95,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <Field label="Roadworthiness expires"><input name="roadworthinessExpires" type="date" defaultValue={veh.roadworthinessExpires ?? ""} className="dark-field" /></Field>
                   <Field label="Status"><select name="fleetStatus" defaultValue={veh.fleetStatus ?? "active"} className="dark-field">{["active","maintenance","decommissioned"].map((s) => <option key={s}>{s}</option>)}</select></Field>
                   {d && <label className="flex items-center gap-1 pb-2 text-xs text-snow/60"><input type="checkbox" name="removeTracker" /> remove tracker if blank</label>}
+                  {docAi && <AiSnap kind="doc" dark extra={{ plate: veh.plate }} className="w-full" />}
                   <button className="btn btn-ghost btn-sm">Save</button>
                 </ActionForm>
                 <ActionForm action={A.setVehicleActive.bind(null, veh.id, !veh.active)} confirm={veh.active ? `Retire ${veh.plate}?` : undefined}><button className={`btn btn-sm ${veh.active ? "btn-ghost" : "btn-mint"}`}>{veh.active ? "Retire" : "Restore"}</button></ActionForm>
@@ -101,6 +105,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ul>
         <ActionForm action={A.addVehicle} resetOnOk className="grid gap-2 sm:grid-cols-7">
           <input type="hidden" name="tenantId" value={tenant.id} />
+          {docAi && <AiSnap kind="doc" dark className="sm:col-span-7" />}
           <input name="plate" placeholder="Plate" required className="dark-field" />
           <input name="model" placeholder="Model, e.g. Toyota Hiace" className="dark-field sm:col-span-2" />
           <select name="kind" className="dark-field" defaultValue="minibus">{["bus", "minibus", "coach", "car"].map((k) => <option key={k}>{k}</option>)}</select>

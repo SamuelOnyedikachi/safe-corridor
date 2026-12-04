@@ -75,3 +75,7 @@ select.dark-field option { background: #0E1930; color: #F4F6F8; }
 .btn-mint { background: var(--color-mint); color: #06281A; } .btn-mint:hover { background: #5be6aa; }
 .sc-menu summary { list-style: none; } .sc-menu summary::-webkit-details-marker { display: none; }
 details.sc-row > summary { list-style: none; cursor: pointer; } details.sc-row > summary::-webkit-details-marker { display: none; }
+/* AI suggestions: filled fields stay highlighted until the person edits them. */
+.ai-filled { outline: 2px solid var(--color-amber, #F5A524) !important; outline-offset: 1px; background-image: linear-gradient(0deg, rgba(245,165,36,.08), rgba(245,165,36,.08)); }
+.ai-pill { display:inline-flex; align-items:center; border-radius:999px; padding:0 .4rem; font-size:.65rem; font-weight:700; letter-spacing:.04em; background: rgba(245,165,36,.18); color: #B26B00; vertical-align: 1px; }
+.dark .ai-pill, .bg-night .ai-pill { color: #F5C26B; }

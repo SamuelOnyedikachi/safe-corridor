@@ -34,9 +34,16 @@ export async function runRetention() {
   const pdfs = await db.execute(sql`update trips t set manifest_pdf = null where t.manifest_pdf is not null
     and coalesce(t.arrived_at, t.scheduled_at) < now() - ${d}::interval
     and not exists (select 1 from incidents i where i.trip_id = t.id and i.legal_hold)`);
+  // AI data: field reports (may name people) and any kept ID photos follow the same period unless under legal hold;
+  // cleared movement advisories too. The AI call audit holds no personal data and is kept for a year.
+  const fieldReports = await db.execute(sql`delete from field_reports r where r.created_at < now() - ${d}::interval
+    and not exists (select 1 from incidents i where (i.id = r.incident_id or (r.trip_id is not null and i.trip_id = r.trip_id)) and i.legal_hold)`);
+  const idImages = await db.execute(sql`delete from ai_images where created_at < now() - ${d}::interval`);
+  await db.execute(sql`delete from movement_advisories where cleared_at is not null and cleared_at < now() - ${d}::interval`);
+  await db.execute(sql`delete from ai_calls where at < now() - interval '365 days'`);
   await db.execute(sql`delete from otp_codes where expires_at < now() - interval '1 day'`);
   await db.execute(sql`delete from sessions where expires_at < now()`);
   await db.execute(sql`delete from passenger_sessions where expires_at < now()`);
   const n = (x: unknown) => (x as { count?: number } | undefined)?.count ?? 0;
-  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs) };
+  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs), fieldReports: n(fieldReports), idImages: n(idImages) };
 }

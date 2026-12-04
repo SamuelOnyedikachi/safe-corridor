@@ -244,6 +244,8 @@ export async function getPassengerPhoneHash(): Promise<string | null> {
 export async function addTravelReport(phone: string, input: {
   name: string; parkId?: string | null; tenantId?: string | null; plate?: string | null;
   travelDate: string; seat?: string | null; nin?: string | null; nokName?: string | null; nokPhone?: string | null; notes?: string | null;
+  /** Trip suggested by ticket snap. Only a hint for the reviewing clerk; the report stays self-reported until they confirm. */
+  tripId?: string | null; aiAssisted?: boolean;
 }) {
   const { encrypt } = await import("./crypto");
   if (!validDate(input.travelDate)) return { error: "Pick a valid travel date." };
@@ -254,6 +256,8 @@ export async function addTravelReport(phone: string, input: {
   if (input.nokPhone && !nokPhone) return { error: "Next-of-kin phone is not a valid Nigerian number." };
   const nin = (input.nin ?? "").replace(/\D/g, "");
   if (input.nin && nin.length !== 11) return { error: "NIN must be 11 digits, or leave it blank." };
+  let tripId: string | null = null;
+  if (input.tripId && /^[0-9a-f-]{36}$/i.test(input.tripId)) tripId = (await db.select({ id: schema.trips.id }).from(schema.trips).where(eq(schema.trips.id, input.tripId)))[0]?.id ?? null;
   const [row] = await db.insert(schema.travelReports).values({
     phoneHash: hmac(phone, "phone"),
     nameEnc: encrypt(name), phoneEnc: encrypt(phone),
@@ -265,6 +269,7 @@ export async function addTravelReport(phone: string, input: {
     plate: input.plate?.trim().toUpperCase().slice(0, 12) || null,
     travelDate: input.travelDate, seat: input.seat?.trim().slice(0, 8) || null,
     notes: input.notes?.trim().slice(0, 400) || null, status: "self_reported",
+    tripId, aiAssisted: !!input.aiAssisted,
   }).returning({ id: schema.travelReports.id });
   return { ok: "Travel recorded. A park or operator clerk will confirm it.", id: row.id };
 }

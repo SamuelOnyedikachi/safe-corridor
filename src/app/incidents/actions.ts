@@ -92,6 +92,11 @@ export async function reportIncident(_: { error?: string; ok?: string; id?: stri
   if (phoneRaw && !phone) return { error: "Reporter phone is not a valid Nigerian number." };
   const r = await inc.raiseManual({ tripId, trigger, reportedBy, description: description || null, reporterPhone: phone, actorUserId: v.user.id });
   await audit(v.user.id, "incident_manual", "incident", r.incident.id, trigger, await clientIp());
+  // When the clerk used "Suggest type (AI)", record what was suggested next to what they chose (the person's choice wins).
+  try {
+    const s = JSON.parse(String(fd.get("aiSuggestion") ?? "") || "null") as { trigger?: string; severity?: string; summary?: string } | null;
+    if (s?.trigger && r.created) await inc.appendEvent(r.incident.id, "ai_triage", v.user.id, `AI suggested ${String(s.trigger).slice(0, 30)} / ${String(s.severity ?? "?").slice(0, 10)}; staff chose ${trigger}.`, { suggested: { trigger: String(s.trigger).slice(0, 30), severity: String(s.severity ?? "").slice(0, 10) }, chosen: trigger });
+  } catch { /* ignore a malformed hint */ }
   revalidatePath("/control"); revalidatePath(`/incidents/${r.incident.id}`); revalidatePath(`/park/trips/${tripId}`);
   return { ok: r.created ? "Incident logged. The control room has it." : "Added to the open incident of this type.", id: r.incident.id };
 }

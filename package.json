@@ -19,6 +19,7 @@
     "user:reset-2fa": "tsx --env-file-if-exists=.env src/db/reset-2fa.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "ai:backfill": "tsx --env-file-if-exists=.env src/db/ai-backfill.ts",
     "shots": "node scripts/shot.mjs",
     "shots:parity": "node scripts/shot-parity.mjs",
     "start:next": "next start -H 0.0.0.0",

@@ -44,5 +44,6 @@ export async function POST(req: Request) {
     applyRoutesToAllOperators: (isSuper(v) || isCentral(v)) && !tenantId,
     ip: await clientIp(),
   });
-  return NextResponse.json(result);
+  const { annotateImport } = await import("@/lib/ai/importMatch");
+  return NextResponse.json(await annotateImport(kind, result, { userId: v.user.id, key: `u:${v.user.id}`, kind: "staff" }, tenantIds));
 }

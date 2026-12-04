@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { Logo } from "@/components/Logo";
 import { TravelForm, PaxAuth, PaxLogout } from "./TravelForm";
+import { aiOn } from "@/lib/ai/config";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My travels" };
@@ -22,10 +23,11 @@ export default async function MyTravelsPage() {
       </main>
     );
   }
-  const [reports, parks, operators] = await Promise.all([
+  const [reports, parks, operators, ticketAi] = await Promise.all([
     myTravelReports(sess.phoneHash),
     db.select({ id: schema.parks.id, name: schema.parks.name, state: schema.parks.state }).from(schema.parks).where(eq(schema.parks.active, true)),
     db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.type, "company")),
+    aiOn("ticketSnap"),
   ]);
   return (
     <main className="mx-auto max-w-2xl space-y-5 p-6">
@@ -33,7 +35,7 @@ export default async function MyTravelsPage() {
       <section className="card p-5">
         <h1 className="text-lg font-semibold">Add a travel</h1>
         <p className="mt-1 text-sm text-ink/60">Use this when you travelled with a park that does not file a manifest here. A clerk will confirm it. Do not add a trip that already has a ticket from the park.</p>
-        <div className="mt-4"><TravelForm parks={parks} operators={operators} /></div>
+        <div className="mt-4"><TravelForm parks={parks} operators={operators} ai={{ ticket: ticketAi }} /></div>
       </section>
       <section className="card overflow-hidden">
         <h2 className="border-b border-black/5 p-4 font-semibold">Your reports</h2>
