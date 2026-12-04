@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
@@ -17,10 +20,11 @@ export const dynamic = "force-dynamic";
 export const metadata = appMetadata("agent");
 const hhmm = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
-export default async function AgentApp({ searchParams }: { searchParams: Promise<{ tab?: string; trip?: string }> }) {
+export default async function AgentApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await getActiveViewer();
   if (!v || !canUseApp(v, "agent")) redirect("/app/agent/login");
   const sp = await searchParams;
+  const paging = await pagingFor(v, sp);
   const tab = sp.tab ?? "trips";
   if (tab === "scan") {
     return <AppShell slug="agent" tab="scan" title="Scan to board"><Card><Scanner action={scanBoard} label="Scan ticket" /></Card></AppShell>;
@@ -57,17 +61,18 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
   const trips = await db.select({ t: schema.trips, r: schema.routes, plate: schema.vehicles.plate, seats: schema.vehicles.seats, n: sql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id})` })
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .where(and(inArray(schema.trips.status, ["scheduled", "boarding", "departed"]), gt(schema.trips.scheduledAt, new Date(Date.now() - 18 * 3_600_000)), tenants ? inArray(schema.trips.tenantId, tenants.length ? tenants : ["00000000-0000-0000-0000-000000000000"]) : undefined))
-    .orderBy(asc(schema.trips.scheduledAt)).limit(40);
+    .orderBy(asc(schema.trips.scheduledAt)).limit(300);
   return (
     <AppShell slug="agent" tab="trips" title="Today's trips">
       {trips.length === 0 && <Empty>No trips boarding.</Empty>}
-      {trips.map(({ t, r, plate, seats, n }) => (
+      {pageSlice(trips, paging).map(({ t, r, plate, seats, n }) => (
         <Link key={t.id} href={`/app/agent?trip=${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="agent-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "boarding" ? "bg-safe/20 text-safe" : "bg-slate2"}`}>{t.status}</span></div>
           <p className="mt-1 text-sm">{r.origin} → {r.destination}</p>
           <p className="text-xs text-snow/50">{hhmm(t.scheduledAt)} WAT · {plate} · {n}/{seats} seats</p>
         </Link>
       ))}
+      <Pagination total={trips.length} page={paging.page} size={paging.size} />
     </AppShell>
   );
 }

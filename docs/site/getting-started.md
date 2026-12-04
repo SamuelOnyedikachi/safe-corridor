@@ -30,3 +30,8 @@ Staff sign in at **Staff sign in** with the username and password their operator
 
 ## Themes {#theme}
 The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock (**Map**) or under **My account → Appearance**. It is saved on this device and on your account.
+
+## Numbers and lists {#drill-down}
+A number that counts items opens the items behind it: on the control room, the dashboard, Reports and most admin pages. Click it to see the exact trips, alarms, vehicles, drivers or parks that make up the count; the filters it applied show above the list, and **Back** returns you to where you were. You only ever see items your role and organisation allow, and passenger names, phones and NINs stay masked as they are everywhere else.
+
+Every list shows 25 rows by default. Use **Per page** under a list to pick 10, 25, 50, 100 or your own number (1–500). The choice is saved to your account, so every list uses it on every device; if you are not signed in it is kept in this browser.

@@ -107,11 +107,15 @@ export async function canReviewTravelReport(v: Viewer, r: { tenantId: string | n
   return false; // agencies do not see self-reports
 }
 
-export interface DirectoryQuery { q?: string; from?: string; to?: string; limit?: number }
+export interface DirectoryQuery {
+  q?: string; from?: string; to?: string; limit?: number; offset?: number;
+  /** Drill-down filters: one operator, boarding status, payment method ("unspecified" = none recorded), fares only, NIN not verified. */
+  operator?: string; status?: string; method?: string; paid?: boolean; nin?: "unverified";
+}
 
 export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string | null) {
   const scope = await directoryScope(v);
-  if (scope.kind === "none") return { error: "Not allowed.", rows: [] as never[] };
+  if (scope.kind === "none") return { error: "Not allowed.", rows: [] as never[], total: 0 };
   const term = (q.q ?? "").trim();
   const today = lagosDate(new Date());
   const from = validDate(q.from ?? "") ? q.from! : addDays(today, -14);
@@ -128,9 +132,16 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
     conds.push(sql`(t.tenant_id in (${tenList}) or t.park_id in (${parkList}) or t.dest_park_id in (${parkList}))`);
   }
   if (scope.kind === "agency" || scope.kind === "incidents") {
-    if (!scope.incidentIds.length) { await audit(v.user.id, "directory_search", "passenger", null, `q=${term || "—"} scope=${scope.kind} n=0`, ip); return { rows: [], scope, from, to }; }
+    if (!scope.incidentIds.length) { await audit(v.user.id, "directory_search", "passenger", null, `q=${term || "—"} scope=${scope.kind} n=0`, ip); return { rows: [], scope, from, to, total: 0 }; }
     conds.push(sql`t.id in (select i.trip_id from incidents i where i.id in (${sql.join(scope.incidentIds.map((id) => sql`${id}::uuid`), sql`, `)}) and i.trip_id is not null)`);
   }
+  // Drill-down filters narrow the list inside the viewer's scope; they never widen it.
+  if (q.operator && /^[0-9a-f-]{36}$/i.test(q.operator)) conds.push(sql`t.tenant_id = ${q.operator}::uuid`);
+  if (q.status && ["booked", "boarded", "no_show", "cancelled"].includes(q.status)) conds.push(sql`p.boarding_status::text = ${q.status}`);
+  else if (q.paid || q.method) conds.push(sql`p.boarding_status in ('booked','boarded')`);
+  if (q.method) conds.push(q.method === "unspecified" ? sql`p.payment_method is null` : sql`p.payment_method = ${q.method}`);
+  if (q.paid) conds.push(sql`p.fare_paid_kobo is not null`);
+  if (q.nin === "unverified") conds.push(sql`p.nin_verified = false and p.boarding_status <> 'no_show'`);
   // NIN search: exact 11 digits, matched by HMAC (no decryption needed).
   const ninTerm = /^\d{11}$/.test(term) ? hmac(term, "nin") : null;
   if (ninTerm) conds.push(sql`p.nin_hash = ${ninTerm}`);
@@ -145,7 +156,7 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
     join vehicles v on v.id = t.vehicle_id
     where ${sql.join(conds, sql` and `)}
     order by t.scheduled_at desc
-    limit ${q.limit ?? 50}`);
+    limit 5000`);
   // Filter by search term after decrypting — names are encrypted, so we cannot WHERE on them.
   // Phone search uses the hash. Name search is post-filter on this page of results (period-scoped).
   const phoneHash = term && normalizeNgPhone(term) ? hmac(normalizeNgPhone(term)!, "phone") : null;
@@ -158,11 +169,13 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
       const name = decrypt(String(r.name_enc));
       return name.toLowerCase().includes(term.toLowerCase());
     } catch { return false; }
-  }).slice(0, q.limit ?? 50);
+  });
+  const total = filtered.length;
+  const pageRows = filtered.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 50));
   await audit(v.user.id, "directory_search", "passenger", null, `q=${ninTerm ? "nin:•••" : term || "—"} ${from}..${to} scope=${scope.kind} n=${filtered.length}`, ip);
   return {
-    scope, from, to,
-    rows: filtered.map((r) => {
+    scope, from, to, total,
+    rows: pageRows.map((r) => {
       let name = "—", phone: string | null = null;
       try { name = decrypt(String(r.name_enc)); } catch { /* */ }
       try { phone = r.phone_enc ? decrypt(String(r.phone_enc)) : null; } catch { /* */ }

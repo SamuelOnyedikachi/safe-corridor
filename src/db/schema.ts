@@ -851,7 +851,9 @@ export const aiChatSessions = pgTable("ai_chat_sessions", {
 }, (t) => [index("ai_chat_sessions_user").on(t.userId, t.updatedAt)]);
 export type CopilotLink = { href: string; label: string };
 export type CopilotResult = { tool: string; title: string; summary: string; total: number; columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: CopilotLink | null; kind?: "metric" | "list" | "error"; partial?: boolean; spec?: unknown; bars?: number[] };
-export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; more?: CopilotResult[]; steps?: string[]; refused?: boolean };
+export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; more?: CopilotResult[]; steps?: string[]; refused?: boolean; area?: CopilotArea };
+/** A map area attached to a chat (Query area → Ask AI / Open in AI chat). The summary holds counts only, no personal data. */
+export type CopilotArea = { input: unknown; label: string; size: string; summary: string };
 
 export const aiImages = pgTable("ai_images", {
   id: uuid("id").primaryKey().defaultRandom(),

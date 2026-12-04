@@ -206,6 +206,12 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   }, [drawDynamic]);
 
   const sel = feed.vehicles.find((v) => v.id === selected) ?? null;
+  // Nearest landmark starts from the selected vehicle (its position when it was picked).
+  const toolFocus = useMemo(() => {
+    if (!sel) return null;
+    const pos = positionOf(sel, sel.status === "boarding" ? 0 : anims.current.get(sel.id)?.shown ?? sel.progress);
+    return pos ? { label: `${sel.plate || "Vehicle"} · ${sel.operator}`, at: pos.p } : null;
+  }, [sel?.id, positionOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const selShown = useCallback(() => (selected ? anims.current.get(selected)?.shown ?? null : null), [selected]);
 
   const flyToVehicle = useCallback((id: string) => {
@@ -247,8 +253,9 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     <div className="sc-live fixed inset-0 overflow-hidden bg-deep text-snow">
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
-      {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} />}
-      <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} />
+      {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} bottom={104} smart={signedIn} focus={toolFocus}
+        onItem={(it) => { if ((it.type === "trip" || it.type === "private") && feedRef.current.vehicles.some((x) => x.id === it.id)) { setSelected(it.id); flyToVehicle(it.id); return true; } }} />}
+      <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} onVehicle={(id) => { setSelected(id); flyToVehicle(id); }} />
       {sel && (
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}
           onRoute={() => fit(feed.routes[sel.routeId]?.path ?? [])} onClose={() => { setSelected(null); setFollow(false); }} />

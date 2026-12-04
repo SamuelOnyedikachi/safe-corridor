@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { resolveRegion } from "@/lib/ngGeo";
+import type { Area } from "@/lib/area/geometry";
 
 export const ENTITIES = ["vehicles", "drivers", "routes", "operators", "parks", "trips", "incidents", "settlements", "private_trips", "landmarks", "ambulance_jobs", "ambulance_providers"] as const;
 export type Entity = (typeof ENTITIES)[number];
@@ -141,7 +142,13 @@ export const MetricSpecSchema = z.object({
   top: z.boolean().optional().catch(undefined),
   filters: z.object({ operator: str, route: str, status: str, type: str, severity: str, region: str, kind: str, vehicle: str }).partial().optional().catch(undefined),
 });
-export type MetricSpec = { entity: Entity; measure: string; groupBy?: string; period?: MPeriod; order: "desc" | "asc"; limit: number; compare?: boolean; top?: boolean; filters: Partial<Record<"operator" | "route" | "status" | "type" | "severity" | "region" | "kind" | "vehicle", string>> };
+export type MetricSpec = { entity: Entity; measure: string; groupBy?: string; period?: MPeriod; order: "desc" | "asc"; limit: number; compare?: boolean; top?: boolean; filters: Partial<Record<"operator" | "route" | "status" | "type" | "severity" | "region" | "kind" | "vehicle", string>>
+  /**
+   * Geometry filter: a drawn map area (validated by normalizeArea). Never read from the model's arguments: the server
+   * attaches it from the chat's area context, and metricsQuery turns it into fixed SQL with bound parameters.
+   */
+  area?: Area;
+};
 
 const key = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
 

@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { requireViewer } from "@/lib/guard";
 import { canAdminister } from "@/lib/permissions";
 import { AdminPage, Panel, Badge, Empty } from "@/components/admin/ui";
@@ -44,15 +47,17 @@ function Row({ p }: { p: DupPair }) {
 }
 
 /** Likely duplicates found locally (plates, hashes, character similarity). Every decision is made by an admin and audited. */
-export default async function DuplicatesPage() {
+export default async function DuplicatesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => canAdminister(x), "/admin/duplicates");
   if (!(await aiOn("duplicates"))) return <AdminPage v={v} active="/admin/duplicates" title="Duplicates"><Panel><p className="text-sm text-snow/60">Duplicate detection is off.</p></Panel></AdminPage>;
   const d = await findDuplicates(v);
+  const sp = await searchParams;
+  const pgs = { vehicle: await pagingFor(v, sp, "vehicle"), driver: await pagingFor(v, sp, "driver"), passenger: await pagingFor(v, sp, "passenger") };
   return (
     <AdminPage v={v} active="/admin/duplicates" title="Possible duplicates">
       {(["vehicle", "driver", "passenger"] as const).map((k) => (
         <Panel key={k} title={TITLE[k]} info={k === "passenger" ? { text: "Manifests are legal records, so passengers are never merged. Link the same person or mark a double entry as a no-show.", doc: "ai-assistant#duplicates" } : undefined}>
-          {d[k].length === 0 ? <Empty>No likely duplicates.</Empty> : <ul className="space-y-2">{d[k].map((p) => <Row key={`${p.aId}-${p.bId}`} p={p} />)}</ul>}
+          {d[k].length === 0 ? <Empty>No likely duplicates.</Empty> : <><ul className="space-y-2">{pageSlice(d[k], pgs[k]).map((p) => <Row key={`${p.aId}-${p.bId}`} p={p} />)}</ul><Pagination name={k} total={d[k].length} page={pgs[k].page} size={pgs[k].size} className="mt-3" /></>}
         </Panel>
       ))}
     </AdminPage>

@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
@@ -18,9 +21,10 @@ import { aiFlags } from "@/lib/ai/config";
 export const dynamic = "force-dynamic";
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
-export default async function BoardingPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BoardingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const v = await requireViewer(undefined, `/park/trips/${id}`);
+  const paging = await pagingFor(v, await searchParams);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db.select({ t: schema.trips, r: schema.routes, veh: schema.vehicles, tenant: schema.tenants, driver: schema.users.displayName }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
@@ -58,16 +62,16 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
           const fare = row.t.fareKobo ?? row.r.fareKobo;
           return (
             <section className="grid gap-3 sm:grid-cols-4">
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{boarded.length}</div><div className="text-xs text-snow/50">Passengers</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular"><a href="#manifest" data-drill="" className="hover:text-mint hover:underline">{boarded.length}</a></div><div className="text-xs text-snow/50">Passengers</div></div>
               <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{Math.max(0, row.veh.seats - boarded.length)}</div><div className="text-xs text-snow/50">Seats left</div></div>
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(revenue)}</div><div className="text-xs text-snow/50">Revenue</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular"><a href="#manifest" data-drill="" className="hover:text-mint hover:underline">{formatNaira(revenue)}</a></div><div className="text-xs text-snow/50">Revenue</div></div>
               <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(fare)}</div><div className="text-xs text-snow/50">Trip fare</div></div>
             </section>
           );
         })()}
         {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
-        <section className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} modes={modes} /></section>
+        <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
       </main>
     </div>
   );

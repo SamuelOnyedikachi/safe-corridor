@@ -6,7 +6,7 @@ import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { TOWNS } from "@/lib/towns";
 import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
 import type { LngLat } from "./track";
-import { Radar } from "lucide-react";
+import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Route as RouteIcon } from "lucide-react";
 import { MessagesButton } from "@/components/messages/MessagesButton";
 
 export type MapStyle = "dark" | "light" | "osm";
@@ -203,7 +203,81 @@ function Widget({ id, title, icon, badge, state, children }: { id: string; title
   );
 }
 
-export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void }) {
+type NetView = { kind: "onroad" | "today" | "arrived" | "boarding" | "operators" } | { kind: "operator"; name: string };
+const NET_LABEL = { onroad: "On the road", today: "Trips today", arrived: "Arrived today", boarding: "Boarding at parks", operators: "Operators" } as const;
+
+/** Network now: each number opens the vehicles behind it; Operators opens operators, then their vehicles. A back chevron steps out. */
+export function NetworkNow({ feed, onVehicle }: { feed: Feed; onVehicle?: (id: string) => void }) {
+  const [stack, setStack] = useState<NetView[]>([]);
+  const view = stack[stack.length - 1] ?? null;
+  const push = (v: NetView) => setStack((s) => [...s, v]);
+  const back = () => setStack((s) => s.slice(0, -1));
+  const vs = feed.vehicles;
+  const of = (v: NetView): FeedVehicle[] =>
+    v.kind === "onroad" ? vs.filter((x) => x.status === "on_route" || x.status === "delayed")
+    : v.kind === "arrived" ? vs.filter((x) => x.status === "arrived")
+    : v.kind === "boarding" ? vs.filter((x) => x.status === "boarding")
+    : v.kind === "operator" ? vs.filter((x) => !x.private && x.operator === v.name)
+    : v.kind === "today" ? vs : [];
+  const operators = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of feed.vehicles) if (!x.private) m.set(x.operator, (m.get(x.operator) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [feed.vehicles]);
+  const tiles: [Exclude<NetView["kind"], "operator">, number, ReactNode][] = [
+    ["onroad", feed.stats.onRoad, <Navigation key="i" />], ["today", feed.stats.tripsToday, <RouteIcon key="i" />],
+    ["arrived", feed.stats.arrivedToday, <CircleCheck key="i" />], ["operators", feed.stats.operators, <Building2 key="i" />],
+  ];
+  if (!view) return (
+    <div className="grid grid-cols-2 gap-2" data-testid="net-now">
+      {tiles.map(([k, n, ic]) => (
+        <button key={k} onClick={() => push({ kind: k })} className="group rounded-xl bg-fg/[.04] px-3 py-2 text-left ring-1 ring-transparent hover:bg-fg/[.07] hover:ring-mint/30" data-testid="net-stat" aria-label={`${NET_LABEL[k]}: ${n}. Show list`}>
+          <div className="flex items-center justify-between"><span className="tabular text-xl font-semibold">{Number(n).toLocaleString("en-NG")}</span><span className="sc-ico sc-ico-sm text-snow/60 group-hover:text-snow">{ic}</span></div>
+          <div className="text-[11px] text-snow/50">{NET_LABEL[k]}</div>
+        </button>
+      ))}
+      <button onClick={() => push({ kind: "boarding" })} className="group col-span-2 flex items-center justify-between rounded-xl bg-fg/[.04] px-3 py-2 text-[12px] hover:bg-fg/[.07]" data-testid="net-stat">
+        <span className="flex items-center gap-2 text-snow/60"><span className="sc-ico sc-ico-sm"><Clock3 /></span>Boarding at parks</span><span className="flex items-center gap-1"><b className="tabular">{feed.stats.boarding}</b><ChevronRight className="h-3.5 w-3.5 text-snow/40" /></span>
+      </button>
+    </div>
+  );
+  const title = view.kind === "operator" ? view.name : NET_LABEL[view.kind];
+  const list = view.kind === "operators" ? null : of(view);
+  const total = view.kind === "today" ? feed.stats.tripsToday : view.kind === "arrived" ? feed.stats.arrivedToday : null;
+  return (
+    <div data-testid="net-list">
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <button onClick={back} className="grid h-7 w-7 place-items-center rounded-lg text-snow/70 hover:bg-fg/10 hover:text-snow" aria-label="Back" data-testid="net-back"><ArrowLeft className="h-4 w-4" /></button>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{title}</span>
+        <span className="tabular text-[12px] text-snow/50">{list ? list.length : operators.length}</span>
+      </div>
+      {view.kind === "operators" ? (
+        operators.length ? <ul className="max-h-[42vh] space-y-0.5 overflow-y-auto">
+          {operators.map(([name, n]) => (
+            <li key={name}><button onClick={() => push({ kind: "operator", name })} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[13px] hover:bg-fg/5" data-testid="net-row">
+              <span className="sc-ico sc-ico-sm text-snow/60"><Building2 /></span><span className="min-w-0 flex-1 truncate">{name}</span><b className="tabular text-snow/70">{n}</b><ChevronRight className="h-3.5 w-3.5 text-snow/35" />
+            </button></li>
+          ))}
+        </ul> : <p className="text-[12.5px] text-snow/50">No operators on the map right now.</p>
+      ) : list && list.length ? (
+        <ul className="max-h-[42vh] space-y-0.5 overflow-y-auto">
+          {list.map((v) => {
+            const c = STATUS_COLOR[v.state && v.state !== "ok" ? v.state : v.status];
+            return (
+              <li key={v.id}><button onClick={() => onVehicle?.(v.id)} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5" data-testid="net-row">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c }} />
+                <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{v.private ? "Private car" : v.plate}<span className="font-normal text-snow/50"> · {v.private ? "Private trip" : v.operator}</span></span><span className="block truncate text-[11px] text-snow/50">{v.origin} → {v.destination} · {v.state === "alert" ? "Alarm" : v.state === "stale" ? "Signal lost" : STATUS_LABEL[v.status]}</span></span>
+              </button></li>
+            );
+          })}
+        </ul>
+      ) : <p className="text-[12.5px] text-snow/50">None on the map right now.</p>}
+      {list && total != null && total > list.length && <p className="mt-1.5 text-[11px] text-snow/45">{list.length} of {total.toLocaleString("en-NG")} are on the map now.</p>}
+    </div>
+  );
+}
+
+export function Widgets({ feed, state, onRoute, onPlace, onVehicle }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void; onVehicle?: (id: string) => void }) {
   if (!state.ready) return null;
   const shown = WIDGETS.filter((w) => !state.closed.includes(w.id));
   if (!shown.length) return null;
@@ -214,14 +288,7 @@ export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: 
       {shown.map((w) => (
         <div key={w.id} className="pointer-events-auto">
           <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
-            {w.id === "stats" && (
-              <div className="grid grid-cols-2 gap-2">
-                {[["On the road", feed.stats.onRoad], ["Trips today", feed.stats.tripsToday], ["Arrived today", feed.stats.arrivedToday], ["Operators", feed.stats.operators]].map(([l, n]) => (
-                  <div key={l as string} className="rounded-xl bg-fg/[.04] px-3 py-2"><div className="tabular text-xl font-semibold">{Number(n).toLocaleString("en-NG")}</div><div className="text-[11px] text-snow/50">{l}</div></div>
-                ))}
-                <div className="col-span-2 flex items-center justify-between rounded-xl bg-fg/[.04] px-3 py-2 text-[12px]"><span className="text-snow/60">Boarding at parks</span><b className="tabular">{feed.stats.boarding}</b></div>
-              </div>
-            )}
+            {w.id === "stats" && <NetworkNow feed={feed} onVehicle={onVehicle} />}
             {w.id === "busiest" && (feed.busiest.length ? (
               <ol className="space-y-1">
                 {feed.busiest.slice(0, 5).map((b, k) => (

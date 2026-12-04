@@ -1,3 +1,7 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
+import { DrillNumber } from "@/components/ui/Drill";
 import { and, asc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -12,7 +16,6 @@ import { LandmarkIcon } from "@/components/LandmarkIcon";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Landmarks" };
 const KINDS = Object.entries(LANDMARK_KINDS);
-const PAGE = 100;
 
 function Fields({ l }: { l?: typeof schema.landmarks.$inferSelect }) {
   return (<>
@@ -28,24 +31,27 @@ function Fields({ l }: { l?: typeof schema.landmarks.$inferSelect }) {
   </>);
 }
 
-export default async function LandmarksPage({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; page?: string }> }) {
+export default async function LandmarksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(canManageAdvisories, "/admin/landmarks");
-  const { q = "", kind = "", page = "1" } = await searchParams;
-  const p = Math.max(1, Number(page) || 1);
+  const sp = await searchParams;
+  const { q = "", kind = "" } = sp;
+  const paging = await pagingFor(v, sp);
   const where: SQL[] = [];
   if (kind && kind in LANDMARK_KINDS) where.push(eq(schema.landmarks.kind, kind));
   if (q) where.push(or(ilike(schema.landmarks.name, `%${q}%`), ilike(schema.landmarks.state, `%${q}%`))!);
+  if (sp.demo === "1") where.push(eq(schema.landmarks.isDemo, true));
   const w = where.length ? and(...where) : undefined;
-  const [rows, [{ n }], counts] = await Promise.all([
-    db.select().from(schema.landmarks).where(w).orderBy(asc(schema.landmarks.state), asc(schema.landmarks.name)).limit(PAGE).offset((p - 1) * PAGE),
+  const [[{ n }], counts] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(schema.landmarks).where(w),
     db.select({ kind: schema.landmarks.kind, demo: schema.landmarks.isDemo, status: schema.landmarks.reviewStatus, n: sql<number>`count(*)::int` }).from(schema.landmarks).groupBy(schema.landmarks.kind, schema.landmarks.isDemo, schema.landmarks.reviewStatus),
   ]);
+  const pg = fitPage(paging, n);
+  const rows = await db.select().from(schema.landmarks).where(w).orderBy(asc(schema.landmarks.state), asc(schema.landmarks.name)).limit(pg.size).offset(pg.offset);
   const pendingN = counts.filter((c) => c.status === "pending").reduce((s, c) => s + c.n, 0);
   const demoN = counts.filter((c) => c.demo).reduce((s, c) => s + c.n, 0);
   return (
     <AdminPage v={v} active="/admin/landmarks" title="Landmarks" actions={<a href="/admin/landmarks/review" className="btn btn-ghost btn-sm">Review queue{pendingN ? ` · ${pendingN}` : ""}</a>}>
-      {demoN > 0 && <p className="mb-4 rounded-lg bg-amber/10 px-3 py-2 text-sm text-amber ring-1 ring-amber/30">{demoN} simulated landmarks loaded. Replace them with real OpenStreetMap places: <code>npm run landmarks:import -- --apply</code>.</p>}
+      {demoN > 0 && <p className="mb-4 rounded-lg bg-amber/10 px-3 py-2 text-sm text-amber ring-1 ring-amber/30"><DrillNumber href="/admin/landmarks?demo=1">{demoN}</DrillNumber> simulated landmarks loaded. Replace them with real OpenStreetMap places: <code>npm run landmarks:import -- --apply</code>.</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Add a landmark">
           <ActionForm action={createLandmark} resetOnOk className="grid gap-3 sm:grid-cols-3"><Fields /><div className="sm:col-span-3"><button className="btn btn-mint btn-sm">Add landmark</button></div></ActionForm>
@@ -91,12 +97,7 @@ export default async function LandmarksPage({ searchParams }: { searchParams: Pr
             ))}
           </div>
         )}
-        {n > PAGE && (
-          <div className="mt-3 flex justify-between text-sm">
-            {p > 1 ? <a className="underline" href={`?q=${encodeURIComponent(q)}&kind=${kind}&page=${p - 1}`}>Previous</a> : <span />}
-            {p * PAGE < n ? <a className="underline" href={`?q=${encodeURIComponent(q)}&kind=${kind}&page=${p + 1}`}>Next</a> : <span />}
-          </div>
-        )}
+        <Pagination total={n} page={pg.page} size={pg.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

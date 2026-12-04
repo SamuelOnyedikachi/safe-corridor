@@ -1,3 +1,8 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { DrillNumber } from "@/components/ui/Drill";
+import { drillHref } from "@/lib/drill";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { asc, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -12,10 +17,12 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisations" };
 const ROOM: Record<string, string> = { own: "Own control room", central: "Central 24/7 room", auto: "Own room if it has control staff" };
 
-export default async function OrgsPage({ searchParams }: { searchParams: Promise<{ q?: string; type?: string }> }) {
+export default async function OrgsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(canAdminister, "/admin/orgs");
   const ids = adminTenantIds(v);
-  const { q = "", type = "" } = await searchParams;
+  const sp = await searchParams;
+  const { q = "", type = "" } = sp;
+  const paging = await pagingFor(v, sp);
   const rows = await db.select({
     t: schema.tenants,
     staff: sql<number>`(select count(distinct m.user_id)::int from memberships m where m.tenant_id = ${schema.tenants.id} and m.role <> 'driver')`,
@@ -44,16 +51,17 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
         {list.length === 0 ? <Empty>No organisations match.</Empty> : (
           <div className="overflow-x-auto"><table className="sc-table">
             <thead><tr><th>Name</th><th>Type</th><th>Alarms</th><th>Staff</th><th>Drivers</th><th>Vehicles</th><th>Status</th></tr></thead>
-            <tbody>{list.map(({ t, staff, drivers, vehicles }) => (
+            <tbody>{pageSlice(list, paging).map(({ t, staff, drivers, vehicles }) => (
               <tr key={t.id}>
                 <td><Link href={`/admin/orgs/${t.id}`} className="font-medium hover:underline">{t.name}</Link>{t.isDemo && <span className="ml-2"><Badge tone="info">sample</Badge></span>}<div className="text-xs text-snow/45">{t.state ?? "—"}{t.phone ? ` · ${t.phone}` : ""}</div></td>
                 <td className="text-snow/70">{TYPE_LABEL[t.type]}</td>
                 <td className="text-xs text-snow/60">{t.type === "agency" || t.type === "platform" ? "—" : ROOM[t.controlRoom] ?? t.controlRoom}</td>
-                <td className="tabular">{staff}</td><td className="tabular">{drivers}</td><td className="tabular">{vehicles}</td>
+                <td><DrillNumber value={staff} href={`/admin/staff?org=${t.id}`}>{staff}</DrillNumber></td><td><DrillNumber value={drivers} href={drillHref("drivers", { operator: t.id })}>{drivers}</DrillNumber></td><td><DrillNumber value={vehicles} href={drillHref("vehicles", { operator: t.id })}>{vehicles}</DrillNumber></td>
                 <td>{t.status === "active" ? <Badge tone="ok">active</Badge> : <Badge tone="bad">suspended</Badge>}</td>
               </tr>))}</tbody>
           </table></div>
         )}
+        <Pagination total={list.length} page={paging.page} size={paging.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { redirect } from "next/navigation";
 import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -14,10 +17,12 @@ export const metadata = appMetadata("park");
 const hhmm = (d: Date | null) => d ? new Intl.DateTimeFormat("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d) : "—";
 
 /** Destination park: vehicles heading here and arrived, passengers scanned out (disembarked). */
-export default async function ParkApp({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function ParkApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await getActiveViewer();
   if (!v || !canUseApp(v, "park")) redirect("/app/park/login");
-  const tab = (await searchParams).tab ?? "arrivals";
+  const sp = await searchParams;
+  const tab = sp.tab ?? "arrivals";
+  const paging = await pagingFor(v, sp);
   if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
   if (tab === "me") {
     return (
@@ -38,12 +43,12 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
     n: sql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id} and p.boarding_status <> 'no_show')`,
     out: sql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id} and p.disembarked_at is not null)` })
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
-    .where(and(inArray(schema.trips.status, ["departed", "arrived"]), gt(schema.trips.scheduledAt, new Date(Date.now() - 36 * 3_600_000)), scope)).orderBy(desc(schema.trips.scheduledAt)).limit(40);
+    .where(and(inArray(schema.trips.status, ["departed", "arrived"]), gt(schema.trips.scheduledAt, new Date(Date.now() - 36 * 3_600_000)), scope)).orderBy(desc(schema.trips.scheduledAt)).limit(300);
   return (
     <AppShell slug="park" tab="arrivals" title="Arrivals">
       <AutoRefresh seconds={20} />
       {trips.length === 0 && <Empty>No vehicles on the way.</Empty>}
-      {trips.map(({ t, r, plate, op, n, out }) => (
+      {pageSlice(trips, paging).map(({ t, r, plate, op, n, out }) => (
         <div key={t.id} className="rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="park-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "arrived" ? "bg-safe/20 text-safe" : "bg-amber/20 text-amber"}`}>{t.status === "departed" ? `on the way · ${Math.round((t.progress ?? 0) * 100)}%` : `arrived ${hhmm(t.arrivedAt)}`}</span></div>
           <p className="mt-1 text-sm">{r.origin} → {r.destination}</p>
@@ -53,6 +58,7 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
           {t.status === "departed" && <form action={parkArrive.bind(null, t.id)} className="mt-2"><button className="btn btn-mint w-full">Mark arrived</button></form>}
         </div>
       ))}
+      <Pagination total={trips.length} page={paging.page} size={paging.size} />
     </AppShell>
   );
 }

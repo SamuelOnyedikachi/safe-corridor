@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { InfoTip } from "@/components/ui/Tooltip";
 import { getPassengerSession, myTravelReports } from "@/lib/directory";
 import { decrypt } from "@/lib/crypto";
@@ -10,8 +13,9 @@ import { aiOn } from "@/lib/ai/config";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My travels" };
 
-export default async function MyTravelsPage() {
+export default async function MyTravelsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sess = await getPassengerSession();
+  const paging = await pagingFor(null, await searchParams);
   if (!sess) {
     return (
       <main className="mx-auto max-w-md p-6">
@@ -39,7 +43,7 @@ export default async function MyTravelsPage() {
       <section className="card overflow-hidden">
         <h2 className="border-b border-fg/5 p-4 font-semibold">Your reports</h2>
         <ul>
-          {reports.map((r) => {
+          {pageSlice(reports, paging).map((r) => {
             let name = "";
             try { name = decrypt(r.nameEnc); } catch { /* */ }
             return (
@@ -53,6 +57,7 @@ export default async function MyTravelsPage() {
           })}
           {reports.length === 0 && <li className="p-6 text-center text-snow/50">No travels added yet.</li>}
         </ul>
+        <div className="px-4 pb-4"><Pagination total={reports.length} page={paging.page} size={paging.size} /></div>
       </section>
     </main>
   );

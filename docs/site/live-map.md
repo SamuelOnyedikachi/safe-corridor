@@ -16,15 +16,29 @@ The public map is deliberately delayed and shows town-level positions only, so i
 **Map** in the dock switches Night, Day and OSM. The style also sets the site theme. If the company map cannot load, the public OpenStreetMap tiles are used and a note says so.
 
 ## Widgets {#widgets}
-**Widgets** in the dock turns the Network now, Busiest corridors and Advisories panels on or off. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.
+**Widgets** in the dock turns the Network now, Busiest corridors and Advisories panels on or off. Tap a Network now number to list the vehicles behind it (Operators lists operators, then each one's vehicles); the back arrow steps out, and tapping a vehicle selects it on the map. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.
 
 ## Filters {#filters}
 **Filters** limits the map by operator, vehicle kind and status, and shows or hides advisories.
 
 ## Drawing tools {#draw-tools}
-The vertical toolbar (select, line, circle, polygon, freehand, text, markers, measure) is only for roles the super admin chooses; it is off for everyone by default and never shown to signed-out visitors. Circles are set by dragging from the centre to the edge. Drawings are for your own view and export.
+The vertical toolbar (select, line, circle, polygon, freehand, text, markers, measure, and for staff query area and nearest landmark) is only for roles the super admin chooses; it is off for everyone by default and never shown to signed-out visitors. Circles are set by dragging from the centre to the edge. Drawings are for your own view and export.
 
-Tool prompts, in short: **Select** lets you click a shape and drag its handles (white handles move a point, small handles add one; Delete removes). **Line** and **Polygon**: click points, then Enter or double-click to finish; Esc cancels and Backspace removes the last point. **Circle**: drag from the centre to the radius, then edit with the centre and edge handles. **Freehand**: hold and draw. **Text** and **Marker**: choose the label or marker, then click the map. **Measure** and **Measure area**: click points and double-click to finish; Esc clears. Area boundaries (state, LGA) come from OCHA COD-AB (CC BY-IGO), simplified.
+Tool prompts, in short: **Select** lets you click a shape and drag its handles (white handles move a point, small handles add one; Delete removes). **Line** and **Polygon**: click points, then Enter or double-click to finish; Esc cancels and Backspace removes the last point. **Circle**: drag from the centre to the radius, then edit with the centre and edge handles. **Freehand**: hold and draw. **Text** and **Marker**: choose the label or marker, then click the map. **Measure** and **Measure area**: see [Measurements](#measurements). Area boundaries (state, LGA) come from OCHA COD-AB (CC BY-IGO), simplified.
+
+## Measurements {#measurements}
+**Measure** (distance) and **Measure area**: click points, then double-click or Enter to keep the measurement. Kept measurements stay on the map, so you can have several at once; the panel lists them with **Query**, remove (×) and **Clear all**. Esc cancels only the one you are drawing. Distance lines and their labels are dark on the Day map and amber on the Night map, and recolour when you switch styles. Measure area keeps the colour you pick from the palette; that colour is not changed by the map style, though a contrasting outline and label halo keep it readable. Measurements are saved in your browser.
+
+## Nearest landmark {#nearest-landmark}
+Staff only. Select a vehicle, or pick the tool and click a map item or any point, to list the closest approved landmarks with straight-line distances. Filter by kind (police, FRSC, hospitals, health centres, fuel, motor parks, government, schools, churches, mosques) or search by name; click a result to fly to it.
+
+## Query area {#query-area}
+Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances and landmarks. You only see what your role and organisation may see: private trips are central and super admin only, passenger lists need manifest access, phone and NIN are masked, and opening the passenger list is recorded in the audit log.
+
+**Ask AI** answers questions about the area from the same scoped data; **Open in AI chat** continues in the assistant with the area pinned to the chat. The assistant never runs its own database queries.
+
+## Compact toolbar {#compact-toolbar}
+On short screens the toolbar groups related tools (Draw, Annotate, Measure, Analyse) into one button each. The button shows the last tool you used; click it (or press Enter) to open the group to the side, and Esc to close. Tool shortcuts keep working. The toolbar never runs past the map's free height.
 
 ## Advisories and risk zones {#advisories}
 Live advisories (road closures, floods, security) and standing risk zones are drawn on the map. Public advisories show a rough location only. See [Map data](/docs/map-data).

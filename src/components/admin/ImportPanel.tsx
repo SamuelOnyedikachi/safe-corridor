@@ -1,4 +1,7 @@
 "use client";
+import { Pagination } from "@/components/ui/Pagination";
+import { useClientPaging } from "@/lib/client/pageSize";
+import { pageSlice } from "@/lib/paging";
 import { InfoTip } from "@/components/ui/Tooltip";
 import { useState, useTransition } from "react";
 import type { ImportKind, ImportResult } from "@/lib/import/kinds";
@@ -7,6 +10,7 @@ import { TEMPLATES } from "@/lib/import/kinds";
 export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: string }) {
   const t = TEMPLATES[kind];
   const [file, setFile] = useState<File | null>(null);
+  const pg = useClientPaging();
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -49,7 +53,7 @@ export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: s
             <table className="sc-table w-full">
               <thead><tr><th>Row</th><th>Action</th><th>Key</th><th>Note</th></tr></thead>
               <tbody>
-                {result.preview.map((r, i) => (
+                {pageSlice(result.preview, { page: pg.page, size: pg.size, offset: 0 }).map((r, i) => (
                   <tr key={i} className={r.action === "error" ? "text-alert" : r.action === "update" ? "text-amber" : ""}>
                     <td className="tabular">{r.row}</td><td>{r.action}</td><td>{r.key}</td><td>{r.message ?? ""}</td>
                   </tr>
@@ -57,6 +61,7 @@ export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: s
               </tbody>
             </table>
           </div>
+          <Pagination total={result.preview.length} page={pg.page} size={pg.size} onPage={pg.setPage} onSize={pg.setSize} />
           {result.dryRun && result.errors === 0 && (result.created + result.updated > 0) && (
             <button type="button" className="btn btn-mint" disabled={pending} onClick={() => post(true)}>Commit import</button>
           )}

@@ -1,3 +1,7 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
+import { DrillNumber } from "@/components/ui/Drill";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
@@ -15,11 +19,12 @@ import { StatePicker, StateMultiPicker } from "@/components/geo/StatePicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisation" };
 
-export default async function OrgPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OrgPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const v = await requireViewer(canAdminister, `/admin/orgs/${id}`);
   if (!canAdminTenant(v, id)) notFound();
+  const paging = await pagingFor(v, await searchParams, "people");
   const pmin = (await getVerificationSettings()).minLevel;
   const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
   if (!t) notFound();
@@ -77,13 +82,14 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
             </ActionForm>
           </Panel>
         )}
-        <Panel title={`People (${staff.length})`} right={<Link href={`/admin/staff?org=${t.id}`} className="text-xs underline">Manage on Staff accounts</Link>}>
+        <Panel title="People" hint={<DrillNumber href={`/admin/staff?org=${t.id}`}>{staff.length}</DrillNumber>} right={<Link href={`/admin/staff?org=${t.id}`} className="text-xs underline">Manage on Staff accounts</Link>}>
           <ul className="divide-y divide-fg/5 text-sm">
-            {staff.slice(0, 30).map(({ u, role }) => (
+            {pageSlice(staff, paging).map(({ u, role }) => (
               <li key={u.id + role} className="flex items-center gap-2 py-2"><span className="font-medium">{u.displayName}</span><span className="text-snow/45">@{u.username}</span><span className="ml-auto"><Badge tone={u.status === "active" ? "mute" : "bad"}>{ROLE_LABEL[role]}{u.status !== "active" ? ` · ${u.status}` : ""}</Badge></span></li>
             ))}
             {staff.length === 0 && <li className="py-3 text-snow/45">Nobody yet.</li>}
           </ul>
+          <Pagination name="people" total={staff.length} page={paging.page} size={paging.size} className="mt-3" />
         </Panel>
         {v.isSuperAdmin && t.type !== "platform" && (
           <Panel title={t.status === "active" ? "Suspend organisation" : "Reactivate organisation"}>

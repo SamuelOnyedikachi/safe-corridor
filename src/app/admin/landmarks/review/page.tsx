@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
 import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -12,25 +15,26 @@ import { approveLandmark, bulkApproveLandmarks, importOsmSnapshot, rejectLandmar
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Landmark review" };
 const KINDS = Object.entries(LANDMARK_KINDS);
-const PAGE = 40;
 const osmUrl = (id: string) => `https://www.openstreetmap.org/${id}`;
 
 /**
  * Review queue for imported places. Health facilities always wait here; possible duplicates too. The suggestion (rules or AI)
  * pre-fills the form, the source name and tags are shown beside it, and nothing is shown on alerts until an admin approves.
  */
-export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ kind?: string; status?: string; page?: string }> }) {
+export default async function ReviewPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(canManageAdvisories, "/admin/landmarks/review");
-  const { kind = "", status = "pending", page = "1" } = await searchParams;
-  const p = Math.max(1, Number(page) || 1);
+  const sp = await searchParams;
+  const { kind = "", status = "pending" } = sp;
+  const paging = await pagingFor(v, sp);
   const where: SQL[] = [eq(schema.landmarks.reviewStatus, ["pending", "approved", "rejected"].includes(status) ? status : "pending")];
   if (kind && kind in LANDMARK_KINDS) where.push(eq(schema.landmarks.kind, kind));
   const w = and(...where);
-  const [rows, [{ n }], counts] = await Promise.all([
-    db.select().from(schema.landmarks).where(w).orderBy(asc(schema.landmarks.highwayDistanceM), asc(schema.landmarks.name)).limit(PAGE).offset((p - 1) * PAGE),
+  const [[{ n }], counts] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(schema.landmarks).where(w),
     db.select({ kind: schema.landmarks.kind, status: schema.landmarks.reviewStatus, n: sql<number>`count(*)::int` }).from(schema.landmarks).groupBy(schema.landmarks.kind, schema.landmarks.reviewStatus),
   ]);
+  const pg = fitPage(paging, n);
+  const rows = await db.select().from(schema.landmarks).where(w).orderBy(asc(schema.landmarks.highwayDistanceM), asc(schema.landmarks.name)).limit(pg.size).offset(pg.offset);
   const pendingBy = new Map(counts.filter((c) => c.status === "pending").map((c) => [c.kind, c.n]));
   const total = (st: string) => counts.filter((c) => c.status === st).reduce((s, c) => s + c.n, 0);
   const q = (o: Record<string, string>) => `?${new URLSearchParams({ kind, status, ...o }).toString()}`;
@@ -115,13 +119,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             </div>
           </>
         )}
-        {n > PAGE && (
-          <div className="mt-3 flex justify-between text-sm">
-            {p > 1 ? <a className="underline" href={q({ page: String(p - 1) })}>Previous</a> : <span />}
-            <span className="text-snow/50">Page {p} of {Math.ceil(n / PAGE)}</span>
-            {p * PAGE < n ? <a className="underline" href={q({ page: String(p + 1) })}>Next</a> : <span />}
-          </div>
-        )}
+        <Pagination total={n} page={pg.page} size={pg.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

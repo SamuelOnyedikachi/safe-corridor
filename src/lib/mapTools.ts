@@ -193,3 +193,76 @@ export function describe(f: TFeature): string {
 }
 export function fmtDist(m: number) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 100_000 ? 2 : 0)} km`; }
 export function fmtArea(m2: number) { return m2 < 10_000 ? `${Math.round(m2)} m²` : m2 < 1_000_000 ? `${(m2 / 10_000).toFixed(2)} ha` : `${(m2 / 1_000_000).toFixed(m2 < 100_000_000 ? 2 : 0)} km²`; }
+
+/* ---------- Measurements: kept on the map (several at once), each removable.
+   Distance lines follow the map style. Area measurements keep the user-chosen picker colour. ---------- */
+export interface Measurement { id: string; kind: "line" | "area"; pts: LngLat[]; color?: string }
+export const MEASURE_MAX = 50;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+/** A valid palette (or GeoJSON) colour, or the first palette colour when the value is missing or bad. */
+export function asHexColor(v: unknown, fallback: string = PALETTE[0]): string {
+  return typeof v === "string" && HEX.test(v) ? v : fallback;
+}
+/** Contrasting casing/halo so a picked area colour stays readable on either basemap. */
+export function contrastInk(color: string): { casing: string; halo: string } {
+  const n = parseInt(color.slice(1), 16);
+  if (!Number.isFinite(n)) return { casing: "#0B1220", halo: "#0B1220" };
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const ink = 0.2126 * r + 0.7152 * g + 0.0722 * b > 180 ? "#0B1220" : "#FFFFFF";
+  return { casing: ink, halo: ink };
+}
+/** A finished measurement is kept only when it has enough points (2 for a distance, 3 for an area). */
+export const measurementValid = (m: Pick<Measurement, "kind" | "pts">) => m.pts.length >= (m.kind === "line" ? 2 : 3);
+export function addMeasurement(list: Measurement[], m: Measurement): Measurement[] {
+  if (!measurementValid(m)) return list;
+  const item: Measurement = { id: m.id, kind: m.kind, pts: m.pts.map(r6) };
+  if (item.kind === "area") item.color = asHexColor(m.color);
+  return [...list.filter((x) => x.id !== item.id), item].slice(-MEASURE_MAX);
+}
+export const removeMeasurement = (list: Measurement[], id: string) => list.filter((m) => m.id !== id);
+export function measurementLabel(m: Pick<Measurement, "kind" | "pts">): string {
+  return m.kind === "line" ? fmtDist(measureLine(m.pts)) : `${fmtArea(measureArea(m.pts))} · ${fmtDist(perimeter(m.pts))}`;
+}
+/** Measurements saved in localStorage (bad entries are dropped). Area colours are kept; distance never stores a colour. */
+export function parseMeasurements(raw: unknown): Measurement[] {
+  if (!Array.isArray(raw)) return [];
+  const ok = (p: unknown): p is LngLat => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
+  return raw.flatMap((m): Measurement[] => {
+    const o = m as Partial<Measurement>;
+    if (!o || (o.kind !== "line" && o.kind !== "area") || !Array.isArray(o.pts) || !o.pts.every(ok)) return [];
+    const x: Measurement = { id: typeof o.id === "string" ? o.id : newId(), kind: o.kind, pts: o.pts };
+    if (x.kind === "area") x.color = asHexColor(o.color);
+    return measurementValid(x) ? [x] : [];
+  }).slice(-MEASURE_MAX);
+}
+
+/** Distance-line colours: near-black with a white casing on Day/OSM, warm amber with a dark casing on Night. Not used for area fills. */
+export function measureColors(theme: "dark" | "light") {
+  return theme === "dark"
+    ? { line: "#FFC94D", casing: "#07101F", text: "#FFE3A3", halo: "#07101F", point: "#FFC94D", pointStroke: "#07101F" }
+    : { line: "#0B1220", casing: "#FFFFFF", text: "#0B1220", halo: "#FFFFFF", point: "#0B1220", pointStroke: "#FFFFFF" };
+}
+
+type MeasureCurrent = { kind: "line" | "area"; pts: LngLat[]; done: boolean; color?: string };
+/** Every kept measurement plus the one being drawn (with the pointer as its next point), as map features with labels. */
+export function measureFeatures(list: Measurement[], current: MeasureCurrent | null, hover: LngLat | null, selected?: string | null): GeoJSON.FeatureCollection {
+  const out: GeoJSON.Feature[] = [];
+  const draw = (id: string, kind: "line" | "area", pts: LngLat[], color?: string) => {
+    const sel = id === selected ? 1 : 0;
+    const col = kind === "area" ? asHexColor(color) : undefined;
+    const ink = col ? contrastInk(col) : undefined;
+    const props = { id, sel, kind, ...(col ? { color: col, casing: ink!.casing, halo: ink!.halo } : {}) };
+    pts.forEach((p) => out.push({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { ...props } }));
+    if (kind === "line" && pts.length >= 2) {
+      out.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: { ...props } });
+      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label: fmtDist(measureLine(pts)) } });
+    }
+    if (kind === "area" && pts.length >= 3) {
+      out.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: { ...props } });
+      out.push({ type: "Feature", geometry: { type: "Point", coordinates: pts[pts.length - 1] }, properties: { ...props, label: fmtArea(measureArea(pts)) } });
+    } else if (kind === "area" && pts.length === 2) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: { ...props } });
+  };
+  for (const m of list) draw(m.id, m.kind, m.pts, m.color);
+  if (current) draw("__current", current.kind, !current.done && hover ? [...current.pts, hover] : current.pts, current.color);
+  return { type: "FeatureCollection", features: out };
+}

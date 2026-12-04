@@ -1,11 +1,16 @@
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/guard";
 import { financeScope } from "@/lib/financeScope";
-import { ledgerTotals, statements } from "@/lib/settlement";
+import { ledgerTotals, statementsPage } from "@/lib/settlement";
 import { formatNaira } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { providerName, providerProblems } from "@/lib/payments";
-import { AdminPage, Panel, Badge, StatCard } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge } from "@/components/admin/ui";
+import { DrillCard, DrillNumber } from "@/components/ui/Drill";
+import { drillHref } from "@/lib/drill";
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { addDays, lagosDate } from "@/lib/schedules";
 import { RunForm } from "./RunForm";
 import { isFinance } from "@/lib/permissions";
@@ -17,11 +22,14 @@ import { explainFlagAction } from "@/app/admin/ai/actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Finance" };
 
-export default async function FinancePage() {
+export default async function FinancePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(undefined, "/finance");
+  const sp = await searchParams;
+  const paging = await pagingFor(v, sp), flagPaging = await pagingFor(v, sp, "flags");
   const scope = financeScope(v);
   if (scope === undefined) redirect("/forbidden");
-  const [tot, rows, s] = await Promise.all([ledgerTotals(scope), statements(scope, 90), getSettings()]);
+  const [tot, stmts, s] = await Promise.all([ledgerTotals(scope), statementsPage(scope, paging), getSettings()]);
+  const rows = stmts.rows;
   const problems = providerProblems();
   const canRun = v.isSuperAdmin || isFinance(v);
   const ai = await aiFlags("settlementFlags", "assistant");
@@ -30,8 +38,8 @@ export default async function FinancePage() {
     <AdminPage v={v} active="/finance" title="Finance"
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
       <div className="grid gap-3 sm:grid-cols-4">
-        {([["Fares recorded", String(tot.fares), "Receipt"], ["Gross fares", formatNaira(tot.gross), "Banknote"], ["Platform fees", formatNaira(tot.fee), "Scale"], ["Fees not yet settled", formatNaira(tot.pending), "Hourglass"]] as const).map(([l, n, ic]) => (
-          <StatCard key={l} icon={ic} label={l} value={n} />
+        {([["Fares recorded", String(tot.fares), "Receipt", {}], ["Gross fares", formatNaira(tot.gross), "Banknote", {}], ["Platform fees", formatNaira(tot.fee), "Scale", {}], ["Fees not yet settled", formatNaira(tot.pending), "Hourglass", { status: "pending" }]] as const).map(([l, n, ic, f]) => (
+          <DrillCard key={l} icon={ic} label={l} value={n} href={drillHref("fares", f)} />
         ))}
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}
@@ -40,7 +48,7 @@ export default async function FinancePage() {
         <Panel title="Unusual days" right={<span className="ai-pill">AI</span>}>
           {flags.length === 0 ? <p className="text-sm text-snow/50">Nothing unusual.</p> : (
             <ul className="space-y-2 text-sm" data-ai="settlement-flags">
-              {flags.slice(0, 20).map((f) => (
+              {pageSlice(flags, flagPaging).map((f) => (
                 <li key={`${f.park}-${f.day}-${f.metric}`} className="rounded-lg bg-fg/5 p-2.5">
                   <div className="flex flex-wrap items-center gap-2"><Badge tone="warn">{f.metric}</Badge><b>{f.park}</b><span className="tabular text-snow/60">{f.day}</span><span className="tabular">{f.value}</span><span className="text-xs text-snow/45">usual {f.usual} · z {f.z}</span></div>
                   <ActionForm action={explainFlagAction.bind(null, JSON.stringify(f))} className="mt-1"><button className="text-xs text-sky underline">Explain (AI)</button></ActionForm>
@@ -48,6 +56,7 @@ export default async function FinancePage() {
               ))}
             </ul>
           )}
+          <Pagination name="flags" total={flags.length} page={flagPaging.page} size={flagPaging.size} className="mt-3" />
         </Panel>
       )}
       <Panel title="Daily statements">
@@ -56,12 +65,13 @@ export default async function FinancePage() {
             <thead className="text-left text-xs text-snow/50"><tr><th className="py-2">Day</th><th>Operator</th><th className="text-right">Fares</th><th className="text-right">Online</th><th className="text-right">Cash</th><th className="text-right">Fee</th><th className="text-right">Net payout</th><th className="pl-4">Status</th><th className="pl-3">Payout ref</th></tr></thead>
             <tbody className="divide-y divide-fg/5">
               {rows.map(({ s: r, operator }) => (
-                <tr key={r.id}><td className="py-2 tabular">{r.serviceDate}</td><td>{operator}</td><td className="text-right tabular">{r.fares}</td><td className="text-right tabular">{formatNaira(r.onlineGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.cashGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.feeKobo)}</td><td className={`text-right tabular ${r.netPayoutKobo < 0 ? "text-amber" : ""}`}>{formatNaira(r.netPayoutKobo)}</td><td className="pl-4"><Badge tone={r.status === "paid" ? "ok" : r.status === "failed" ? "bad" : "mute"}>{r.status}</Badge></td><td className="pl-3 text-xs text-snow/50">{r.payoutRef ?? "—"}</td></tr>
+                <tr key={r.id}><td className="py-2 tabular">{r.serviceDate}</td><td>{operator}</td><td className="text-right"><DrillNumber value={r.fares} href={drillHref("fares", { settlement: r.id })}>{r.fares}</DrillNumber></td><td className="text-right"><DrillNumber value={r.onlineGrossKobo} href={drillHref("fares", { settlement: r.id, channel: "online" })}>{formatNaira(r.onlineGrossKobo)}</DrillNumber></td><td className="text-right"><DrillNumber value={r.cashGrossKobo} href={drillHref("fares", { settlement: r.id, channel: "cash" })}>{formatNaira(r.cashGrossKobo)}</DrillNumber></td><td className="text-right tabular">{formatNaira(r.feeKobo)}</td><td className={`text-right tabular ${r.netPayoutKobo < 0 ? "text-amber" : ""}`}>{formatNaira(r.netPayoutKobo)}</td><td className="pl-4"><Badge tone={r.status === "paid" ? "ok" : r.status === "failed" ? "bad" : "mute"}>{r.status}</Badge></td><td className="pl-3 text-xs text-snow/50">{r.payoutRef ?? "—"}</td></tr>
               ))}
               {rows.length === 0 && <tr><td colSpan={9} className="py-6 text-center text-snow/45">No statements yet.</td></tr>}
             </tbody>
           </table>
         </div>
+        <Pagination total={stmts.total} page={stmts.page} size={paging.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getActiveViewer } from "@/lib/guard";
@@ -17,10 +20,12 @@ export const metadata = appMetadata("agency");
 const hhmm = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
 /** Agency room on a phone: only incidents shared with this agency (handoff or automatic feed), incident-scoped and time-limited. */
-export default async function AgencyApp({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function AgencyApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await getActiveViewer();
   if (!v || !canUseApp(v, "agency")) redirect("/app/agency/login");
-  const tab = (await searchParams).tab ?? "alerts";
+  const sp = await searchParams;
+  const tab = sp.tab ?? "alerts";
+  const paging = await pagingFor(v, sp);
   if (tab === "me") {
     return (
       <AppShell slug="agency" tab="me" title="Me">
@@ -36,7 +41,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
     <AppShell slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
       <AutoRefresh seconds={15} />
       {rows.length === 0 && <Empty>Nothing shared with you.</Empty>}
-      {rows.map(({ g, i, plate, operator }) => (
+      {pageSlice(rows, paging).map(({ g, i, plate, operator }) => (
         <div key={i.id} className={`rounded-2xl p-4 ring-1 ${!g.ackAt && active.some((a) => a.i.id === i.id) ? "bg-alert/10 ring-alert/40" : "bg-fg/[0.04] ring-fg/10"}`} data-testid="agency-incident">
           <div className="flex items-start justify-between gap-2">
             <div><b>{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><p className="text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p></div>
@@ -50,6 +55,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ))}
+      <Pagination total={rows.length} page={paging.page} size={paging.size} />
     </AppShell>
   );
 }

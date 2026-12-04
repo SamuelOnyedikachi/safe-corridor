@@ -1,3 +1,8 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { DrillNumber } from "@/components/ui/Drill";
+import { drillHref } from "@/lib/drill";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { asc, eq, isNull, or, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -14,9 +19,11 @@ import { StateLgaPicker } from "@/components/geo/StatePicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Motor parks" };
 
-export default async function ParksPage({ searchParams }: { searchParams: Promise<{ zone?: string; show?: string }> }) {
+export default async function ParksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => canManageParks(x), "/admin/parks");
-  const { zone = "", show } = await searchParams;
+  const sp = await searchParams;
+  const { zone = "", show } = sp;
+  const paging = await pagingFor(v, sp);
   const platform = isSuper(v) || isCentral(v);
   const mine = tenantIdsWith(v, ["owner_admin"]);
   const parks = await db.select().from(schema.parks)
@@ -26,7 +33,9 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
   const authorities = platform ? await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.type, "park")) : [];
   const ops = platform ? await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants) : await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(inArray(schema.tenants.id, mine.length ? mine : ["00000000-0000-0000-0000-000000000000"]));
   const grouped = new Map<string, typeof list>();
-  for (const p of list) {
+  const zoneTotals = new Map<string, number>();
+  for (const p of list) { const k = p.zone && p.zone in ZONE_LABEL ? p.zone : "—"; zoneTotals.set(k, (zoneTotals.get(k) ?? 0) + 1); }
+  for (const p of pageSlice(list, paging)) {
     const k = p.zone && p.zone in ZONE_LABEL ? p.zone : "—";
     (grouped.get(k) ?? grouped.set(k, []).get(k)!).push(p);
   }
@@ -40,7 +49,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
         <ParkForm ops={ops} platform={platform} authorities={authorities} />
       </Panel>
       {[...grouped.entries()].map(([z, items]) => (
-        <Panel key={z} title={z in ZONE_LABEL ? ZONE_LABEL[z as keyof typeof ZONE_LABEL] : "Unzoned"} hint={`${items.length}`}>
+        <Panel key={z} title={z in ZONE_LABEL ? ZONE_LABEL[z as keyof typeof ZONE_LABEL] : "Unzoned"} hint={<DrillNumber href={drillHref("parks", { zone: z, retired: show === "all" })}>{zoneTotals.get(z) ?? items.length}</DrillNumber>}>
           <ul className="divide-y divide-fg/5">
             {items.map((p) => (
               <li key={p.id} className="py-3">
@@ -61,6 +70,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
         </Panel>
       ))}
       {list.length === 0 && <Empty>No parks in this filter.</Empty>}
+      <Pagination total={list.length} page={paging.page} size={paging.size} />
     </AdminPage>
   );
 }

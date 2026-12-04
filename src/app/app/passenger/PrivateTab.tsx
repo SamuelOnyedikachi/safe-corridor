@@ -1,3 +1,5 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pageSlice, type Paging } from "@/lib/paging";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -19,7 +21,7 @@ const etaDefault = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slic
 const STATUS: Record<string, string> = { departed: "On the way", arrived: "Arrived", cancelled: "Cancelled", overdue: "Overdue" };
 
 /** "My trip": a private traveller's own car, companions, the trip under way with its live track, and past trips. */
-export async function PrivateTab({ phoneHash }: { phoneHash: string }) {
+export async function PrivateTab({ phoneHash, paging }: { phoneHash: string; paging: Paging }) {
   const [prof, cars, comps, active, past] = await Promise.all([travellerProfile(phoneHash), myVehicles(phoneHash), myCompanions(phoneHash), activePrivateTrip(phoneHash), myPrivateTrips(phoneHash, 10)]);
   const history = past.filter((x) => !active || x.t.id !== active.t.id);
 
@@ -52,7 +54,7 @@ export async function PrivateTab({ phoneHash }: { phoneHash: string }) {
         )}
         <Card><PrivateLive tripId={active.t.id} code={active.t.code} dueCheckin={due} shared={!!active.p.shareTokenHash} hasNok={!!prof?.nokPhone} /></Card>
         <p className="px-1 text-xs text-snow/45">Emergency 112 · FRSC 122</p>
-        <History rows={history} />
+        <History rows={history} paging={paging} />
       </>
     );
   }
@@ -137,24 +139,25 @@ export async function PrivateTab({ phoneHash }: { phoneHash: string }) {
           </ActionForm>
         </div>
       ) : <Empty>Save your profile and add a car to start a trip.</Empty>}
-      <History rows={history} />
+      <History rows={history} paging={paging} />
     </>
   );
 }
 
-function History({ rows }: { rows: Awaited<ReturnType<typeof myPrivateTrips>> }) {
+function History({ rows, paging }: { rows: Awaited<ReturnType<typeof myPrivateTrips>>; paging: Paging }) {
   if (!rows.length) return null;
   return (
     <Card>
       <p className="mb-2 text-sm font-semibold">Past trips</p>
       <ul className="space-y-2" data-testid="private-history">
-        {rows.map((x) => (
+        {pageSlice(rows, paging).map((x) => (
           <li key={x.t.id} className="flex items-center justify-between gap-2 text-sm">
             <span><b>{x.p.originLabel} → {x.p.destLabel}</b><br /><span className="text-xs text-snow/50">{x.t.code} · {x.plate} · {when(x.t.departedAt ?? x.t.createdAt)} WAT</span></span>
             <span className="pill bg-fg/10 text-snow/70">{STATUS[x.t.status] ?? x.t.status}</span>
           </li>
         ))}
       </ul>
+      <Pagination name="private" total={rows.length} page={paging.page} size={paging.size} className="mt-2" />
     </Card>
   );
 }

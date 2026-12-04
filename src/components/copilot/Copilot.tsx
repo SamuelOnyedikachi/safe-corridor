@@ -3,7 +3,7 @@ import { InfoTip } from "@/components/ui/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUpRight, Bot, History, Maximize2, Minus, Pin, PinOff, Plus, Send, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Bot, History, MapPinned, Maximize2, Minus, Pin, PinOff, Plus, Send, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import type { CopilotMessage } from "@/db/schema";
 import { clampBox, type Box } from "@/lib/ai/copilotShared";
 import { flashAnchor } from "@/lib/client/anchor";
@@ -97,6 +97,9 @@ export function Copilot() {
     setMsgs((await r.json()).session.messages);
   }, []);
   useEffect(() => { if (st.open) { loadMeta(); loadSession(st.sessionId); } }, [st.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another part of the app can open a chat (Query area → Open in AI chat): follow the store's session.
+  const shown = useRef<string | null>(null);
+  useEffect(() => { if (st.open && st.sessionId && shown.current !== st.sessionId) { shown.current = st.sessionId; loadSession(st.sessionId); loadMeta(); } if (!st.sessionId) shown.current = null; }, [st.open, st.sessionId, loadSession, loadMeta]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, busy]);
   useEffect(() => {
     if (!st.open) return;
@@ -119,7 +122,7 @@ export function Copilot() {
     if (!r.ok || !j.ok) { setMsgs((x) => [...x, { role: "assistant", text: j.error ?? "Not available. Try again shortly.", at: new Date().toISOString(), refused: true }]); return; }
     // Replace the optimistic question with the stored (masked) one.
     setMsgs((x) => [...x.slice(0, -1), j.question, j.answer]);
-    if (j.session.id !== st.sessionId) setCopilot({ sessionId: j.session.id });
+    if (j.session.id !== st.sessionId) { shown.current = j.session.id; setCopilot({ sessionId: j.session.id }); }
     loadMeta();
   };
   const newChat = () => { setCopilot({ sessionId: null }); setMsgs([]); setShowSessions(false); };
@@ -182,7 +185,11 @@ export function Copilot() {
                 <div className="flex flex-wrap gap-1.5">{suggest.map((q) => <button key={q} onClick={() => ask(q)} className="rounded-full bg-fg/5 px-2.5 py-1 text-xs text-snow/75 ring-1 ring-line transition hover:bg-violet/10 hover:text-snow">{q}</button>)}</div>
               </div>
             )}
-            {msgs.map((m, i) => m.role === "user" ? (
+            {msgs.map((m, i) => m.area ? (
+              <div key={i} className="sc-fade flex items-center gap-2 rounded-xl bg-mint/10 px-3 py-2 text-[12.5px] ring-1 ring-mint/25" data-testid="ai-area-chip">
+                <MapPinned className="h-4 w-4 shrink-0 text-mint" /><span className="min-w-0"><b className="block truncate font-semibold">{m.area.label}</b><span className="text-snow/55">{m.area.size} · answers limited to this area</span></span>
+              </div>
+            ) : m.role === "user" ? (
               <div key={i} className="sc-fade flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-violet/15 px-3 py-2 text-sm ring-1 ring-violet/25">{m.text}</p></div>
             ) : (
               <div key={i} className="sc-fade max-w-[96%]" data-testid="ai-answer">

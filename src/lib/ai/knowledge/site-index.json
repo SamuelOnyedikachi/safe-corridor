@@ -559,7 +559,7 @@
    "anchor": "alerts",
    "title": "Alerts and trips",
    "page": "Control room",
-   "text": "Alerts and trips. The left panel has two tabs. Alerts lists open incidents with a countdown to the acknowledgement deadline; Acknowledge takes ownership. Trips lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident.",
+   "text": "Alerts and trips. The left panel has two tabs. Alerts lists open incidents with a countdown to the acknowledgement deadline; Acknowledge takes ownership. Trips lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident. The count cards (On road, Boarding, Open alerts, Signal stale, Advisories) open the matching items; click the card again to clear it.",
    "access": "staff",
    "pages": [
     "/control",
@@ -836,6 +836,17 @@
    "pages": []
   },
   {
+   "id": "doc:getting-started#drill-down",
+   "kind": "doc",
+   "route": "/docs/getting-started",
+   "anchor": "drill-down",
+   "title": "Numbers and lists",
+   "page": "Getting started",
+   "text": "Numbers and lists. A number that counts items opens the items behind it: on the control room, the dashboard, Reports and most admin pages. Click it to see the exact trips, alarms, vehicles, drivers or parks that make up the count; the filters it applied show above the list, and Back returns you to where you were. You only ever see items your role and organisation allow, and passenger names, phones and NINs stay masked as they are everywhere else. Every list shows 25 rows by default. Use Per page under a list to pick 10, 25, 50, 100 or your own number (1–500). The choice is saved to your account, so every list uses it on every device; if you are not signed in it is kept in this browser.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:getting-started#roles",
    "kind": "doc",
    "route": "/docs/getting-started",
@@ -1014,13 +1025,24 @@
    "pages": []
   },
   {
+   "id": "doc:live-map#compact-toolbar",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "compact-toolbar",
+   "title": "Compact toolbar",
+   "page": "Live map",
+   "text": "Compact toolbar. On short screens the toolbar groups related tools (Draw, Annotate, Measure, Analyse) into one button each. The button shows the last tool you used; click it (or press Enter) to open the group to the side, and Esc to close. Tool shortcuts keep working. The toolbar never runs past the map's free height.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:live-map#draw-tools",
    "kind": "doc",
    "route": "/docs/live-map",
    "anchor": "draw-tools",
    "title": "Drawing tools",
    "page": "Live map",
-   "text": "Drawing tools. The vertical toolbar (select, line, circle, polygon, freehand, text, markers, measure) is only for roles the super admin chooses; it is off for everyone by default and never shown to signed-out visitors. Circles are set by dragging from the centre to the edge. Drawings are for your own view and export. Tool prompts, in short: Select lets you click a shape and drag its handles (white handles move a point, small handles add one; Delete removes). Line and Polygon : click points, then Enter or double-click to finish; Esc cancels and Backspace removes the last point. Circle : drag from the centre to the radius, then edit with the centre and edge handles. Freehand : hold and draw. T",
+   "text": "Drawing tools. The vertical toolbar (select, line, circle, polygon, freehand, text, markers, measure, and for staff query area and nearest landmark) is only for roles the super admin chooses; it is off for everyone by default and never shown to signed-out visitors. Circles are set by dragging from the centre to the edge. Drawings are for your own view and export. Tool prompts, in short: Select lets you click a shape and drag its handles (white handles move a point, small handles add one; Delete removes). Line and Polygon : click points, then Enter or double-click to finish; Esc cancels and Backspace removes the last point. Circle : drag from the centre to the radius, then edit with the centr",
    "access": "public",
    "pages": []
   },
@@ -1047,6 +1069,28 @@
    "pages": []
   },
   {
+   "id": "doc:live-map#measurements",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "measurements",
+   "title": "Measurements",
+   "page": "Live map",
+   "text": "Measurements. Measure (distance) and Measure area : click points, then double-click or Enter to keep the measurement. Kept measurements stay on the map, so you can have several at once; the panel lists them with Query , remove (×) and Clear all . Esc cancels only the one you are drawing. Distance lines and their labels are dark on the Day map and amber on the Night map, and recolour when you switch styles. Measure area keeps the colour you pick from the palette; that colour is not changed by the map style, though a contrasting outline and label halo keep it readable. Measurements are saved in your browser.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:live-map#nearest-landmark",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "nearest-landmark",
+   "title": "Nearest landmark",
+   "page": "Live map",
+   "text": "Nearest landmark. Staff only. Select a vehicle, or pick the tool and click a map item or any point, to list the closest approved landmarks with straight-line distances. Filter by kind (police, FRSC, hospitals, health centres, fuel, motor parks, government, schools, churches, mosques) or search by name; click a result to fly to it.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:live-map#public-delay",
    "kind": "doc",
    "route": "/docs/live-map",
@@ -1054,6 +1098,17 @@
    "title": "Public delay",
    "page": "Live map",
    "text": "Public delay. The public map is deliberately delayed and shows town-level positions only, so it cannot be used to follow a vehicle in real time. Signed-in staff with live access see current positions, scoped to what their role may see. Family can follow a trip from the QR code on the ticket (town level, 30 minute delay).",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:live-map#query-area",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "query-area",
+   "title": "Query area",
+   "page": "Live map",
+   "text": "Query area. Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances and landmarks. You only see what your role and organisation may see: private trips are central and super admin only, passenger lists need manifest access, phone and NIN are masked, and opening the passenger list is recorded in the audit log. Ask AI answers questions about ",
    "access": "public",
    "pages": []
   },
@@ -1075,7 +1130,7 @@
    "anchor": "widgets",
    "title": "Widgets",
    "page": "Live map",
-   "text": "Widgets. Widgets in the dock turns the Network now, Busiest corridors and Advisories panels on or off. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.",
+   "text": "Widgets. Widgets in the dock turns the Network now, Busiest corridors and Advisories panels on or off. Tap a Network now number to list the vehicles behind it (Operators lists operators, then each one's vehicles); the back arrow steps out, and tapping a vehicle selects it on the map. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.",
    "access": "public",
    "pages": []
   },
@@ -2542,7 +2597,7 @@
    "anchor": null,
    "title": "Organisation details",
    "page": "Organisation details",
-   "text": "Organisation details · Details · Alarm rules · Agency alert feed"
+   "text": "Organisation details · Details · Alarm rules · Agency alert feed · People"
   },
   {
    "id": "page:/admin/parks",
@@ -2625,11 +2680,7 @@
    "anchor": null,
    "title": "Staff accounts",
    "page": "Staff accounts",
-   "text": "Staff accounts · New staff account",
-   "buttons": [
-    "Disable all sample accounts",
-    "Enable sample accounts"
-   ]
+   "text": "Staff accounts · Sample accounts · New staff account"
   },
   {
    "id": "page:/ambulance/join",
@@ -2936,7 +2987,10 @@
    "anchor": null,
    "title": "Control room",
    "page": "Control room",
-   "text": "Control room · Live trips and alarms · Control room map"
+   "text": "Control room · Live trips and alarms · Control room map",
+   "buttons": [
+    "Show on map"
+   ]
   },
   {
    "id": "page:/control/reports",
@@ -3014,6 +3068,15 @@
    "title": "/docs/[slug]",
    "page": "/docs/[slug]",
    "text": "/docs/[slug]"
+  },
+  {
+   "id": "page:/drill/[kind]",
+   "kind": "page",
+   "route": "/drill/[kind]",
+   "anchor": null,
+   "title": "/drill/[kind]",
+   "page": "/drill/[kind]",
+   "text": "/drill/[kind]"
   },
   {
    "id": "page:/driver",
@@ -3659,7 +3722,7 @@
    "anchor": "agency-alert-feed",
    "title": "Agency alert feed",
    "page": "Organisation details",
-   "text": "Agency alert feed · Organisation details · agency kind · coverage states · Reason (kept in the audit log)",
+   "text": "Agency alert feed · Organisation details · agency kind · coverage states",
    "fields": [
     {
      "name": "agencyKind",
@@ -3668,16 +3731,10 @@
     {
      "name": "coverageStates",
      "label": "coverage states"
-    },
-    {
-     "name": "reason",
-     "label": "Reason (kept in the audit log)"
     }
    ],
    "buttons": [
-    "Save",
-    "Suspend",
-    "Reactivate"
+    "Save"
    ]
   },
   {
@@ -3742,6 +3799,25 @@
    ],
    "buttons": [
     "Save details"
+   ]
+  },
+  {
+   "id": "section:/admin/orgs/[id]#people",
+   "kind": "section",
+   "route": "/admin/orgs/[id]",
+   "anchor": "people",
+   "title": "People",
+   "page": "Organisation details",
+   "text": "People · Organisation details · Reason (kept in the audit log)",
+   "fields": [
+    {
+     "name": "reason",
+     "label": "Reason (kept in the audit log)"
+    }
+   ],
+   "buttons": [
+    "Suspend",
+    "Reactivate"
    ]
   },
   {
@@ -4068,6 +4144,19 @@
     "Suspend",
     "Reactivate",
     "Reset two-step"
+   ]
+  },
+  {
+   "id": "section:/admin/staff#sample-accounts",
+   "kind": "section",
+   "route": "/admin/staff",
+   "anchor": "sample-accounts",
+   "title": "Sample accounts",
+   "page": "Staff accounts",
+   "text": "Sample accounts · Staff accounts",
+   "buttons": [
+    "Disable all sample accounts",
+    "Enable sample accounts"
    ]
   },
   {

@@ -1,3 +1,8 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { DrillNumber } from "@/components/ui/Drill";
+import { drillHref } from "@/lib/drill";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -17,10 +22,12 @@ export const metadata = { title: "Fleet & routes" };
 const ago = (d: Date | null) => !d ? "never" : `${Math.round((Date.now() - d.getTime()) / 60000)} min ago`;
 const towns = TOWNS.map((x) => x.name).sort();
 
-export default async function ConsolePage({ searchParams }: { searchParams: Promise<{ t?: string; show?: string }> }) {
+export default async function ConsolePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || tenantIdsWith(x, ["owner_admin"]).length > 0, "/console");
   const owned = v.isSuperAdmin ? await db.select().from(schema.tenants).where(inArray(schema.tenants.type, ["company", "park", "fleet"])).orderBy(asc(schema.tenants.isDemo), asc(schema.tenants.name)) : await db.select().from(schema.tenants).where(inArray(schema.tenants.id, tenantIdsWith(v, ["owner_admin"])));
-  const { t, show } = await searchParams;
+  const sp = await searchParams;
+  const { t, show } = sp;
+  const pgs = { routes: await pagingFor(v, sp, "routes"), vehicles: await pagingFor(v, sp, "vehicles"), drivers: await pagingFor(v, sp, "drivers"), parks: await pagingFor(v, sp, "parks") };
   const docAi = await aiOn("docExpiry");
   const all = show === "all";
   const tenant = owned.find((x) => x.id === t) ?? owned[0];
@@ -47,9 +54,9 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         {[["Acknowledge within", `${Math.round(s.ackSeconds / 6) / 10} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="text-xs text-snow/50">{k}</p><p className="font-medium">{val}</p></div>)}
       </section>
 
-      <Panel title="Routes">
+      <Panel title="Routes" hint={<DrillNumber href={drillHref("routes", { operator: tenant.id })}>{routes.filter((r) => r.active).length}</DrillNumber>}>
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
-          {keep(routes, (r) => r.active).map((r) => (
+          {pageSlice(keep(routes, (r) => r.active), pgs.routes).map((r) => (
             <li key={r.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${r.active ? "" : "text-snow/40 line-through"}`}>{r.name}</span>{!r.active && <Badge>retired</Badge>}
               <span className="ml-auto text-xs text-snow/50">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 6) / 10} h · buffer {r.bufferM} m · {r.source}</span></summary>
@@ -66,6 +73,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           ))}
           {routes.length === 0 && <li className="py-3 text-snow/45">No routes yet.</li>}
         </ul>
+        <Pagination name="routes" total={keep(routes, (r) => r.active).length} page={pgs.routes.page} size={pgs.routes.size} className="mb-4" />
         <ActionForm action={A.addRoute} className="grid gap-2 sm:grid-cols-6">
           <input type="hidden" name="tenantId" value={tenant.id} />
           <Field label="From" className="sm:col-span-2"><select name="from" className="dark-field">{towns.map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -75,9 +83,9 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ActionForm>
       </Panel>
 
-      <Panel title="Vehicles and trackers">
+      <Panel title="Vehicles and trackers" hint={<DrillNumber href={drillHref("vehicles", { operator: tenant.id })}>{vehicles.filter((x) => x.v.active).length}</DrillNumber>}>
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
-          {keep(vehicles, (x) => x.v.active).map(({ v: veh, d }) => (
+          {pageSlice(keep(vehicles, (x) => x.v.active), pgs.vehicles).map(({ v: veh, d }) => (
             <li key={veh.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${veh.active ? "" : "text-snow/40 line-through"}`}>{veh.plate}</span><span className="text-snow/55">{veh.model} · {veh.seats} seats</span>{!veh.active && <Badge>retired</Badge>}
               <span className="ml-auto text-xs text-snow/50">{d ? `${d.model} …${d.identifier.slice(-4)} · seen ${ago(d.lastSeenAt)}` : "Driver phone only"}</span></summary>
@@ -103,6 +111,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           ))}
           {vehicles.length === 0 && <li className="py-3 text-snow/45">No vehicles yet.</li>}
         </ul>
+        <Pagination name="vehicles" total={keep(vehicles, (x) => x.v.active).length} page={pgs.vehicles.page} size={pgs.vehicles.size} className="mb-4" />
         <ActionForm action={A.addVehicle} resetOnOk className="grid gap-2 sm:grid-cols-7">
           <input type="hidden" name="tenantId" value={tenant.id} />
           {docAi && <AiSnap kind="doc" dark className="sm:col-span-7" />}
@@ -119,9 +128,9 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ActionForm>
       </Panel>
 
-      <Panel title="Drivers" info={{ text: "The cancel PIN cancels a panic. The duress PIN looks like a cancel but silently raises an alarm. Share PINs in person only.", doc: "fleet-drivers#pins" }}>
+      <Panel title="Drivers" hint={<DrillNumber href={drillHref("drivers", { operator: tenant.id })}>{drivers.filter((x) => x.u.status === "active").length}</DrillNumber>} info={{ text: "The cancel PIN cancels a panic. The duress PIN looks like a cancel but silently raises an alarm. Share PINs in person only.", doc: "fleet-drivers#pins" }}>
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
-          {keep(drivers, (x) => x.u.status === "active").map(({ u, d }) => (
+          {pageSlice(keep(drivers, (x) => x.u.status === "active"), pgs.drivers).map(({ u, d }) => (
             <li key={u.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${u.status === "active" ? "" : "text-snow/40 line-through"}`}>{u.displayName}</span><span className="text-snow/45">@{u.username}</span>
               {u.status !== "active" && <Badge>{u.status}</Badge>}{u.mustChangePassword && <Badge tone="warn">temp password</Badge>}
@@ -152,6 +161,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           ))}
           {drivers.length === 0 && <li className="py-3 text-snow/45">No drivers yet.</li>}
         </ul>
+        <Pagination name="drivers" total={keep(drivers, (x) => x.u.status === "active").length} page={pgs.drivers.page} size={pgs.drivers.size} className="mb-4" />
         <ActionForm action={A.addDriver} resetOnOk className="grid gap-2 sm:grid-cols-4">
           <input type="hidden" name="tenantId" value={tenant.id} />
           <input name="displayName" placeholder="Full name" required className="dark-field" />
@@ -166,9 +176,9 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ActionForm>
       </Panel>
 
-      <Panel title="Parks">
+      <Panel title="Parks" hint={<DrillNumber href={drillHref("parks", { operator: tenant.id })}>{parks.filter((x) => x.active).length}</DrillNumber>}>
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
-          {keep(parks, (x) => x.active).map((pk) => (
+          {pageSlice(keep(parks, (x) => x.active), pgs.parks).map((pk) => (
             <li key={pk.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${pk.active ? "" : "text-snow/40 line-through"}`}>{pk.name}</span>{!pk.active && <Badge>closed</Badge>}
               <span className="ml-auto text-xs text-snow/50">{pk.lat.toFixed(4)}, {pk.lon.toFixed(4)} · {pk.radiusM} m</span></summary>
@@ -185,6 +195,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           ))}
           {parks.length === 0 && <li className="py-3 text-snow/45">No parks yet.</li>}
         </ul>
+        <Pagination name="parks" total={keep(parks, (x) => x.active).length} page={pgs.parks.page} size={pgs.parks.size} className="mb-4" />
         <ActionForm action={A.addPark} resetOnOk className="grid gap-2 sm:grid-cols-6">
           <input type="hidden" name="tenantId" value={tenant.id} />
           <input name="name" placeholder="Park name, e.g. Jibowu terminal" required className="dark-field sm:col-span-2" />

@@ -13,6 +13,11 @@ import { useLive } from "@/lib/client/useLive";
 import { Dock, useWidgetState, type Filters } from "@/components/live/Panels";
 import { useMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { KINDS } from "@/components/live/icons";
+import { NavIcon } from "@/components/nav/Icon";
+import { Pagination } from "@/components/ui/Pagination";
+import { useClientPaging } from "@/lib/client/pageSize";
+import { pageSlice } from "@/lib/paging";
+import { ControlDrill, CARD_META, type CardKey } from "./ControlDrill";
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
 const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" }, { id: "legend", title: "Map legend", icon: "layers" }] as const;
@@ -44,13 +49,16 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const [pending, start] = useTransition();
   const search = useRef<HTMLInputElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
+  const [card, setCard] = useState<CardKey | null>(null);
+  const lp = useClientPaging(`${tab}|${q}`);
+  const lpWin = { page: lp.page, size: lp.size, offset: 0 };
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
-    const key = (e: KeyboardEvent) => { if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) { e.preventDefault(); search.current?.focus(); } if (e.key === "Escape") setSel(null); };
+    const key = (e: KeyboardEvent) => { if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) { e.preventDefault(); search.current?.focus(); } if (e.key === "Escape") { setSel(null); setCard(null); } };
     addEventListener("keydown", key);
     return () => { clearInterval(t); removeEventListener("keydown", key); };
   }, []);
@@ -68,13 +76,19 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.vehicleKind ?? "bus" }));
   const operators = [...new Set(snap.trips.map((t) => t.operator))].sort();
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
-  const stats = [
-    ["On the road", snap.trips.filter((t) => t.status === "departed").length, "text-snow"],
-    ["Boarding", snap.trips.filter((t) => t.status === "boarding").length, "text-snow"],
-    ["Open alerts", openCount, openCount ? "text-alert" : "text-snow"],
-    ["Signal stale", snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000)).length, "text-amber"],
-    ["Advisories", (snap.advisories ?? []).length, (snap.advisories ?? []).length ? "text-amber" : "text-snow"],
-  ] as const;
+  const staleTrips = snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000));
+  const openInc = snap.incidents.filter((i) => i.status === "open");
+  const advisories = snap.advisories ?? [];
+  const cardItems = {
+    road: snap.trips.filter((t) => t.status === "departed"), boarding: snap.trips.filter((t) => t.status === "boarding"), stale: staleTrips,
+  };
+  const stats: [CardKey, number, string][] = [
+    ["road", cardItems.road.length, "text-snow"],
+    ["boarding", cardItems.boarding.length, "text-snow"],
+    ["alerts", openCount, openCount ? "text-alert" : "text-snow"],
+    ["stale", staleTrips.length, "text-amber"],
+    ["advisories", advisories.length, advisories.length ? "text-amber" : "text-snow"],
+  ];
 
   const pick = (t: Trip) => { setSel(t.id); if (t.lat != null && t.lon != null) setFit([[t.lon, t.lat]]); else setFit(t.path as LngLat[]); };
   const pickInc = (i: Inc) => { if (i.tripId) setSel(i.tripId); if (i.lat != null && i.lon != null) setFit([[i.lon, i.lat]]); };
@@ -103,7 +117,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === "alerts" ? (
             snap.incidents.length === 0 ? <p className="p-6 text-center text-sm text-snow/50">No active alerts.</p> :
-            snap.incidents.map((i) => (
+            pageSlice(snap.incidents, lpWin).map((i) => (
               <div key={i.id} onClick={() => pickInc(i)} className={`cursor-pointer border-b border-line p-3 hover:bg-slate2/40 ${i.status === "open" ? "border-l-4 border-l-alert" : "border-l-4 border-l-amber"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -126,7 +140,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
                 </div>
               </div>
             ))
-          ) : trips.map((t) => (
+          ) : pageSlice(trips, lpWin).map((t) => (
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
               <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
@@ -137,6 +151,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
               </div>
             </button>
           ))}
+          <div className="px-3 pb-3"><Pagination total={tab === "alerts" ? snap.incidents.length : trips.length} page={lp.page} size={lp.size} onPage={lp.setPage} onSize={lp.setSize} className="!border-line" /></div>
         </div>
       </aside>
       <section id="control-map" data-k="Control room map" className="relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
@@ -150,12 +165,22 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           ],
           shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
-        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} />
+        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart />
         {widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
-          {stats.map(([l, n, c]) => (
-            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line backdrop-blur"><div className={`text-lg font-semibold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
+          {stats.map(([k, n, c]) => (
+            <button key={k} type="button" data-testid={`cr-card-${k}`} aria-pressed={card === k} onClick={() => setCard(card === k ? null : k)}
+              className={`pointer-events-auto flex items-center gap-2.5 rounded-lg bg-night/90 px-3 py-2 text-left ring-1 backdrop-blur transition-colors hover:ring-mint/50 ${card === k ? "ring-mint/60" : "ring-line"}`}>
+              <NavIcon name={CARD_META[k].icon} size="sm" active={card === k} />
+              <span><span className={`block text-lg font-semibold leading-none tabular ${c}`}>{n}</span><span className="mt-1 block text-[11px] text-snow/50">{CARD_META[k].label}</span></span>
+            </button>
           ))}
         </div>}
+        {card && widgets.ready && !widgets.closed.includes("stats") && (
+          <ControlDrill card={card} onClose={() => setCard(null)} now={now} incidents={card === "alerts" ? openInc : []} advisories={card === "advisories" ? advisories : []}
+            trips={card === "road" || card === "boarding" || card === "stale" ? cardItems[card] : []}
+            onShowTrip={(t) => { pick(t); setTab("trips"); }} onShowIncident={(i) => { pickInc(i); setTab("alerts"); }}
+            onShowAdvisory={(a) => { const pts = shapePoints(a.shapes); if (pts.length) setFit(pts); }} />
+        )}
         {widgets.ready && !widgets.closed.includes("legend") && (
           <div data-sc-avoid="legend" data-sc-widget className="sc-fade absolute bottom-14 left-3 z-10 hidden rounded-xl bg-night/90 px-3 py-2 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block" data-testid="control-legend">
             <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b><button onClick={() => widgets.close("legend")} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button></div>
@@ -195,4 +220,12 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
       </section>
     </div>
   );
+}
+
+/** Every [lon, lat] in a GeoJSON collection (used to zoom the map to an advisory). */
+function shapePoints(shapes: unknown): LngLat[] {
+  const out: LngLat[] = [];
+  const walk = (c: unknown) => { if (Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number") out.push([c[0], c[1]]); else if (Array.isArray(c)) c.forEach(walk); };
+  for (const f of ((shapes as GeoJSON.FeatureCollection | null)?.features ?? [])) walk((f.geometry as { coordinates?: unknown } | null)?.coordinates);
+  return out;
 }

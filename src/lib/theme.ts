@@ -19,7 +19,7 @@ export const themeFor = (style: MapStyle): SiteTheme => (style === "dark" ? "dar
 /** MapLibre style variant for our own tiles (OSM uses the public fallback style instead). */
 export const variantFor = (style: MapStyle): "dark" | "light" => (style === "dark" ? "dark" : "light");
 
-export interface UserPrefs { mapStyle?: MapStyle; markers?: MarkerStyle; sound?: boolean }
+export interface UserPrefs { mapStyle?: MapStyle; markers?: MarkerStyle; sound?: boolean; /** Rows per page on every list (1–500). */ pageSize?: number }
 
 /** Parses a prefs object from the database or a request body. Unknown keys and bad values are dropped. */
 export function parsePrefs(raw: unknown): UserPrefs {
@@ -28,6 +28,8 @@ export function parsePrefs(raw: unknown): UserPrefs {
   if (isMapStyle(o.mapStyle)) out.mapStyle = o.mapStyle;
   if (o.markers === "symbol" || o.markers === "realistic") out.markers = o.markers;
   if (typeof o.sound === "boolean") out.sound = o.sound;
+  const ps = Number(o.pageSize);
+  if (Number.isInteger(ps) && ps >= 1 && ps <= 500) out.pageSize = ps;
   return out;
 }
 /** Merges a validated patch into stored prefs (used by PATCH /api/me/prefs). */

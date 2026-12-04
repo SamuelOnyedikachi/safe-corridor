@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
 import Link from "next/link";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -11,10 +14,14 @@ export const metadata = { title: "Park" };
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 const STATUS: Record<string, string> = { scheduled: "bg-fg/5", boarding: "bg-amber/20", departed: "bg-safe/15 text-safe", arrived: "bg-fg/5 text-snow/50", cancelled: "bg-alert/10 text-alert" };
 
-export default async function ParkPage() {
+export default async function ParkPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(undefined, "/park");
   const tids = v.isSuperAdmin ? (await db.select({ id: schema.tenants.id }).from(schema.tenants).where(inArray(schema.tenants.type, ["company", "park", "fleet"]))).map((x) => x.id) : tenantIdsWith(v, ["park_clerk", "owner_admin"]);
+  const paging = await pagingFor(v, await searchParams);
   if (!tids.length) return <div><StaffHeader v={v} dark={false} /><p className="p-6">No park access.</p></div>;
+  const recent = and(inArray(schema.trips.tenantId, tids), sql`${schema.trips.scheduledAt} > now() - interval '2 days'`);
+  const [{ n: tripTotal } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(recent);
+  const pg = fitPage(paging, tripTotal);
   const [tenants, routes, vehicles, drivers, parks, trips] = await Promise.all([
     db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(inArray(schema.tenants.id, tids)),
     db.select({ id: schema.routes.id, name: schema.routes.name, tenantId: schema.routes.tenantId }).from(schema.routes).where(and(inArray(schema.routes.tenantId, tids), eq(schema.routes.active, true))),
@@ -23,7 +30,7 @@ export default async function ParkPage() {
     db.select({ id: schema.parks.id, name: schema.parks.name, tenantId: schema.parks.tenantId }).from(schema.parks).where(and(eq(schema.parks.active, true), or(isNull(schema.parks.tenantId), inArray(schema.parks.tenantId, tids)))),
     db.select({ t: schema.trips, route: schema.routes.name, plate: schema.vehicles.plate, pax: sql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id})` })
       .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
-      .where(and(inArray(schema.trips.tenantId, tids), sql`${schema.trips.scheduledAt} > now() - interval '2 days'`)).orderBy(desc(schema.trips.scheduledAt)).limit(60),
+      .where(recent).orderBy(desc(schema.trips.scheduledAt)).limit(pg.size).offset(pg.offset),
   ]);
   const defaultAt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(Date.now() + 3_600_000)).replace(" ", "T");
   return (
@@ -49,6 +56,7 @@ export default async function ParkPage() {
             ))}
             {trips.length === 0 && <li className="p-6 text-center text-snow/50">No departures yet.</li>}
           </ul>
+          <div className="p-3"><Pagination total={tripTotal} page={pg.page} size={pg.size} /></div>
         </section>
       </main>
     </div>

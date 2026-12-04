@@ -1,5 +1,9 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
+import { DrillNumber } from "@/components/ui/Drill";
 import Link from "next/link";
-import { desc, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { AdminPage, Panel, Field, Badge, Empty, fmtWat, InfoTip } from "@/components/admin/ui";
@@ -21,17 +25,23 @@ const NUM_LABEL: Record<keyof typeof AI_LIMITS, string> = {
 };
 
 /** Super admin: provider status, per-feature switches, guardrail settings and the AI call audit (metadata only). */
-export default async function AiAdminPage() {
+export default async function AiAdminPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin, "/admin/ai");
+  const sp = await searchParams;
+  const paging = await pagingFor(v, sp);
+  const feature = sp.feature && sp.feature in AI_FEATURES ? sp.feature : "";
+  const callWhere = and(...(feature ? [eq(schema.aiCalls.feature, feature)] : []), ...(sp.ok === "1" ? [eq(schema.aiCalls.ok, true)] : []));
   const provider = aiProviderName();
   const models = aiModels();
   const problems = aiProblems();
   const s = await getAiSettings();
   const since = new Date(Date.now() - 7 * 86_400_000);
+  const [{ n: callTotal } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.aiCalls).where(callWhere);
+  const pg = fitPage(paging, callTotal);
   const [stats, recent, emb] = await Promise.all([
     db.select({ feature: schema.aiCalls.feature, n: sql<number>`count(*)::int`, ok: sql<number>`count(*) filter (where ${schema.aiCalls.ok})::int`, ms: sql<number>`coalesce(avg(${schema.aiCalls.latencyMs}) filter (where ${schema.aiCalls.ok}), 0)::int`, usd: sql<number>`coalesce(sum(${schema.aiCalls.costUsd}), 0)::float` })
       .from(schema.aiCalls).where(gte(schema.aiCalls.at, since)).groupBy(schema.aiCalls.feature),
-    db.select({ c: schema.aiCalls, who: schema.users.displayName }).from(schema.aiCalls).leftJoin(schema.users, sql`${schema.users.id} = ${schema.aiCalls.actorUserId}`).orderBy(desc(schema.aiCalls.at)).limit(50),
+    db.select({ c: schema.aiCalls, who: schema.users.displayName }).from(schema.aiCalls).leftJoin(schema.users, sql`${schema.users.id} = ${schema.aiCalls.actorUserId}`).where(callWhere).orderBy(desc(schema.aiCalls.at)).limit(pg.size).offset(pg.offset),
     embeddingStats().catch(() => ({ rows: [], pgvector: false })),
   ]);
   const totalUsd = stats.reduce((a, r) => a + Number(r.usd), 0);
@@ -81,11 +91,11 @@ export default async function AiAdminPage() {
       <Panel title="Last 7 days" hint={`estimated cost $${totalUsd.toFixed(4)}`}>
         {stats.length === 0 ? <Empty>No AI calls yet.</Empty> : (
           <table className="sc-table"><thead><tr><th>Feature</th><th>Calls</th><th>Succeeded</th><th>Avg latency</th><th>Est. cost (USD)</th></tr></thead>
-            <tbody>{stats.map((r) => <tr key={r.feature}><td>{AI_FEATURES[r.feature as keyof typeof AI_FEATURES]?.label ?? r.feature}</td><td className="tabular">{r.n}</td><td className="tabular">{r.ok}</td><td className="tabular">{(r.ms / 1000).toFixed(1)} s</td><td className="tabular">{Number(r.usd).toFixed(4)}</td></tr>)}</tbody></table>
+            <tbody>{stats.map((r) => <tr key={r.feature}><td>{AI_FEATURES[r.feature as keyof typeof AI_FEATURES]?.label ?? r.feature}</td><td><DrillNumber value={r.n} href={`/admin/ai?feature=${r.feature}#ai-call-audit`}>{r.n}</DrillNumber></td><td><DrillNumber value={r.ok} href={`/admin/ai?feature=${r.feature}&ok=1#ai-call-audit`}>{r.ok}</DrillNumber></td><td className="tabular">{(r.ms / 1000).toFixed(1)} s</td><td className="tabular">{Number(r.usd).toFixed(4)}</td></tr>)}</tbody></table>
         )}
       </Panel>
 
-      <Panel title="AI call audit">
+      <Panel title="AI call audit" hint={feature ? (AI_FEATURES[feature as keyof typeof AI_FEATURES]?.label ?? feature) + (sp.ok === "1" ? " · succeeded" : "") : undefined} right={feature ? <Link href="/admin/ai#ai-call-audit" className="text-xs text-mint">Clear filter</Link> : undefined}>
         {recent.length === 0 ? <Empty>No calls yet.</Empty> : (
           <div className="overflow-x-auto"><table className="sc-table"><thead><tr><th>When (WAT)</th><th>Feature</th><th>Model</th><th>Who</th><th>Result</th><th>Latency</th><th>Cost</th><th>Sent</th></tr></thead>
             <tbody>{recent.map(({ c, who }) => (
@@ -94,6 +104,7 @@ export default async function AiAdminPage() {
                 <td className="tabular">{c.costUsd != null ? `$${c.costUsd.toFixed(5)}` : "—"}</td><td className="tabular text-xs">{c.inputChars != null ? `${Math.round(c.inputChars / 1000)}k chars` : "—"}</td></tr>
             ))}</tbody></table></div>
         )}
+        <Pagination total={callTotal} page={pg.page} size={pg.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

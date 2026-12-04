@@ -1,4 +1,8 @@
 import { and, asc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
+import { Pagination } from "@/components/ui/Pagination";
+import { DrillNumber } from "@/components/ui/Drill";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { adminTenantIds, canAdminister, canAssignRole, canManageUser, ROLES_FOR_TYPE, type TenantType } from "@/lib/permissions";
@@ -11,10 +15,12 @@ import { sql } from "drizzle-orm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Staff accounts" };
 
-export default async function StaffPage({ searchParams }: { searchParams: Promise<{ q?: string; org?: string; role?: string; status?: string }> }) {
+export default async function StaffPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(canAdminister, "/admin/staff");
   const scope = adminTenantIds(v);
-  const { q = "", org = "", role = "", status = "" } = await searchParams;
+  const sp = await searchParams;
+  const { q = "", org = "", role = "", status = "" } = sp;
+  const paging = await pagingFor(v, sp);
   const tenants = await db.select().from(schema.tenants).where(scope === null ? undefined : inArray(schema.tenants.id, scope.length ? scope : ["00000000-0000-0000-0000-000000000000"])).orderBy(asc(schema.tenants.name));
   const tenantIds = tenants.map((t) => t.id);
   const conds: SQL[] = [];
@@ -25,8 +31,11 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   if (role) conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(eq(schema.memberships.role, role as Role))));
   else conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(inArray(schema.memberships.role, ["owner_admin", "control_operator", "park_clerk", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"]))));
   if (status) conds.push(eq(schema.users.status, status));
+  if (sp.demo === "1" && v.isSuperAdmin) conds.push(eq(schema.users.isDemo, true));
   if (q) conds.push(or(ilike(schema.users.displayName, `%${q}%`), ilike(schema.users.username, `%${q}%`))!);
-  const users = await db.select().from(schema.users).where(and(...conds)).orderBy(asc(schema.users.displayName)).limit(300);
+  const [{ n: totalUsers } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.users).where(and(...conds));
+  const pg = fitPage(paging, totalUsers);
+  const users = await db.select().from(schema.users).where(and(...conds)).orderBy(asc(schema.users.displayName)).limit(pg.size).offset(pg.offset);
   const mem = users.length ? await db.select({ m: schema.memberships, t: schema.tenants }).from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId)).where(inArray(schema.memberships.userId, users.map((u) => u.id))) : [];
   const byUser = new Map<string, typeof mem>();
   for (const x of mem) byUser.set(x.m.userId, [...(byUser.get(x.m.userId) ?? []), x]);
@@ -36,7 +45,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   return (
     <AdminPage v={v} active="/admin/staff" title="Staff accounts" wide>
       {demo && demo.total > 0 && (
-        <Panel title={`Sample accounts (${demo.active} of ${demo.total} active)`}>
+        <Panel title="Sample accounts" hint={<span><DrillNumber href="/admin/staff?demo=1&status=active">{demo.active}</DrillNumber> of <DrillNumber href="/admin/staff?demo=1">{demo.total}</DrillNumber> active</span>}>
           <div className="flex flex-wrap gap-2" data-testid="demo-accounts">
             {demo.active > 0 && <ActionForm action={setDemoAccounts} confirm={`Disable all ${demo.active} active sample accounts?`}><input type="hidden" name="state" value="suspended" /><button className="btn btn-alert btn-sm">Disable all sample accounts</button></ActionForm>}
             {demo.active < demo.total && <ActionForm action={setDemoAccounts}><input type="hidden" name="state" value="active" /><button className="btn btn-mint btn-sm">Enable sample accounts</button></ActionForm>}
@@ -55,7 +64,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
         </ActionForm>
       </Panel>
 
-      <Panel title={`${users.length} account${users.length === 1 ? "" : "s"}`} right={
+      <Panel title={`${totalUsers} account${totalUsers === 1 ? "" : "s"}`} right={
         <form className="flex flex-wrap gap-2">
           <input name="q" defaultValue={q} placeholder="Name or username" className="dark-field !w-44 !py-1" />
           <select name="org" defaultValue={org} className="dark-field !w-44 !py-1"><option value="">All organisations</option>{tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
@@ -117,6 +126,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             })}
           </ul>
         )}
+        <Pagination total={totalUsers} page={pg.page} size={pg.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

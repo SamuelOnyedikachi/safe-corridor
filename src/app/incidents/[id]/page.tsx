@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
@@ -30,9 +33,11 @@ const EVENT_LABEL: Record<string, string> = { ai_brief: "AI brief", ai_triage: "
 export const dynamic = "force-dynamic";
 const t = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
-export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function IncidentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const v = await requireViewer(undefined, `/incidents/${id}`);
+  const sp = await searchParams;
+  const helpPaging = await pagingFor(v, sp, "help"), eventPaging = await pagingFor(v, sp, "events");
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db.select({ i: schema.incidents, plate: schema.vehicles.plate, model: schema.vehicles.model, tenant: schema.tenants }).from(schema.incidents)
     .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.incidents.vehicleId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.incidents.tenantId)).where(eq(schema.incidents.id, id));
@@ -122,16 +127,19 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             <div>
               <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-snow/60">Nearest help</h2>
               {helpList.length === 0 ? <p className="text-sm text-snow/50">No landmarks within 120 km.</p> : (
+                <>
                 <ul className="space-y-1.5">
-                  {Object.entries(help!).filter(([, ls]) => ls.length).map(([k, ls]) => ls.map((l, n) => (
+                  {pageSlice(Object.entries(help!).filter(([, ls]) => ls.length).flatMap(([k, ls]) => ls.map((l, n) => ({ k, l, n }))), helpPaging).map(({ k, l, n }, pi) => (
                     <li key={l.id} className="flex items-center gap-3 rounded-lg bg-night px-3 py-2 text-sm" data-kind={k}>
-                      <span className="flex w-24 shrink-0 items-center gap-1.5 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 ? <><LandmarkIcon kind={k} />{LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS]}</> : ""}</span>
+                      <span className="flex w-24 shrink-0 items-center gap-1.5 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 || pi === 0 ? <><LandmarkIcon kind={k} />{LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS]}</> : ""}</span>
                       <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">Simulated</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : l.osmId ? " · OpenStreetMap, not yet verified" : ""}</span></span>
                       <a href={`https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm shrink-0">Route</a>
                       {l.phone && <a href={`tel:${l.phone}`} className="btn btn-ghost btn-sm shrink-0">Call</a>}
                     </li>
-                  )))}
+                  ))}
                 </ul>
+                <Pagination name="help" total={helpList.length} page={helpPaging.page} size={helpPaging.size} className="mt-3" />
+                </>
               )}
             </div>
           )}
@@ -139,7 +147,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div>
             <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wider text-snow/60">Timeline</h2><span className={`pill ${chainOk ? "bg-safe/20 text-safe" : "bg-alert text-white"}`}>{chainOk ? "Hash chain verified" : "Chain broken"}</span></div>
             <ol className="relative space-y-3 border-l border-line pl-4">
-              {events.map((e) => (
+              {pageSlice(events, eventPaging).map((e) => (
                 <li key={e.id} className="text-sm">
                   <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full bg-slate2 ring-2 ring-panel" />
                   <div className="flex justify-between gap-2"><b className={EVENT_LABEL[e.type] ? "" : "capitalize"}>{EVENT_LABEL[e.type] ?? e.type.replace(/_/g, " ")}</b><span className="text-xs text-snow/40 tabular">{t(e.at)}</span></div>
@@ -148,6 +156,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                 </li>
               ))}
             </ol>
+            <Pagination name="events" total={events.length} page={eventPaging.page} size={eventPaging.size} className="mt-3" />
           </div>
         </aside>
       </div>

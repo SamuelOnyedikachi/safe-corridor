@@ -11,11 +11,15 @@ import { formatNaira } from "@/lib/money";
 import { reviewTravel } from "./actions";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { Pagination } from "@/components/ui/Pagination";
+import { BackLink } from "@/components/ui/BackLink";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Passengers" };
 
-export default async function PassengersPage({ searchParams }: { searchParams: Promise<{ q?: string; from?: string; to?: string; id?: string }> }) {
+export default async function PassengersPage({ searchParams }: { searchParams: Promise<{ q?: string; from?: string; to?: string; id?: string; operator?: string; status?: string; method?: string; paid?: string; nin?: string; page?: string; size?: string; pending_page?: string }> }) {
   const v = await requireViewer((x) => canNav(x), "/passengers");
   const sp = await searchParams;
   const scope = await directoryScope(v);
@@ -23,7 +27,9 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
     return <AdminPage v={v} active="/passengers" title="Passengers"><Empty>No access.</Empty></AdminPage>;
   }
   const ip = await clientIp();
-  const result = await searchPassengers(v, { q: sp.q, from: sp.from, to: sp.to }, ip);
+  const paging = await pagingFor(v, sp), pendingPaging = await pagingFor(v, sp, "pending");
+  const result = await searchPassengers(v, { q: sp.q, from: sp.from, to: sp.to, operator: sp.operator, status: sp.status, method: sp.method, paid: sp.paid === "1", nin: sp.nin === "unverified" ? "unverified" : undefined, limit: paging.size, offset: paging.offset }, ip);
+  const chips = [sp.status && `Status: ${sp.status}`, sp.method && `Paid by ${sp.method}`, sp.paid === "1" && "With fares", sp.nin === "unverified" && "NIN not verified", sp.operator && "One operator"].filter(Boolean) as string[];
   const pending = scope.kind === "agency" ? [] : await listPendingReports(v);
   const profile = sp.id ? await passengerProfile(v, sp.id, ip) : null;
   const hinted = pending.map((r) => r.tripId).filter((x): x is string => !!x);
@@ -41,7 +47,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
       {pending.length > 0 && (
         <Panel title="Self-reported travels to review">
           <ul className="space-y-3 text-sm">
-            {pending.map((r) => {
+            {pageSlice(pending, pendingPaging).map((r) => {
               let name = "—";
               try { name = maskName(decrypt(r.nameEnc)); } catch { /* */ }
               return (
@@ -59,9 +65,11 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
               );
             })}
           </ul>
+          <Pagination name="pending" total={pending.length} page={pendingPaging.page} size={pendingPaging.size} className="mt-3" />
         </Panel>
       )}
-      <Panel title="Results" hint={`${"rows" in result ? result.rows.length : 0}`}>
+      {(chips.length > 0 || sp.status || sp.method || sp.paid || sp.nin) && <div className="flex flex-wrap items-center gap-2"><BackLink fallback="/reports" />{chips.map((c) => <Badge key={c} tone="info">{c}</Badge>)}{scope.kind === "incidents" && <Badge tone="warn">Trips with an active alarm only</Badge>}</div>}
+      <Panel title="Results" hint={`${"total" in result ? result.total : 0}`}>
         {"error" in result && result.error && <p className="text-sm text-alert">{result.error}</p>}
         {"rows" in result && result.rows.length === 0 && <Empty>No passengers found.</Empty>}
         {"rows" in result && result.rows.length > 0 && (
@@ -80,6 +88,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
             ))}</tbody>
           </table>
         )}
+        {"total" in result && <Pagination total={result.total} page={paging.page} size={paging.size} className="mt-3" />}
       </Panel>
       {profile && "p" in profile && profile.p && (
         <Panel title="Passenger profile" hint="Logged">

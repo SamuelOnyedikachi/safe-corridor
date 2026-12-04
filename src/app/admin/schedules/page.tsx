@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -11,8 +14,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedules" };
 const NONE = ["00000000-0000-0000-0000-000000000000"];
 
-export default async function SchedulesPage() {
+export default async function SchedulesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || tenantIdsWith(x, ["owner_admin", "park_clerk"]).length > 0, "/admin/schedules");
+  const paging = await pagingFor(v, await searchParams);
   const ids = v.isSuperAdmin ? null : tenantIdsWith(v, ["owner_admin", "park_clerk"]);
   const inScope = <T extends { tenantId: unknown }>(t: T) => (ids === null ? undefined : inArray(t.tenantId as never, ids.length ? ids : NONE));
   const [tenants, routes, vehicles, parks, drivers, rows] = await Promise.all([
@@ -59,7 +63,7 @@ export default async function SchedulesPage() {
       <Panel title={`${rows.length} schedule${rows.length === 1 ? "" : "s"}`} className="mt-4">
         {rows.length === 0 ? <Empty>No schedules yet.</Empty> : (
           <div className="divide-y divide-line">
-            {rows.map(({ s, route, plate, operator, park, driver, next }) => (
+            {pageSlice(rows, paging).map(({ s, route, plate, operator, park, driver, next }) => (
               <details key={s.id} className="sc-row py-2">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   <span className="w-14 font-semibold tabular text-snow">{s.departTime}</span>
@@ -79,6 +83,7 @@ export default async function SchedulesPage() {
             ))}
           </div>
         )}
+        <Pagination total={rows.length} page={paging.page} size={paging.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

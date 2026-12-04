@@ -1,4 +1,7 @@
 "use client";
+import { Pagination } from "@/components/ui/Pagination";
+import { useClientPaging } from "@/lib/client/pageSize";
+import { pageSlice } from "@/lib/paging";
 import { InfoTip } from "@/components/ui/Tooltip";
 import { NavIcon } from "@/components/nav/Icon";
 import { useRef, useState, useTransition } from "react";
@@ -32,6 +35,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
   const [pending, start] = useTransition();
   const [fit, setFit] = useState<LngLat[] | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  const advPg = useClientPaging(showEnded), zonePg = useClientPaging();
 
   const editZone = (c: Cor) => {
     setTab("zones"); setZoneEdit(c.id); setErr(null); setOk(null);
@@ -100,7 +104,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
           ) : null}
           <ul className="mt-3 space-y-2">
             {live.length === 0 && <li className="text-[13px] text-snow/50">No live advisories.</li>}
-            {(showEnded ? [...live, ...ended] : live).map((a) => (
+            {pageSlice(showEnded ? [...live, ...ended] : live, { page: advPg.page, size: advPg.size, offset: 0 }).map((a) => (
               <li key={a.id} className={`rounded-lg p-3 ring-1 ring-line ${a.live ? "bg-night" : "bg-night/40 opacity-60"}`}>
                 <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[a.kind] }} /><b className="text-sm">{a.title}</b><span className="ml-auto text-[11px] text-snow/45">{a.isPublic ? "Public" : "Staff only"}</span></div>
                 <p className="mt-1 text-xs text-snow/60">{KINDS.find((k) => k[0] === a.kind)?.[1]} · {a.area}{a.live ? (a.expiresAt ? ` · until ${fmt(a.expiresAt)}` : " · until ended") : " · ended"}</p>
@@ -113,6 +117,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
               </li>
             ))}
           </ul>
+          <Pagination total={(showEnded ? [...live, ...ended] : live).length} page={advPg.page} size={advPg.size} onPage={advPg.setPage} onSize={advPg.setSize} className="mt-3" />
           {ended.length > 0 && <button onClick={() => setShowEnded((s) => !s)} className="mt-2 text-xs text-snow/50 underline">{showEnded ? "Hide" : "Show"} {ended.length} ended</button>}
         </>)}
 
@@ -133,7 +138,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
             </div>
           ) : null}
           <ul className="mt-3 space-y-2">
-            {corridors.map((c) => (
+            {pageSlice(corridors, { page: zonePg.page, size: zonePg.size, offset: 0 }).map((c) => (
               <li key={c.id} className={`rounded-lg p-3 ring-1 ring-line ${c.active ? "bg-night" : "bg-night/40 opacity-60"}`}>
                 <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${c.severity === "high" ? "bg-alert" : c.severity === "medium" ? "bg-amber" : "bg-mute"}`} /><b className="text-sm">{c.name}</b><span className="ml-auto text-[11px] text-snow/45">v{c.version}</span></div>
                 <p className="mt-1 text-xs text-snow/60">Silence {c.signalLossMin} min · stop {c.longStopMin} min · {c.activeFromHour != null ? `${c.activeFromHour}:00–${c.activeToHour}:00` : "all day"}</p>
@@ -145,6 +150,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
               </li>
             ))}
           </ul>
+          <Pagination total={corridors.length} page={zonePg.page} size={zonePg.size} onPage={zonePg.setPage} onSize={zonePg.setSize} className="mt-3" />
         </>)}
       </aside>
       <section className="relative flex-1">

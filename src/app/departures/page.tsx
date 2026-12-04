@@ -4,7 +4,11 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { isCentral, tenantIdsWith } from "@/lib/permissions";
 import { StaffHeader } from "@/components/StaffHeader";
-import { PageHeading, StatCard } from "@/components/admin/ui";
+import { PageHeading } from "@/components/admin/ui";
+import { DrillCard } from "@/components/ui/Drill";
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DELAY_REASONS, departuresFor } from "@/lib/schedules";
@@ -27,14 +31,19 @@ function status(r: Row, now: number) {
   return { label: "On time", cls: "bg-fg/5 text-snow/80", note: null };
 }
 
-export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ park?: string; show?: string; tv?: string }> }) {
+export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ park?: string; show?: string; tv?: string; page?: string; size?: string }> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || isCentral(x) || tenantIdsWith(x, [...RUNNERS]).length > 0, "/departures");
-  const { park = "", show = "upcoming", tv } = await searchParams;
+  const sp = await searchParams;
+  const { park = "", tv } = sp;
+  const show = ["upcoming", "all", "delayed", "departed", "cancelled"].includes(sp.show ?? "") ? sp.show! : "upcoming";
+  const paging = await pagingFor(v, sp);
   const scope = v.isSuperAdmin || isCentral(v) ? null : tenantIdsWith(v, [...RUNNERS]);
   const canRun = (tid: string) => v.isSuperAdmin || tenantIdsWith(v, [...RUNNERS]).includes(tid);
   const now = Date.now();
   const all = await departuresFor(scope, new Date(now), /^[0-9a-f-]{36}$/.test(park) ? park : undefined);
-  const rows = all.filter((r) => show === "all" || ["scheduled", "boarding"].includes(r.t.status));
+  const isOpen = (r: Row) => ["scheduled", "boarding"].includes(r.t.status);
+  const rows = all.filter((r) => show === "all" ? true : show === "delayed" ? !!r.t.delayedUntil && isOpen(r) : show === "departed" ? r.t.status === "departed" : show === "cancelled" ? r.t.status === "cancelled" : isOpen(r));
+  const shown = tv ? rows : pageSlice(rows, paging);
   const parks = await db.select({ id: schema.parks.id, name: schema.parks.name }).from(schema.parks)
     .where(and(eq(schema.parks.active, true), scope === null ? undefined : inArray(schema.parks.tenantId, scope.length ? scope : ["00000000-0000-0000-0000-000000000000"]))).orderBy(asc(schema.parks.name));
   const vehicles = await db.select({ id: schema.vehicles.id, plate: schema.vehicles.plate, tenantId: schema.vehicles.tenantId }).from(schema.vehicles)
@@ -60,16 +69,16 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          {([["Still to leave", counts.upcoming, "text-snow", "Hourglass"], ["Delayed", counts.delayed, counts.delayed ? "text-amber" : "text-snow", "Timer"], ["Departed", counts.departed, "text-mint", "Bus"], ["Cancelled", counts.cancelled, counts.cancelled ? "text-[#FF8A8E]" : "text-snow", "CircleCheck"]] as const).map(([l, n, c, ic]) => (
-            <div key={l} className="min-w-36"><StatCard compact icon={ic} label={l} value={n} tone={c} /></div>
+          {([["Still to leave", counts.upcoming, "text-snow", "Hourglass", "upcoming"], ["Delayed", counts.delayed, counts.delayed ? "text-amber" : "text-snow", "Timer", "delayed"], ["Departed", counts.departed, "text-mint", "Bus", "departed"], ["Cancelled", counts.cancelled, counts.cancelled ? "text-[#FF8A8E]" : "text-snow", "CircleCheck", "cancelled"]] as const).map(([l, n, c, ic, key]) => (
+            <div key={l} className="min-w-36"><DrillCard compact icon={ic} label={l} value={n} tone={c} href={q({ show: key })} active={show === key} /></div>
           ))}
         </div>
         <div className="sc-panel mt-4 overflow-x-auto !p-0">
-          {rows.length === 0 ? <p className="p-8 text-center text-snow/50">No departures {show === "all" ? "today" : "left today"}. Recurring trips are set up under Admin → Schedules.</p> : (
+          {rows.length === 0 ? <p className="p-8 text-center text-snow/50">No departures here.</p> : (
             <table className={`sc-table w-full ${big ? "text-lg" : "text-sm"}`}>
               <thead><tr><th>Time</th><th>To</th><th>Route</th><th>Vehicle</th><th>Seats</th><th>Status</th>{!big && <th></th>}</tr></thead>
               <tbody>
-                {rows.map((r) => {
+                {shown.map((r) => {
                   const st = status(r, now), open = ["scheduled", "boarding"].includes(r.t.status), mine = canRun(r.t.tenantId);
                   return (
                     <tr key={r.t.id} className={r.t.status === "cancelled" ? "opacity-60" : ""}>
@@ -77,7 +86,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
                       <td><div className={`${big ? "text-xl" : ""} font-semibold`}>{r.destination}</div><div className="text-xs text-snow/45">from {r.origin}{r.park ? ` · ${r.park}` : ""}</div></td>
                       <td><div>{r.operator}</div><div className="text-xs text-snow/45 tabular">{r.t.code}{r.t.scheduleId ? " · scheduled" : ""}</div></td>
                       <td><div className="tabular">{r.plate}</div><div className="text-xs text-snow/45">{r.driver ?? "No driver yet"}</div></td>
-                      <td className="tabular">{r.pax}/{r.seats}</td>
+                      <td className="tabular"><Link href={`/park/trips/${r.t.id}`} data-drill="" className="hover:text-mint hover:underline">{r.pax}/{r.seats}</Link></td>
                       <td><span className={`pill ${st.cls}`}>{st.label}</span>{st.note && <div className="mt-1 text-xs text-snow/50">{st.note}</div>}</td>
                       {!big && (
                         <td className="w-[1%] whitespace-nowrap text-right">
@@ -113,6 +122,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
             </table>
           )}
         </div>
+        {!tv && <Pagination total={rows.length} page={paging.page} size={paging.size} className="mt-3" />}
       </main>
     </div>
   );

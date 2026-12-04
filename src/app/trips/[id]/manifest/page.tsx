@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { InfoTip } from "@/components/ui/Tooltip";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,10 +19,12 @@ import { StaffHeader } from "@/components/StaffHeader";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Manifest" };
 
-export default async function ManifestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ incident?: string }> }) {
+export default async function ManifestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
-  const { incident } = await searchParams;
+  const sp = await searchParams;
+  const { incident } = sp;
   const v = await requireViewer(undefined, `/trips/${id}/manifest`);
+  const paging = await pagingFor(v, sp);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db.select({ t: schema.trips, r: schema.routes, plate: schema.vehicles.plate, tenant: schema.tenants.name, driver: schema.users.displayName }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
@@ -60,7 +65,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
           <table className="w-full text-sm">
             <thead className="bg-fg/[.03] text-left text-xs uppercase tracking-wider text-snow/50"><tr><th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">NIN</th><th className="p-3">Verified</th><th className="p-3">Boarding</th></tr></thead>
             <tbody>
-              {pax.map((p) => {
+              {pageSlice(pax, paging).map((p) => {
                 const lv = levelInfo(p.verificationLevel);
                 return (
                   <tr key={p.id} className="border-t border-fg/5">
@@ -77,6 +82,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
               {pax.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-snow/50">No passengers recorded.</td></tr>}
             </tbody>
           </table>
+          <div className="p-3"><Pagination total={pax.length} page={paging.page} size={paging.size} /></div>
         </div>
       </main>
     </div>

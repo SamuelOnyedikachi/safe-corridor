@@ -8,7 +8,7 @@ summary: Alerts, trips, filters, markers and the field reports inbox.
 ---
 
 ## Alerts and trips {#alerts}
-The left panel has two tabs. **Alerts** lists open incidents with a countdown to the acknowledgement deadline; **Acknowledge** takes ownership. **Trips** lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident.
+The left panel has two tabs. **Alerts** lists open incidents with a countdown to the acknowledgement deadline; **Acknowledge** takes ownership. **Trips** lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident. The count cards (On road, Boarding, Open alerts, Signal stale, Advisories) open the matching items; click the card again to clear it.
 
 ## Map dock {#dock}
 The centre dock holds **Map** (style), **Filters**, **Widgets** and **Markers**. **Markers** switches between symbols (dots and arrows) and realistic vehicle and building icons. The choice is saved on your account.

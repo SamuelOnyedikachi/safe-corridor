@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -11,8 +14,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Hotspot suggestions" };
 
 /** Clusters of past incidents outside existing risk zones. An admin approves (creates a corridor) or dismisses each one. */
-export default async function HotspotsPage() {
+export default async function HotspotsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || x.memberships.some((m) => m.role === "corridor_admin" || m.role === "central_operator"), "/admin/corridors/suggestions");
+  const sp = await searchParams;
+  const openPaging = await pagingFor(v, sp, "open"), donePaging = await pagingFor(v, sp, "decided");
   const on = await aiOn("hotspots");
   const s = await getAiSettings();
   const rows = await db.select().from(schema.hotspotSuggestions).orderBy(desc(schema.hotspotSuggestions.updatedAt)).limit(100);
@@ -24,7 +29,7 @@ export default async function HotspotsPage() {
       <Panel title="Waiting for a decision" hint={`${open.length}`}>
         {open.length === 0 ? <Empty>No suggestions.</Empty> : (
           <ul className="space-y-3">
-            {open.map((h) => (
+            {pageSlice(open, openPaging).map((h) => (
               <li key={h.id} className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="hotspot-row">
                 <div className="flex flex-wrap items-center gap-2"><b>{h.name}</b><Badge tone={h.severity === "high" ? "bad" : "warn"}>{h.severity}</Badge>{h.activeFromHour != null && <Badge tone="info">night only {h.activeFromHour}:00–{String(h.activeToHour).padStart(2, "0")}:00</Badge>}<span className="ml-auto text-xs text-snow/45">updated {fmtWat(h.updatedAt)} WAT</span></div>
                 <p className="mt-1 text-snow/70">{h.explanation}</p>
@@ -37,10 +42,12 @@ export default async function HotspotsPage() {
             ))}
           </ul>
         )}
+        <Pagination name="open" total={open.length} page={openPaging.page} size={openPaging.size} className="mt-3" />
       </Panel>
       {done.length > 0 && (
         <Panel title="Decided">
-          <ul className="space-y-1 text-sm">{done.map((h) => <li key={h.id} className="flex gap-2"><Badge tone={h.status === "approved" ? "ok" : "mute"}>{h.status}</Badge>{h.name}{h.decidedAt && <span className="text-xs text-snow/45">{fmtWat(h.decidedAt)}</span>}</li>)}</ul>
+          <ul className="space-y-1 text-sm">{pageSlice(done, donePaging).map((h) => <li key={h.id} className="flex gap-2"><Badge tone={h.status === "approved" ? "ok" : "mute"}>{h.status}</Badge>{h.name}{h.decidedAt && <span className="text-xs text-snow/45">{fmtWat(h.decidedAt)}</span>}</li>)}</ul>
+          <Pagination name="decided" total={done.length} page={donePaging.page} size={donePaging.size} className="mt-3" />
         </Panel>
       )}
     </AdminPage>

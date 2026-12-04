@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { requireViewer } from "@/lib/guard";
 import { isStaff } from "@/lib/permissions";
@@ -11,9 +14,11 @@ export const metadata = { title: "Ask the control room" };
 const EXAMPLES = ["panic alerts near Lokoja last week", "high severity incidents this month", "breakdowns for Garden City Motors", "open security incidents near Okene"];
 
 /** Natural-language search over incidents in the viewer's scope. The model only turns words into filters; the database does the rest. */
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || (isStaff(x) && x.memberships.some((m) => ["owner_admin", "control_operator", "central_operator", "agency_officer"].includes(m.role))), "/control/search");
-  const q = ((await searchParams).q ?? "").trim().slice(0, 200);
+  const sp = await searchParams;
+  const paging = await pagingFor(v, sp);
+  const q = (sp.q ?? "").trim().slice(0, 200);
   const on = await aiOn("nlSearch");
   const res = on && q ? await searchIncidents(v, q, { userId: v.user.id, key: `u:${v.user.id}`, kind: "staff" }) : null;
   const chips = res ? [
@@ -35,7 +40,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <div className="mb-3 flex flex-wrap gap-1.5" data-ai="search-filters">{chips.length ? chips.map((c) => <Badge key={c} tone="info">{c}</Badge>) : <span className="text-xs text-snow/50">Showing recent incidents.</span>}</div>
               {res.rows.length === 0 && <Empty>No incidents match.</Empty>}
               <ul className="divide-y divide-line text-sm">
-                {res.rows.map((r) => (
+                {pageSlice(res.rows, paging).map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
                     <span className={`h-2 w-2 rounded-full ${r.severity === "high" ? "bg-alert" : r.severity === "medium" ? "bg-amber" : "bg-mute"}`} />
                     <Link href={`/incidents/${r.id}`} className="font-medium underline-offset-2 hover:underline">{r.label}</Link>
@@ -45,6 +50,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                   </li>
                 ))}
               </ul>
+              <Pagination total={res.rows.length} page={paging.page} size={paging.size} className="mt-3" />
             </Panel>
           )}
         </>

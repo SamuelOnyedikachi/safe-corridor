@@ -4,6 +4,7 @@
  * (scopeFor for live/control data, financeScope for money, adminTenantIds/memberships for organisations).
  * Results carry no personal data: no passenger names or phones, no manifests, no free-text descriptions.
  */
+import type { Area } from "@/lib/area/geometry";
 import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Viewer } from "@/lib/auth";
@@ -69,12 +70,14 @@ const fmt = (d: Date | null) => (d ? new Intl.DateTimeFormat("en-NG", { day: "nu
 const naira = (kobo: number) => `₦${Math.round(kobo / 100).toLocaleString("en-NG")}`;
 const inTenants = (col: SQL | Parameters<typeof inArray>[0], ids: string[] | null): SQL | undefined => (ids === null ? undefined : ids.length ? inArray(col as Parameters<typeof inArray>[0], ids) : sql`false`);
 
-export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): Promise<ToolResult> {
+/** ctx.area: the chat's map area (server-side only). It limits every query_metrics call to that area. */
+export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}, ctx: { area?: Area | null } = {}): Promise<ToolResult> {
   const def = TOOLS[name];
   if (!def || !def.allowed(v)) throw new Error("not_allowed");
   if (name === "query_metrics") {
     const n = normalizeSpec(args);
     if (!n.ok) return { tool: name, kind: "error", title: "Analytics", summary: `I can't compute that (${n.error}).`, total: 0, columns: [], rows: [] };
+    if (ctx.area) n.spec.area = ctx.area;
     const r = await runMetrics(v, n.spec);
     return r.ok ? r.result : { tool: name, kind: "error", title: "Analytics", summary: r.message, total: 0, columns: [], rows: [] };
   }

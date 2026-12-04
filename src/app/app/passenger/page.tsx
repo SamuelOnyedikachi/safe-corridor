@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { desc, eq, gt, and } from "drizzle-orm";
@@ -24,37 +27,40 @@ export const metadata = appMetadata("passenger");
 const when = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
 /** Passenger app: tickets found by the signed-in phone (account phone or phone-code session), booking, and SOS for a trip under way. */
-export default async function PassengerApp({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function PassengerApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await getActiveViewer();
   const sess = v ? null : await getPassengerSession();
   const phoneHash = v?.user.phone ? hmac(v.user.phone, "phone") : sess?.phoneHash ?? null;
   if (!v && !sess) redirect("/app/passenger/login");
-  const tab = (await searchParams).tab ?? "tickets";
+  const sp = await searchParams;
+  const tab = sp.tab ?? "tickets";
+  const paging = await pagingFor(v, sp);
   const ai = await aiFlags("assistant", "triage", "voice", "ticketSnap");
   const priv = (await getSettings()).privateTripsEnabled;
   const helpTabs: [string, string][] = [...(priv ? [["drive", "My car"] as [string, string]] : []), ...(ai.assistant || ai.triage ? [["help", "Help"] as [string, string]] : [])];
   const tickets = phoneHash ? await db.select({ p: schema.passengers, t: schema.trips, r: schema.routes, op: schema.tenants.name }).from(schema.passengers)
     .innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
-    .where(and(eq(schema.passengers.phoneHash, phoneHash), gt(schema.trips.scheduledAt, new Date(Date.now() - 14 * 86_400_000)))).orderBy(desc(schema.trips.scheduledAt)).limit(20) : [];
+    .where(and(eq(schema.passengers.phoneHash, phoneHash), gt(schema.trips.scheduledAt, new Date(Date.now() - 14 * 86_400_000)))).orderBy(desc(schema.trips.scheduledAt)).limit(200) : [];
   const live = tickets.filter((x) => x.t.status === "departed");
   if (tab === "book") {
-    const trips = (await bookableTrips(20)).filter((t) => t.fareKobo && t.free > 0);
+    const trips = (await bookableTrips(200)).filter((t) => t.fareKobo && t.free > 0);
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
         {trips.length === 0 && <Empty>No departures open for booking.</Empty>}
-        {trips.map((t) => (
+        {pageSlice(trips, paging).map((t) => (
           <Link key={t.id} href={`/book/${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10">
             <div className="flex justify-between"><b>{t.origin} → {t.destination}</b><span className="tabular">{formatNaira(t.fareKobo)}</span></div>
             <p className="text-xs text-snow/50">{when(t.scheduledAt)} WAT · {t.operator} · {t.free} seats free</p>
           </Link>
         ))}
+        <Pagination total={trips.length} page={paging.page} size={paging.size} />
       </AppShell>
     );
   }
   if (tab === "drive" && priv) {
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="drive" title="Private trip">
-        {phoneHash ? <PrivateTab phoneHash={phoneHash} /> : <Empty>Add a phone number to your account to travel privately.</Empty>}
+        {phoneHash ? <PrivateTab phoneHash={phoneHash} paging={await pagingFor(v, sp, "private")} /> : <Empty>Add a phone number to your account to travel privately.</Empty>}
       </AppShell>
     );
   }
@@ -94,12 +100,13 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       {!phoneHash && <Empty>Add a phone number to see tickets.</Empty>}
       {ai.ticketSnap && <Link href="/my-travels" className="block rounded-2xl bg-amber/10 p-4 text-sm ring-1 ring-amber/30" data-ai="snap-link"><b>✦ Snap a paper ticket</b></Link>}
       {phoneHash && tickets.length === 0 && <Empty>No tickets in the last two weeks.</Empty>}
-      {tickets.map(({ p, t, r, op }) => (
+      {pageSlice(tickets, paging).map(({ p, t, r, op }) => (
         <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="block overflow-hidden rounded-2xl bg-fg/[0.04] ring-1 ring-fg/10" data-testid="pax-ticket">
           <div className="flex items-center justify-between p-4"><div><p className="text-xs text-snow/50">{op}</p><b className="tabular">{t.code}</b><p className="text-sm">{r.origin} → {r.destination}</p></div><div className="text-right"><p className="text-xs text-snow/50">Seat</p><p className="text-2xl font-semibold tabular">{p.seatNo}</p></div></div>
           <p className="border-t border-fg/5 px-4 py-2 text-xs text-snow/55">{when(t.scheduledAt)} WAT · <span className="capitalize">{t.status}</span>{p.boardedAt ? " · boarded" : ""}{p.disembarkedAt ? " · arrived" : ""}</p>
         </Link>
       ))}
+      <Pagination total={tickets.length} page={paging.page} size={paging.size} />
     </AppShell>
   );
 }

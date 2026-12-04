@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import { redirect } from "next/navigation";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
@@ -16,10 +19,12 @@ const hhmm = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", mon
 const SEV: Record<string, string> = { high: "bg-alert/20 text-[#FF8A8E]", medium: "bg-amber/15 text-amber", low: "bg-fg/10 text-snow/70" };
 
 /** Ambulance crews: dispatch requests for their own service only, with the scene, people on board (a count) and nearest hospitals. */
-export default async function AmbulanceApp({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function AmbulanceApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await getActiveViewer();
   if (!v || !canUseApp(v, "ambulance")) redirect("/app/ambulance/login");
-  const tab = (await searchParams).tab ?? "jobs";
+  const sp = await searchParams;
+  const tab = sp.tab ?? "jobs";
+  const paging = await pagingFor(v, sp);
   const { provider, jobs } = await crewJobs(v);
   if (tab === "me") {
     return (
@@ -32,13 +37,14 @@ export default async function AmbulanceApp({ searchParams }: { searchParams: Pro
   }
   const open = jobs.filter((j) => OPEN_DISPATCH.includes(j.status));
   const past = jobs.filter((j) => !OPEN_DISPATCH.includes(j.status));
+  const earlierPaging = await pagingFor(v, sp, "earlier");
   return (
     <AppShell slug="ambulance" tab="jobs" title="Requests" badge={{ jobs: open.filter((j) => j.status === "requested").length }}>
       <AutoRefresh seconds={15} />
       {!provider && <Empty>This account is not linked to a verified ambulance service.</Empty>}
       {provider && !provider.available && <p className="rounded-lg bg-amber/10 p-2 text-sm text-amber ring-1 ring-amber/30">You are marked not available (Me tab).</p>}
       {provider && open.length === 0 && <Empty>No requests right now.</Empty>}
-      {open.map((j) => (
+      {pageSlice(open, paging).map((j) => (
         <Card key={j.id}>
           <div className="flex items-start justify-between gap-2" data-testid="ambulance-job">
             <div>
@@ -58,10 +64,12 @@ export default async function AmbulanceApp({ searchParams }: { searchParams: Pro
           <div className="mt-3"><JobActions id={j.id} status={j.status} at={j.incident.at} hospitals={j.hospitals} /></div>
         </Card>
       ))}
+      <Pagination total={open.length} page={paging.page} size={paging.size} />
       {past.length > 0 && (
         <Card>
           <p className="mb-2 text-sm font-semibold">Earlier</p>
-          <ul className="space-y-1 text-sm">{past.slice(0, 10).map((j) => <li key={j.id} className="flex justify-between gap-2"><span>{TRIGGER_LABEL[j.incident.trigger as Trigger] ?? j.incident.trigger}{j.incident.near ? `, ${j.incident.near.name}` : ""}</span><span className="text-xs text-snow/50">{STATUS_LABEL[j.status]} · {hhmm(j.createdAt)}</span></li>)}</ul>
+          <ul className="space-y-1 text-sm">{pageSlice(past, earlierPaging).map((j) => <li key={j.id} className="flex justify-between gap-2"><span>{TRIGGER_LABEL[j.incident.trigger as Trigger] ?? j.incident.trigger}{j.incident.near ? `, ${j.incident.near.name}` : ""}</span><span className="text-xs text-snow/50">{STATUS_LABEL[j.status]} · {hhmm(j.createdAt)}</span></li>)}</ul>
+          <Pagination name="earlier" total={past.length} page={earlierPaging.page} size={earlierPaging.size} className="mt-2" />
         </Card>
       )}
     </AppShell>

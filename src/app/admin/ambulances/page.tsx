@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { fitPage } from "@/lib/paging";
 import { desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -12,15 +15,19 @@ export const metadata = { title: "Ambulance providers" };
 const TONE: Record<string, "ok" | "warn" | "bad" | "mute"> = { verified: "ok", pending: "warn", rejected: "bad", suspended: "bad" };
 
 /** Super admin: the ambulance verification queue (applications from /ambulance/join), checks, documents and verified providers. */
-export default async function AmbulancesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function AmbulancesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer(isSuper, "/admin/ambulances");
-  const { status = "pending" } = await searchParams;
+  const sp = await searchParams;
+  const { status = "pending" } = sp;
+  const paging = await pagingFor(v, sp);
   const st = ["pending", "verified", "rejected", "suspended"].includes(status) ? status : "pending";
-  const [rows, all, cfg] = await Promise.all([
-    db.select().from(schema.ambulanceProviders).where(eq(schema.ambulanceProviders.status, st)).orderBy(desc(schema.ambulanceProviders.createdAt)).limit(100),
+  const [all, cfg] = await Promise.all([
     db.select({ status: schema.ambulanceProviders.status }).from(schema.ambulanceProviders),
     getAmbulanceVerification(),
   ]);
+  const stTotal = all.filter((x) => x.status === st).length;
+  const pg = fitPage(paging, stTotal);
+  const rows = await db.select().from(schema.ambulanceProviders).where(eq(schema.ambulanceProviders.status, st)).orderBy(desc(schema.ambulanceProviders.createdAt)).limit(pg.size).offset(pg.offset);
   const docs = rows.length ? await db.select({ id: schema.ambulanceDocuments.id, providerId: schema.ambulanceDocuments.providerId, name: schema.ambulanceDocuments.name, size: schema.ambulanceDocuments.size, label: schema.ambulanceDocuments.label })
     .from(schema.ambulanceDocuments).where(inArray(schema.ambulanceDocuments.providerId, rows.map((r) => r.id))) : [];
   const n = (s: string) => all.filter((x) => x.status === s).length;
@@ -78,6 +85,7 @@ export default async function AmbulancesPage({ searchParams }: { searchParams: P
             ))}
           </div>
         )}
+        <Pagination total={stTotal} page={pg.page} size={pg.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );

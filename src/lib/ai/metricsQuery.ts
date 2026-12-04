@@ -17,6 +17,8 @@ import { TRIGGER_LABEL } from "@/lib/incidentMeta";
 import { matchState, NG_ZONES, resolveRegion, STATE_LABEL, type NgZone } from "@/lib/ngGeo";
 import type { Trigger } from "@/lib/rules";
 import { maskPii } from "./mask";
+import { areaCond } from "@/lib/area/sql";
+import type { Area } from "@/lib/area/geometry";
 import { safeLinks } from "./copilotShared";
 import { CATALOG, composeMetricAnswer, ENTITIES, metricTable, metricTitle, type Entity, type MetricData, type MetricGroup, type MetricSpec, type MPeriod } from "./metrics";
 
@@ -91,6 +93,28 @@ const expiry = (col: SQL) => sql`case when ${col} is null or ${col} = '' then 'N
 const inIds = (col: SQL, ids: string[] | null): SQL | null => (ids === null ? null : ids.length ? sql`${col} in (${list(ids)})` : sql`false`);
 
 class SpecError extends Error {}
+
+/**
+ * Where each entity is on the map, for the geometry filter. Vehicles, drivers and operators count when one of their
+ * trips is on the road (or boarding at a park) inside the area; trips by their origin park or last position; incidents
+ * and ambulance requests by the incident position; parks, landmarks and ambulance bases by their own point.
+ * Finance and routes have no single position and return null (the caller explains that).
+ */
+const ON_ROAD_IN = (a: Area, link: SQL) => sql`exists (select 1 from trips tx left join parks px on px.id = tx.park_id where ${link} and tx.status in ('boarding','departed') and ${areaCond(a, sql`coalesce(tx.last_lon, px.lon)`, sql`coalesce(tx.last_lat, px.lat)`)})`;
+export function areaWhere(e: Entity, a: Area): SQL | null {
+  switch (e) {
+    case "vehicles": return ON_ROAD_IN(a, sql`tx.vehicle_id = vh.id`);
+    case "drivers": return ON_ROAD_IN(a, sql`tx.driver_user_id = d.user_id`);
+    case "operators": return ON_ROAD_IN(a, sql`tx.tenant_id = t.id`);
+    case "parks": return areaCond(a, sql`p.lon`, sql`p.lat`);
+    case "trips": return sql`(exists (select 1 from parks px where px.id = tr.park_id and ${areaCond(a, sql`px.lon`, sql`px.lat`)}) or (tr.last_lat is not null and ${areaCond(a, sql`tr.last_lon`, sql`tr.last_lat`)}))`;
+    case "incidents": case "ambulance_jobs": return sql`(i.lat is not null and ${areaCond(a, sql`i.lon`, sql`i.lat`)})`;
+    case "private_trips": return sql`(tr.last_lat is not null and ${areaCond(a, sql`tr.last_lon`, sql`tr.last_lat`)})`;
+    case "landmarks": return areaCond(a, sql`l.lon`, sql`l.lat`);
+    case "ambulance_providers": return areaCond(a, sql`ap.base_lon`, sql`ap.base_lat`);
+    default: return null;
+  }
+}
 
 /** Visible operators with their state and zone resolved in code (free-text states such as "Lagos State" or "abuja"). */
 /** Free-text state columns (landmarks, ambulance bases, private trips) resolved to a state and zone in code. */
@@ -425,6 +449,12 @@ export async function runMetrics(v: Viewer, spec: MetricSpec): Promise<MetricsOu
   let built;
   try { built = await build(v, spec); } catch (e) { if (e instanceof SpecError) return { ok: false, message: e.message }; throw e; }
   const { b, scopeLabel, links, filterLabel } = built;
+  if (spec.area) {
+    const c = areaWhere(spec.entity, spec.area);
+    if (!c) return { ok: false, message: `${CATALOG[spec.entity].label} aren't tied to a place on the map, so they can't be limited to this area.` };
+    b.where.push(c);
+    filterLabel.push(`inside ${spec.area.label}`);
+  }
   const def = CATALOG[spec.entity];
   const m = b.measures[spec.measure]!;
   const range = def.timed && spec.period ? metricRange(spec.period) : null;
@@ -490,7 +520,7 @@ export async function runMetrics(v: Viewer, spec: MetricSpec): Promise<MetricsOu
     ok: true, data,
     result: {
       tool: "query_metrics", kind: "metric", title: metricTitle(data), summary, total: spec.groupBy ? groupCount : 1,
-      columns: table.columns, rows: table.rows, rowLinks: table.rowLinks, link, spec,
+      columns: table.columns, rows: table.rows, rowLinks: table.rowLinks, link, spec: (({ area: _a, ...rest }) => rest)(spec), // the area stays on the chat, not on every stored result
       bars: spec.groupBy ? groups.map((g) => g.value ?? 0) : undefined,
     },
   };

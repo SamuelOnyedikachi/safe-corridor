@@ -54,7 +54,7 @@ export async function tripReport(scope: string[] | null, p: Period, operator?: s
       (select count(*)::int from passengers x join trips y on y.id = x.trip_id where y.scheduled_at >= ${p.start.toISOString()}::timestamptz and y.scheduled_at < ${p.end.toISOString()}::timestamptz and ${scopeSql(sql`y.tenant_id`, scope, operator)} and x.boarding_status in ('booked','boarded') and x.fare_paid_kobo is not null) as paying_passengers
     from trips t where ${w}`);
   const byRoute = await db.execute<Record<string, unknown>>(sql`
-    select r.name as route, te.name as operator, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled,
+    select r.id as route_id, te.id as tenant_id, r.name as route, te.name as operator, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled,
       count(t.departed_at)::int as departed,
       count(*) filter (where t.departed_at is not null and t.departed_at <= t.scheduled_at + interval '15 minutes')::int as on_time,
       avg(greatest(0, extract(epoch from (t.departed_at - t.scheduled_at)) / 60)) filter (where t.departed_at is not null) as avg_delay_min,
@@ -68,7 +68,7 @@ export async function tripReport(scope: string[] | null, p: Period, operator?: s
     trips: n(tot?.trips), cancelled: n(tot?.cancelled), departed: n(tot?.departed), arrived: n(tot?.arrived), onTime: n(tot?.on_time),
     avgDelayMin: nn(tot?.avg_delay_min), fromSchedules: n(tot?.from_schedules), passengers: n(tot?.passengers),
     revenueKobo: n(tot?.revenue_kobo), payingPassengers: n(tot?.paying_passengers),
-    byRoute: byRoute.map((r) => ({ route: String(r.route), operator: String(r.operator), trips: n(r.trips), cancelled: n(r.cancelled), departed: n(r.departed), onTime: n(r.on_time), avgDelayMin: nn(r.avg_delay_min), revenueKobo: n(r.revenue_kobo) })),
+    byRoute: byRoute.map((r) => ({ routeId: String(r.route_id), tenantId: String(r.tenant_id), route: String(r.route), operator: String(r.operator), trips: n(r.trips), cancelled: n(r.cancelled), departed: n(r.departed), onTime: n(r.on_time), avgDelayMin: nn(r.avg_delay_min), revenueKobo: n(r.revenue_kobo) })),
     perDay: perDay.map((r) => ({ day: String(r.day), trips: n(r.trips), cancelled: n(r.cancelled) })),
   };
 }

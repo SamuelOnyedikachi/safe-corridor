@@ -57,6 +57,16 @@ export async function statements(tenantIds: string[] | null, limit = 60) {
     .orderBy(desc(schema.settlements.serviceDate)).limit(limit);
 }
 
+/** One page of statements plus the total count (newest first). */
+export async function statementsPage(tenantIds: string[] | null, paging: { page: number; size: number }) {
+  const where = tenantIds ? inArray(schema.settlements.tenantId, tenantIds.length ? tenantIds : ["00000000-0000-0000-0000-000000000000"]) : undefined;
+  const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.settlements).where(where);
+  const last = Math.max(1, Math.ceil(n / paging.size)), page = Math.min(paging.page, last);
+  const rows = await db.select({ s: schema.settlements, operator: schema.tenants.name }).from(schema.settlements).innerJoin(schema.tenants, eq(schema.tenants.id, schema.settlements.tenantId))
+    .where(where).orderBy(desc(schema.settlements.serviceDate)).limit(paging.size).offset((page - 1) * paging.size);
+  return { rows, total: n, page };
+}
+
 export async function ledgerTotals(tenantIds: string[] | null) {
   const where = tenantIds ? inArray(schema.revenueShares.tenantId, tenantIds.length ? tenantIds : ["00000000-0000-0000-0000-000000000000"]) : undefined;
   const [r] = await db.select({

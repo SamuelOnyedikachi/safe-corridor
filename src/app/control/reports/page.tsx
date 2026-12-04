@@ -1,3 +1,6 @@
+import { Pagination } from "@/components/ui/Pagination";
+import { pagingFor } from "@/lib/paging.server";
+import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { requireViewer } from "@/lib/guard";
 import { isStaff } from "@/lib/permissions";
@@ -17,9 +20,11 @@ export const metadata = { title: "Field reports" };
 const SRC: Record<string, string> = { driver: "Driver", passenger: "Passenger", clerk: "Clerk" };
 
 /** Reports typed or spoken in the driver and passenger apps. AI suggests a type and severity; a person logs or dismisses each one. */
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || (isStaff(x) && x.memberships.some((m) => ["owner_admin", "control_operator", "central_operator"].includes(m.role))), "/control/reports");
-  const all = (await searchParams).all === "1";
+  const sp = await searchParams;
+  const all = sp.all === "1";
+  const paging = await pagingFor(v, sp);
   const on = await aiOn("triage");
   const rows = await reportsFor(v, all ? "all" : "new");
   return (
@@ -29,7 +34,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <Panel title={all ? "All reports" : "New reports"} hint={`${rows.length}`}>
         {rows.length === 0 && <Empty>No {all ? "" : "new "}reports.</Empty>}
         <ul className="space-y-3">
-          {rows.map((r) => (
+          {pageSlice(rows, paging).map((r) => (
             <li key={r.id} className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="report-row">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={r.source === "driver" ? "info" : "mute"}>{SRC[r.source] ?? r.source}{r.via === "voice" ? " · voice" : r.via === "assistant" ? " · assistant" : ""}</Badge>
@@ -56,6 +61,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </li>
           ))}
         </ul>
+        <Pagination total={rows.length} page={paging.page} size={paging.size} className="mt-3" />
       </Panel>
     </AdminPage>
   );
