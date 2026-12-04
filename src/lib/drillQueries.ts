@@ -11,11 +11,11 @@ import { ZONE_LABEL, type Zone } from "./zones";
 import { formatNaira } from "./money";
 import { fitPage, pageSlice, type Paging } from "./paging";
 import { financeScope } from "./financeScope";
-import { cleanFilters, type DrillFilters, type DrillKind } from "./drill";
+import { cleanFilters, drillHref, type DrillFilters, type DrillKind } from "./drill";
 import type { Trigger } from "./rules";
 
 /** One cell of a drill-down table. Plain data, so the page can render it on the server. */
-export interface DrillCell { text: string; tone?: "ok" | "warn" | "bad" | "mute" | "info"; num?: boolean }
+export interface DrillCell { text: string; tone?: "ok" | "warn" | "bad" | "mute" | "info"; num?: boolean; href?: string }
 export interface DrillRow { id: string; href?: string; cells: DrillCell[] }
 export interface DrillResult {
   kind: DrillKind; title: string; icon: string; columns: string[];
@@ -76,6 +76,7 @@ export async function runDrill(v: Viewer, kind: DrillKind, rawFilters: Record<st
     case "parks": return parksDrill(v, f, paging);
     case "compliance": return complianceDrill(v, f, paging);
     case "fares": return faresDrill(v, f, paging);
+    case "zone_events": return zoneEventsDrill(v, f, paging);
   }
 }
 
@@ -196,16 +197,18 @@ async function vehiclesDrill(v: Viewer, f: DrillFilters, paging: Paging): Promis
   const [{ n: total } = { n: 0 }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from vehicles v where ${where}`);
   const pg = fitPage(paging, n(total));
   const rows = await db.execute<Record<string, unknown>>(sql`
-    select v.id, v.plate, v.kind, v.seats, v.insurance_expires, v.roadworthiness_expires, v.fleet_status, v.active, v.tenant_id, te.name as operator
+    select v.id, v.plate, v.kind, v.seats, v.insurance_expires, v.roadworthiness_expires, v.fleet_status, v.active, v.tenant_id, te.name as operator,
+      (select count(*)::int from zone_events ze where ze.vehicle_id = v.id) as zone_events
     from vehicles v join tenants te on te.id = v.tenant_id where ${where} order by te.name, v.plate limit ${pg.size} offset ${pg.offset}`);
   const exp = (d: unknown) => (d && String(d) < today ? { text: `${d} · expired`, tone: "warn" as const, num: true } : { text: d ? String(d) : "—", num: true });
   return {
     kind: "vehicles", title: "Vehicles", icon: "Truck", total: n(total), page: pg.page, chips: await filterChips(v, f, null), empty: "No vehicles match.",
-    columns: ["Plate", "Operator", "Type", "Seats", "Insurance", "Roadworthiness", "Status"],
+    columns: ["Plate", "Operator", "Type", "Seats", "Insurance", "Roadworthiness", "Status", "Zone events"],
     rows: rows.map((r) => ({
       id: String(r.id), href: `/console?t=${r.tenant_id}`,
       cells: [{ text: String(r.plate), num: true }, { text: String(r.operator) }, { text: label(String(r.kind)) }, { text: String(r.seats ?? "—"), num: true }, exp(r.insurance_expires), exp(r.roadworthiness_expires),
-        { text: r.active === false ? "Retired" : label(String(r.fleet_status ?? "active")), tone: r.active === false || r.fleet_status === "decommissioned" ? "bad" : r.fleet_status === "maintenance" ? "warn" : "ok" }],
+        { text: r.active === false ? "Retired" : label(String(r.fleet_status ?? "active")), tone: r.active === false || r.fleet_status === "decommissioned" ? "bad" : r.fleet_status === "maintenance" ? "warn" : "ok" },
+        { text: String(n(r.zone_events)), num: true, href: n(r.zone_events) ? drillHref("zone_events", { vehicle: String(r.id) }) : undefined }],
     })),
   };
 }
@@ -368,4 +371,30 @@ async function filterChips(v: Viewer, f: DrillFilters, scope: OpsScope | null): 
   if (f.channel) chips.push(label(f.channel));
   if (f.settlement) chips.push("One statement");
   return chips;
+}
+
+/* ---------------- zone events (geofence entry and exit history) ---------------- */
+async function zoneEventsDrill(v: Viewer, f: DrillFilters, paging: Paging): Promise<DrillResult | null> {
+  const { canSeeZoneHistory } = await import("./geofence/access");
+  if (!canSeeZoneHistory(v)) return null;
+  const { zoneEvents, EVENT_LABEL, OUTCOME_LABEL, OUTCOME_TONE } = await import("./geofence/history");
+  const r = await zoneEvents(v, f, paging);
+  const chips: string[] = [];
+  const period = periodChip(f); if (period) chips.push(period);
+  const one = async (q: SQL) => { const [x] = await db.execute<{ name: string }>(q); return x ? String(x.name) : null; };
+  if (f.geofence) chips.push((await one(sql`select name from geofences where id = ${f.geofence}::uuid`)) ?? "Zone");
+  if (f.vehicle) chips.push((await one(sql`select plate as name from vehicles where id = ${f.vehicle}::uuid`)) ?? "Vehicle");
+  if (f.trip) chips.push((await one(sql`select code as name from trips where id = ${f.trip}::uuid`)) ?? "Trip");
+  if (f.event) chips.push(EVENT_LABEL[f.event] ?? f.event);
+  if (f.type) chips.push(label(f.type));
+  return {
+    kind: "zone_events", title: "Zone events", icon: "Hexagon", total: r.total, page: r.page, chips, empty: "No zone events match.",
+    columns: ["When (WAT)", "Event", "Zone", "Type", "Vehicle", "Trip", "Operator", "Outcome"],
+    rows: r.rows.map((e) => ({
+      id: e.id, href: e.geofenceId ? `/admin/geofences/${e.geofenceId}` : undefined,
+      cells: [{ text: lagos(e.at), num: true }, { text: `${EVENT_LABEL[e.event] ?? e.event}${e.dwellMin ? ` · ${e.dwellMin} min` : ""}` }, { text: e.zoneName, href: e.geofenceId ? `/admin/geofences/${e.geofenceId}` : undefined }, { text: e.kindLabel },
+        { text: e.plate, num: true, href: drillHref("zone_events", { vehicle: e.vehicleId }) }, { text: e.tripCode ?? "—", num: true, href: e.tripId ? drillHref("zone_events", { trip: e.tripId }) : undefined }, { text: e.operator },
+        { text: OUTCOME_LABEL[e.outcome] ?? e.outcome, tone: OUTCOME_TONE[e.outcome] ?? "mute", href: e.incidentId ? `/incidents/${e.incidentId}` : undefined }],
+    })),
+  };
 }

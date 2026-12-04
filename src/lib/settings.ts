@@ -37,6 +37,9 @@ export interface PlatformSettings {
   ambulanceRadiusKm: number;   // how far from an incident to look for available ambulances
   hospitalBufferKm: number;    // hospitals import: keep facilities within this distance of a route or corridor
   hospitalNearKm: number;      // review queue highlight: "close to the highway" threshold
+  geofencesEnabled: boolean;   // custom geofence zones raise alarms / control-room notices on enter, exit and dwell
+  zoneWarnings: boolean;       // warn drivers (banner, Acknowledge, SMS fallback) when they enter a live advisory or risk zone
+  autoDepart: boolean;         // a boarding trip whose vehicle leaves the origin park is marked departed (departedBy "geofence")
 }
 
 export const DRAW_ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
@@ -73,7 +76,7 @@ export const LIMITS = {
   privateGraceMin: [10, 720], privateSignalMin: [5, 240], ambulanceRadiusKm: [5, 300], hospitalBufferKm: [1, 20], hospitalNearKm: [1, 20],
 } as const;
 /** On/off switches saved from the Platform settings form (an unticked box saves "off"). */
-export const SETTING_SWITCHES = ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed", "privateTripsEnabled", "ambulanceOnboarding"] as const;
+export const SETTING_SWITCHES = ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed", "privateTripsEnabled", "ambulanceOnboarding", "geofencesEnabled", "zoneWarnings", "autoDepart"] as const;
 
 /** Defaults from the environment, with the built-in fallbacks. */
 export function envDefaults(env: Record<string, string | undefined> = process.env): PlatformSettings {
@@ -104,6 +107,9 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
     ambulanceRadiusKm: intOr(env.AMBULANCE_RADIUS_KM, 60, ...LIMITS.ambulanceRadiusKm),
     hospitalBufferKm: intOr(env.HOSPITAL_BUFFER_KM, 5, ...LIMITS.hospitalBufferKm),
     hospitalNearKm: intOr(env.HOSPITAL_NEAR_KM, 3, ...LIMITS.hospitalNearKm),
+    geofencesEnabled: boolOr(env.GEOFENCES, true),
+    zoneWarnings: boolOr(env.ZONE_WARNINGS, true),
+    autoDepart: boolOr(env.AUTO_DEPART, true),
   };
 }
 
@@ -137,6 +143,9 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
     ambulanceRadiusKm: has("ambulanceRadiusKm") ? intOr(saved.ambulanceRadiusKm, d.ambulanceRadiusKm, ...LIMITS.ambulanceRadiusKm) : d.ambulanceRadiusKm,
     hospitalBufferKm: has("hospitalBufferKm") ? intOr(saved.hospitalBufferKm, d.hospitalBufferKm, ...LIMITS.hospitalBufferKm) : d.hospitalBufferKm,
     hospitalNearKm: has("hospitalNearKm") ? intOr(saved.hospitalNearKm, d.hospitalNearKm, ...LIMITS.hospitalNearKm) : d.hospitalNearKm,
+    geofencesEnabled: has("geofencesEnabled") ? boolOr(saved.geofencesEnabled, d.geofencesEnabled) : d.geofencesEnabled,
+    zoneWarnings: has("zoneWarnings") ? boolOr(saved.zoneWarnings, d.zoneWarnings) : d.zoneWarnings,
+    autoDepart: has("autoDepart") ? boolOr(saved.autoDepart, d.autoDepart) : d.autoDepart,
   };
 }
 

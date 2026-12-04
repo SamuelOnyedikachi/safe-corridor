@@ -40,6 +40,17 @@ BEGIN
 END $$;
 DO $$
 BEGIN
+  -- Geofence zones (migration 0011): the zone outline as geography, for ST_DWithin prefilters on every fix.
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'geofences') THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'geofences' AND column_name = 'geog') THEN
+      EXECUTE 'ALTER TABLE geofences ADD COLUMN geog geography GENERATED ALWAYS AS (ST_GeomFromGeoJSON(geojson)::geography) STORED';
+    END IF;
+    EXECUTE 'CREATE INDEX IF NOT EXISTS geofences_geog_gist ON geofences USING gist (geog)';
+  END IF;
+EXCEPTION WHEN others THEN RAISE NOTICE 'geofences geography column not added: %', SQLERRM;
+END $$;
+DO $$
+BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb') THEN
     IF NOT EXISTS (SELECT 1 FROM timescaledb_information.hypertables WHERE hypertable_name = 'positions') THEN
       -- A hypertable's unique keys must include the time column.

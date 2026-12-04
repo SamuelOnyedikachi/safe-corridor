@@ -559,7 +559,7 @@
    "anchor": "alerts",
    "title": "Alerts and trips",
    "page": "Control room",
-   "text": "Alerts and trips. The left panel has two tabs. Alerts lists open incidents with a countdown to the acknowledgement deadline; Acknowledge takes ownership. Trips lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident. The count cards (On road, Boarding, Open alerts, Signal stale, Advisories) open the matching items; click the card again to clear it.",
+   "text": "Alerts and trips. The left panel has two tabs. Alerts lists open incidents with a countdown to the acknowledgement deadline; Acknowledge takes ownership. Trips lists trips on the road with last position and time since the last signal. Click a trip to select it on the map, message the driver or open its incident. The count cards (On road, Boarding, Open alerts, Signal stale, Advisories) open the matching items; click the card again to clear it. Zone activity under the search box lists geofence alarms, notifications, driver zone warnings and automatic departures from the last 6 hours.",
    "access": "staff",
    "pages": [
     "/control",
@@ -825,6 +825,141 @@
    ]
   },
   {
+   "id": "doc:geofences",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": null,
+   "title": "Geofences",
+   "page": "Geofences",
+   "text": "Geofences. Custom zones checked on every GPS fix, driver zone warnings, zone history and automatic park departure.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#auto-depart",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "auto-depart",
+   "title": "Automatic departure",
+   "page": "Geofences",
+   "text": "Automatic departure. When a trip is boarding and its vehicle leaves the origin park (about 300 m beyond the park radius, confirmed by three fixes), the trip is departed automatically and marked \"auto: left the park\". The same checks as the Depart button apply: passengers on the manifest, required verification and compliance. If they fail, the trip is not departed; the event is logged as \"Left without release\" and a geofence alarm tells the control room. A staff departure always wins: whichever happens first departs the trip and the other does nothing. Turn this off under Admin → Settings → Proximity alerts → Auto-depart when a boarding vehicle leaves its park .",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#create",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "create",
+   "title": "Drawing a zone",
+   "page": "Geofences",
+   "text": "Drawing a zone. Open Admin → Geofences . Draw a polygon or a circle with the map tools, or pick a state or senatorial district boundary from the list. Then name the zone, choose its type and alerts: On enter and on exit fire when a vehicle crosses the edge. Dwell fires once when a vehicle stays inside longer than the minutes you set. Active hours (WAT, Africa/Lagos) limit when it alerts, for example 22:00 to 05:00 across midnight. Outside those hours events are still logged as \"Outside active hours\" but do not alert. Applies to limits the zone to one operator or one route; leave it on all vehicles otherwise. Operator admins and control operators manage their own operator's zones. Corridor ad",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#driver-warnings",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "driver-warnings",
+   "title": "Driver zone warnings",
+   "page": "Geofences",
+   "text": "Driver zone warnings. Live advisories marked as areas or roads, and risk zones (including approved hotspot suggestions), warn the driver when the vehicle enters them. The warning appears on the driver app banner as a \"Safe Corridor alert\" with Acknowledge . If it is not acknowledged within two minutes and the driver has a phone, it is sent by SMS. Each vehicle is warned about a given zone at most once every 2 hours, and a driver gets at most 3 zone warnings in 10 minutes; extra ones are logged as \"Not sent (rate limit)\". Turn this off under Admin → Settings → Proximity alerts → Warn drivers entering advisory and risk zones .",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#evaluation",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "evaluation",
+   "title": "How a fix is judged",
+   "page": "Geofences",
+   "text": "How a fix is judged. To avoid false alarms from GPS jitter, a vehicle must be about 25 m inside a zone to count as entering (less for very small zones) and about 60 m outside to count as leaving, and two fixes in a row must agree. The event time is the first of those fixes. Late, replayed or out-of-order fixes are ignored and never alert. If a vehicle's tracker goes quiet for more than 20 minutes, a half-confirmed change starts again; anything older than 6 hours is forgotten. Dwell timers are checked by the worker every few seconds, so a dwell alert fires even if the vehicle stops reporting.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#history",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "history",
+   "title": "Zone history",
+   "page": "Geofences",
+   "text": "Zone history. Every enter, exit, dwell and park departure is kept in the zone history, with the time (WAT), the vehicle, the trip and what happened (alarm raised, control room notified, driver warned, logged, outside active hours). It appears on each zone's page, on the trip page and in the drill-down list ( Zone events ), 25 per page by default. The vehicles list links each vehicle's zone events. The assistant can count zone events (\"how many no-go zone entries this week by operator\"); it sees only the zones and vehicles you can see.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#map",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "map",
+   "title": "On the map",
+   "page": "Geofences",
+   "text": "On the map. Staff see active geofences on the live map as a dashed outline coloured by type (red no-go, amber restricted, blue watch, violet custom) with a hexagon pin. Hover a zone for its type, owner, active hours and how many vehicles are inside now. Turn the layer off with Geofences in the map dock. The control room lists recent zone activity (alarms, notifications, warnings and auto departures from the last 6 hours) under the search box.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#types",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "types",
+   "title": "Zone types",
+   "page": "Geofences",
+   "text": "Zone types. No-go : vehicles should never enter. Entering raises a geofence alarm (incident type \"Geofence zone alert\") and warns the driver. Restricted : allowed only with care, for example at night. Same as no-go: an alarm and a driver warning. Watch : an area to keep an eye on. Events only notify the control room (Zone activity); no alarm and no driver warning. Custom : you choose whether it raises an alarm or only notifies. Severity (low, medium or high) sets the severity of the alarm it raises.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
+   "id": "doc:geofences#what",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "what",
+   "title": "What a geofence is",
+   "page": "Geofences",
+   "text": "What a geofence is. A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator trip is checked against the active zones. Entering, leaving or staying in a zone too long is logged, and depending on the zone type it raises an alarm, notifies the control room or warns the driver. Private trips are never checked against geofences.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
    "id": "doc:getting-started",
    "kind": "doc",
    "route": "/docs/getting-started",
@@ -993,7 +1128,7 @@
    "anchor": "triggers",
    "title": "Triggers and severity",
    "page": "Incidents and alarms",
-   "text": "Triggers and severity. Incidents come from a driver panic, a duress PIN, a crash, a long stop, a route deviation, signal loss in a risk zone, or a staff report. Panic, duress, security and crash alarms are high severity.",
+   "text": "Triggers and severity. Incidents come from a driver panic, a duress PIN, a crash, a long stop, a route deviation, signal loss in a risk zone, a geofence zone (no-go and restricted zones, see Geofences), or a staff report. Panic, duress, security and crash alarms are high severity.",
    "access": "staff",
    "pages": [
     "/control",
@@ -1053,7 +1188,7 @@
    "anchor": "filters",
    "title": "Filters",
    "page": "Live map",
-   "text": "Filters. Filters limits the map by operator, vehicle kind and status, and shows or hides advisories.",
+   "text": "Filters. Filters limits the map by operator, vehicle kind and status, and shows or hides advisories. Staff can also show or hide geofence zones.",
    "access": "public",
    "pages": []
   },
@@ -1583,7 +1718,7 @@
    "anchor": "depart",
    "title": "Departing and arriving",
    "page": "Parks and departures",
-   "text": "Departing and arriving. Depart closes the manifest and starts tracking. It is blocked when a required verification step is missing or when the vehicle, insurance, roadworthiness or driver's licence is expired and the operator has compliance blocking on. Arrived closes the trip.",
+   "text": "Departing and arriving. Depart closes the manifest and starts tracking. It is blocked when a required verification step is missing or when the vehicle, insurance, roadworthiness or driver's licence is expired and the operator has compliance blocking on. Arrived closes the trip. When the vehicle drives out of the park while the trip is still boarding, the trip departs automatically once the same checks pass (see Geofences).",
    "access": "staff",
    "pages": [
     "/park",
@@ -2530,6 +2665,27 @@
     "Merge",
     "Not a duplicate"
    ]
+  },
+  {
+   "id": "page:/admin/geofences",
+   "kind": "page",
+   "route": "/admin/geofences",
+   "anchor": null,
+   "title": "/admin/geofences",
+   "page": "/admin/geofences",
+   "text": "/admin/geofences",
+   "buttons": [
+    "New zone"
+   ]
+  },
+  {
+   "id": "page:/admin/geofences/[id]",
+   "kind": "page",
+   "route": "/admin/geofences/[id]",
+   "anchor": null,
+   "title": "/admin/geofences/[id]",
+   "page": "/admin/geofences/[id]",
+   "text": "/admin/geofences/[id] · Zone · Entry and exit history"
   },
   {
    "id": "page:/admin/import",
@@ -3625,6 +3781,24 @@
     "Approve as risk zone",
     "Dismiss"
    ]
+  },
+  {
+   "id": "section:/admin/geofences/[id]#entry-and-exit-history",
+   "kind": "section",
+   "route": "/admin/geofences/[id]",
+   "anchor": "entry-and-exit-history",
+   "title": "Entry and exit history",
+   "page": "/admin/geofences/[id]",
+   "text": "Entry and exit history · /admin/geofences/[id]"
+  },
+  {
+   "id": "section:/admin/geofences/[id]#zone",
+   "kind": "section",
+   "route": "/admin/geofences/[id]",
+   "anchor": "zone",
+   "title": "Zone",
+   "page": "/admin/geofences/[id]",
+   "text": "Zone · /admin/geofences/[id]"
   },
   {
    "id": "section:/admin/landmarks/review#import-from-the-openstreetmap-snapshot",

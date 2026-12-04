@@ -20,6 +20,7 @@ import { maskPii } from "./mask";
 import { areaCond } from "@/lib/area/sql";
 import type { Area } from "@/lib/area/geometry";
 import { safeLinks } from "./copilotShared";
+import { canSeeZoneHistory, seesAllZones, zoneEventWhere } from "@/lib/geofence/access";
 import { CATALOG, composeMetricAnswer, ENTITIES, metricTable, metricTitle, type Entity, type MetricData, type MetricGroup, type MetricSpec, type MPeriod } from "./metrics";
 
 const has = (v: Viewer, ...roles: string[]) => v.memberships.some((m) => roles.includes(m.role));
@@ -41,12 +42,15 @@ export const ENTITY_ACCESS: Record<Entity, (v: Viewer) => boolean> = {
   landmarks: (v) => canManageAdvisories(v),
   ambulance_jobs: (v) => canUseControlRoom(v),
   ambulance_providers: (v) => v.isSuperAdmin,
+  // Zone history follows the geofence pages: operator staff for their own vehicles, corridor admins for platform zones, central and super admin for all.
+  zone_events: (v) => canSeeZoneHistory(v),
 };
 export const entitiesFor = (v: Viewer): Entity[] => ENTITIES.filter((e) => ENTITY_ACCESS[e](v));
 export const ENTITY_OWNER: Record<Entity, string> = {
   vehicles: "your operator admin", drivers: "your operator admin", routes: "your operator admin", operators: "the platform super admin", parks: "your operator admin",
   trips: "your park clerk or operator admin", incidents: "your control room supervisor or operator admin", settlements: "your finance team or the super admin",
   private_trips: "the central room or the super admin", landmarks: "a corridor admin or the central room", ambulance_jobs: "your control room supervisor", ambulance_providers: "the platform super admin",
+  zone_events: "your operator admin or the central room",
 };
 
 /** Tenant ids the viewer's fleet and trip data is limited to (null = every tenant). Same rule as scopeFor in lib/live. */
@@ -112,6 +116,7 @@ export function areaWhere(e: Entity, a: Area): SQL | null {
     case "private_trips": return sql`(tr.last_lat is not null and ${areaCond(a, sql`tr.last_lon`, sql`tr.last_lat`)})`;
     case "landmarks": return areaCond(a, sql`l.lon`, sql`l.lat`);
     case "ambulance_providers": return areaCond(a, sql`ap.base_lon`, sql`ap.base_lat`);
+    case "zone_events": return sql`(e.lat is not null and ${areaCond(a, sql`e.lon`, sql`e.lat`)})`;
     default: return null;
   }
 }
@@ -394,6 +399,35 @@ async function build(v: Viewer, spec: MetricSpec): Promise<{ b: Built; scopeLabe
           dims: { provider: { expr: sql`coalesce(ap.org_name, dp.unit)` }, status: { expr: sql`replace(dp.status, '_', ' ')` }, state: opDims.state, zone: opDims.zone, ...timeDims(sql`dp.created_at`) },
           time: { col: sql`dp.created_at` },
           periodWhere: (a, z) => sql`dp.created_at >= ${a.toISOString()}::timestamptz and dp.created_at < ${z.toISOString()}::timestamptz`,
+        },
+      };
+    }
+    case "zone_events": {
+      const all = seesAllZones(v);
+      const ids = all ? null : tenantIdsWith(v, [...OPS_ROLES]);
+      const geo = await geoValues(ids);
+      let kind: SQL | null = null;
+      if (f.kind) { const k = f.kind.toLowerCase().replace(/[\s-]+/g, "_"); if (!["no_go", "restricted", "watch", "custom"].includes(k)) throw new SpecError("Zone type must be no_go, restricted, watch or custom."); kind = sql`e.zone_kind = ${k}`; filterLabel.push(`${k.replace("_", "-")} zones`); }
+      return {
+        scopeLabel: all ? "across all operators" : ids && ids.length ? operatorScope(ids) : "on platform zones", links: ["/admin/geofences", "/drill/zone_events"], filterLabel,
+        b: {
+          from: sql`zone_events e join vehicles vh on vh.id = e.vehicle_id left join tenants t on t.id = e.tenant_id left join ${geo} as g(tid, st, zone) on g.tid = t.id`,
+          where: keep(zoneEventWhere(v, "e"), regionWhere, opWhere, vehWhere, kind),
+          measures: {
+            count: { expr: sql`count(*)` },
+            enters: { expr: sql`count(*) filter (where e.event = 'enter')` },
+            exits: { expr: sql`count(*) filter (where e.event = 'exit')` },
+            dwells: { expr: sql`count(*) filter (where e.event = 'dwell')` },
+            alarms: { expr: sql`count(*) filter (where e.outcome = 'alarm')` },
+            warnings: { expr: sql`count(*) filter (where e.outcome = 'warned')` },
+            auto_departures: { expr: sql`count(*) filter (where e.outcome = 'departed')` },
+          },
+          dims: {
+            geofence: { expr: sql`e.zone_name` }, kind: { expr: sql`coalesce(replace(e.zone_kind, '_', '-'), 'Not set')` }, event: { expr: sql`e.event` }, outcome: { expr: sql`replace(e.outcome, '_', ' ')` }, source: { expr: sql`e.zone_type` },
+            operator: { expr: sql`coalesce(t.name, 'Platform')`, key: sql`coalesce(t.id::text, '')` }, state: opDims.state, zone: opDims.zone, vehicle: { expr: sql`vh.plate` }, ...timeDims(sql`e.at`),
+          },
+          time: { col: sql`e.at` },
+          periodWhere: (a, z) => sql`e.at >= ${a.toISOString()}::timestamptz and e.at < ${z.toISOString()}::timestamptz`,
         },
       };
     }

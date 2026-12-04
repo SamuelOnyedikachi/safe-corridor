@@ -78,6 +78,13 @@
       "when": 1796700000000,
       "tag": "0010_highway_care",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796800000000,
+      "tag": "0011_geofencing",
+      "breakpoints": true
     }
   ]
 }

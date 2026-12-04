@@ -3,8 +3,8 @@
  * `drillHref` builds the URL, `cleanFilters` is the one place filter values are validated (shared by the page and the tests),
  * so a hand-edited URL can only ever narrow a list the viewer is already allowed to see.
  */
-export type DrillKind = "trips" | "incidents" | "vehicles" | "drivers" | "parks" | "routes" | "compliance" | "fares";
-export const DRILL_KINDS: readonly DrillKind[] = ["trips", "incidents", "vehicles", "drivers", "parks", "routes", "compliance", "fares"] as const;
+export type DrillKind = "trips" | "incidents" | "vehicles" | "drivers" | "parks" | "routes" | "compliance" | "fares" | "zone_events";
+export const DRILL_KINDS: readonly DrillKind[] = ["trips", "incidents", "vehicles", "drivers", "parks", "routes", "compliance", "fares", "zone_events"] as const;
 export const isDrillKind = (x: unknown): x is DrillKind => typeof x === "string" && (DRILL_KINDS as readonly string[]).includes(x);
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,6 +32,7 @@ const RULES: Record<DrillKind, Record<string, Rule>> = {
   routes: { operator: uuid, retired: flag },
   compliance: { kind: oneOf(COMPLIANCE_KINDS), operator: uuid },
   fares: { operator: uuid, from: date, to: date, channel: oneOf(["online", "cash"]), status: oneOf(["pending", "settled"]), settlement: uuid },
+  zone_events: { geofence: uuid, vehicle: uuid, trip: uuid, operator: uuid, event: oneOf(["enter", "exit", "dwell", "depart"]), type: oneOf(["geofence", "advisory", "corridor", "park"]), from: date, to: date },
 };
 
 export type DrillFilters = Record<string, string>;

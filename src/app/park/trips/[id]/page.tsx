@@ -17,6 +17,7 @@ import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { formatNaira } from "@/lib/money";
 import { aiFlags } from "@/lib/ai/config";
+import { ZoneHistory } from "@/components/geofence/ZoneHistory";
 
 export const dynamic = "force-dynamic";
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -24,7 +25,9 @@ const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", da
 export default async function BoardingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const v = await requireViewer(undefined, `/park/trips/${id}`);
-  const paging = await pagingFor(v, await searchParams);
+  const sp = await searchParams;
+  const paging = await pagingFor(v, sp);
+  const zonePaging = await pagingFor(v, sp, "zones");
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db.select({ t: schema.trips, r: schema.routes, veh: schema.vehicles, tenant: schema.tenants, driver: schema.users.displayName }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
@@ -51,7 +54,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
           <div>
             <p className="text-sm text-snow/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
             <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-snow/60">{row.r.origin} → {row.r.destination}</span></h1>
-            <p className="text-sm text-snow/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
+            <p className="text-sm text-snow/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span>{row.t.departedBy === "geofence" ? <span className="text-snow/50" data-testid="departed-by-geofence"> (auto: left the park)</span> : null} · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
             {row.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/60">Manifest closed {fmt(row.t.manifestClosedAt)} WAT · SHA-256 <code className="tabular">{row.t.manifestSha256?.slice(0, 16)}…</code> · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>Sealed PDF</a></p>}
           </div>
           <TripControls tripId={id} status={row.t.status} />
@@ -71,6 +74,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
         })()}
         {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
+        {row.t.status !== "scheduled" && <section id="zones" className="card p-5"><h2 className="mb-3 font-semibold">Zone history</h2><ZoneHistory v={v} filter={{ trip: id }} paging={zonePaging} name="zones" hide={["trip", "vehicle"]} empty="No geofence, advisory or park events on this trip yet." /></section>}
         <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
       </main>
     </div>

@@ -61,7 +61,7 @@ export async function owningRoomFor(controlRoom: string, tenantId: string): Prom
 }
 
 /** Creates an incident, or adds to the open one for the same trip and trigger (no duplicate alarms). */
-export async function raiseIncident(a: { tripId: string | null; vehicleId: string; tenantId: string; trigger: Trigger; lat?: number | null; lon?: number | null; data?: Record<string, unknown>; actorUserId?: string | null; silent?: boolean }) {
+export async function raiseIncident(a: { tripId: string | null; vehicleId: string; tenantId: string; trigger: Trigger; lat?: number | null; lon?: number | null; data?: Record<string, unknown>; actorUserId?: string | null; silent?: boolean; severity?: "low" | "medium" | "high" }) {
   const conds = [eq(schema.incidents.vehicleId, a.vehicleId), eq(schema.incidents.trigger, a.trigger), inArray(schema.incidents.status, [...ACTIVE])];
   const [existing] = await db.select().from(schema.incidents).where(and(...conds)).limit(1);
   if (existing) {
@@ -74,7 +74,7 @@ export async function raiseIncident(a: { tripId: string | null; vehicleId: strin
   const owningRoom = await owningRoomFor(tenant?.controlRoom ?? "auto", a.tenantId);
   const silent = a.silent ?? (a.trigger === "duress" || a.trigger === "panic");
   const [inc] = await db.insert(schema.incidents).values({
-    tenantId: a.tenantId, tripId: a.tripId, vehicleId: a.vehicleId, trigger: a.trigger, severity: SEVERITY[a.trigger],
+    tenantId: a.tenantId, tripId: a.tripId, vehicleId: a.vehicleId, trigger: a.trigger, severity: a.severity ?? SEVERITY[a.trigger],
     silent, owningRoom, ackDeadline: new Date(Date.now() + s.ackSeconds * 1000), lat: a.lat ?? null, lon: a.lon ?? null,
   }).returning();
   await appendEvent(inc.id, "raised", a.actorUserId ?? null, TRIGGER_LABEL[a.trigger], { ...a.data, owningRoom, lat: a.lat, lon: a.lon });

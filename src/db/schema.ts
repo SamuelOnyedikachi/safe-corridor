@@ -5,7 +5,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 export const tenantType = pgEnum("tenant_type", ["platform", "company", "park", "fleet", "agency", "ambulance"]);
 export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance", "ambulance"]);
 export const tripStatus = pgEnum("trip_status", ["scheduled", "boarding", "departed", "arrived", "cancelled"]);
-export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper", "breakdown", "accident", "missing_passenger", "overdue", "security", "other"]);
+export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper", "breakdown", "accident", "missing_passenger", "overdue", "security", "other", "geofence"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "confirmed", "false_alarm", "closed"]);
 export const severityEnum = pgEnum("severity", ["low", "medium", "high"]);
 
@@ -255,6 +255,8 @@ export const trips = pgTable("trips", {
   manifestPdf: bytea("manifest_pdf"),
   manifestSha256: text("manifest_sha256"),
   arrivedBy: text("arrived_by"),
+  /** staff (park release) | geofence (the vehicle left the origin park while boarding) | private | demo. */
+  departedBy: text("departed_by"),
   missingCheckedAt: timestamp("missing_checked_at", { withTimezone: true }),
   /** operator (a park/operator departure) | private (a traveller's own car, tracked from the passenger app). */
   kind: text("kind").notNull().default("operator"),
@@ -962,6 +964,91 @@ export const ambulanceDocuments = pgTable("ambulance_documents", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("ambulance_documents_provider").on(t.providerId)]);
 
+/**
+ * Custom geofence zones drawn by staff (polygon or circle) or picked from the bundled state / senatorial boundaries.
+ * tenant_id null = platform-wide (central room / corridor admins); otherwise the operator's own zone.
+ * kind: no_go | restricted | watch | custom. action: alarm (raise a "geofence" incident) | notify (control room only).
+ * The outline is always stored as a ring (circles as a 64-point ring too) plus GeoJSON text for the optional PostGIS column.
+ */
+export const geofences = pgTable("geofences", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().default("watch"),
+  action: text("action").notNull().default("notify"),
+  /** polygon | circle | area (a state or senatorial district from the bundled boundaries). */
+  shape: text("shape").notNull(),
+  ring: jsonb("ring").$type<[number, number][]>().notNull(),
+  centerLon: doublePrecision("center_lon").notNull(),
+  centerLat: doublePrecision("center_lat").notNull(),
+  radiusM: integer("radius_m"),
+  areaRef: text("area_ref"),
+  bbox: jsonb("bbox").$type<[number, number, number, number]>().notNull(),
+  geojson: text("geojson").notNull(),
+  alertEnter: boolean("alert_enter").notNull().default(true),
+  alertExit: boolean("alert_exit").notNull().default(false),
+  dwellMin: integer("dwell_min"),
+  /** Active window in minutes after midnight, Africa/Lagos (e.g. 1320–300 = 22:00–05:00). Null = always. */
+  activeFromMin: integer("active_from_min"),
+  activeToMin: integer("active_to_min"),
+  severity: severityEnum("severity").notNull().default("medium"),
+  /** all | operator | route */
+  appliesTo: text("applies_to").notNull().default("all"),
+  appliesTenantId: uuid("applies_tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  appliesRouteId: uuid("applies_route_id").references(() => routes.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  isDemo: boolean("is_demo").notNull().default(false),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("geofences_active").on(t.active, t.tenantId)]);
+
+/**
+ * Per vehicle and zone: inside or outside, since when, and a pending change that needs confirming fixes (debounce).
+ * zone_key: "g:<geofence id>", "a:<advisory id>", "c:<risk corridor id>" or "p:<park id>" (origin park, auto-departure).
+ */
+export const zoneState = pgTable("zone_state", {
+  zoneKey: text("zone_key").notNull(),
+  vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  inside: boolean("inside").notNull().default(false),
+  enteredAt: timestamp("entered_at", { withTimezone: true }),
+  pending: text("pending"),
+  pendingCount: integer("pending_count").notNull().default(0),
+  pendingSince: timestamp("pending_since", { withTimezone: true }),
+  lastFixAt: timestamp("last_fix_at", { withTimezone: true }),
+  dwellAlertedAt: timestamp("dwell_alerted_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ name: "zone_state_pk", columns: [t.zoneKey, t.vehicleId] })]);
+
+/** Zone entry and exit history: geofences, advisory zones, risk corridors and the origin park (auto-departure). */
+export const zoneEvents = pgTable("zone_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** geofence | advisory | corridor | park */
+  zoneType: text("zone_type").notNull(),
+  geofenceId: uuid("geofence_id").references(() => geofences.id, { onDelete: "cascade" }),
+  zoneRef: uuid("zone_ref"),
+  zoneName: text("zone_name").notNull(),
+  zoneKind: text("zone_kind"),
+  /** The vehicle's organisation (the trip's tenant): events are scoped like trips. */
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  /** enter | exit | dwell | depart */
+  event: text("event").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  dwellMin: integer("dwell_min"),
+  /** logged | alarm | notified | warned | suppressed | outside_hours | departed | not_released */
+  outcome: text("outcome").notNull().default("logged"),
+  incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("zone_events_geofence").on(t.geofenceId, t.at), index("zone_events_vehicle").on(t.vehicleId, t.at), index("zone_events_trip").on(t.tripId, t.at), index("zone_events_tenant").on(t.tenantId, t.at)]);
+
 export type Booking = typeof bookings.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
 export type User = typeof users.$inferSelect;
@@ -983,3 +1070,5 @@ export type HotspotSuggestion = typeof hotspotSuggestions.$inferSelect;
 export type AmbulanceProvider = typeof ambulanceProviders.$inferSelect;
 export type PrivateTrip = typeof privateTrips.$inferSelect;
 export type Dispatch = typeof dispatches.$inferSelect;
+export type Geofence = typeof geofences.$inferSelect;
+export type ZoneEvent = typeof zoneEvents.$inferSelect;

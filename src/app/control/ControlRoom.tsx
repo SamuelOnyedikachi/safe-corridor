@@ -114,6 +114,24 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
               {aiX.movement.length > 0 && <button onClick={() => setTab("trips")} className="rounded-md bg-amber/15 px-2 py-1 text-amber ring-1 ring-amber/30">{aiX.movement.length} unusual movement</button>}
             </div>
           )}
+          {(snap.zoneActivity ?? []).length > 0 && (
+            <details className="mt-2 rounded-lg bg-night px-2 py-1.5 text-xs ring-1 ring-line" data-testid="zone-activity">
+              <summary className="cursor-pointer text-snow/70"><NavIcon name="Hexagon" className="mr-1 inline h-3.5 w-3.5 text-violet" />Zone activity <span className="text-snow/45">({snap.zoneActivity.length}, last 6 h)</span></summary>
+              <ul className="mt-1.5 space-y-1">
+                {snap.zoneActivity.map((z) => (
+                  <li key={z.id} className="flex items-baseline gap-2">
+                    <span className="tabular text-snow/45">{lagos(z.at)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <b className="tabular">{z.plate}</b> {z.event === "enter" ? "entered" : z.event === "exit" ? "left" : z.event === "dwell" ? "stayed in" : "left park"}{" "}
+                      {z.geofenceId ? <Link href={`/admin/geofences/${z.geofenceId}`} className="hover:underline">{z.zone}</Link> : z.zone}
+                    </span>
+                    {z.incidentId ? <Link href={`/incidents/${z.incidentId}`} className="text-alert hover:underline">alarm</Link>
+                      : z.tripId ? <button onClick={() => { setSel(z.tripId!); setTab("trips"); }} className={z.outcome === "not_released" ? "text-alert" : z.outcome === "warned" ? "text-amber" : "text-snow/55"}>{z.outcome === "notified" ? "notified" : z.outcome === "warned" ? "driver warned" : z.outcome === "departed" ? "auto-departed" : z.outcome === "not_released" ? "not released" : z.outcome}</button> : null}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === "alerts" ? (

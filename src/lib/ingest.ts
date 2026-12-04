@@ -43,6 +43,9 @@ export async function processFix(vehicleId: string, fix: Fix, source: string) {
   if (!late) {
     const { publishLive } = await import("./bus");
     await publishLive("fix", { tripId: trip.id }).catch(() => {});
+    // Geofences, advisory / risk-zone warnings and origin-park auto-departure (fresh fixes only).
+    const { evaluateZones } = await import("./geofence");
+    await evaluateZones(trip, fix);
     if (trip.status === "departed") {
       const { checkArrival } = await import("./arrival");
       if (await checkArrival(trip.id, fix.lon, fix.lat)) return { tripId: trip.id, late, raised, arrived: true };

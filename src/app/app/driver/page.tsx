@@ -27,7 +27,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
     const rows = await inboxFor(v.user.id, 40);
     return (
       <AppShell slug="driver" tab="messages" title="Messages" badge={{ messages: alerts.length }}>
-        <DriverInbox initial={rows.map(({ m, fromName }) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), from: m.scope === "proximity" ? "Safe Corridor alert" : fromName ?? "Control room", mine: m.fromUserId === v.user.id, ackRequired: m.ackRequired, ackedAt: m.ackedAt?.toISOString() ?? null }))} />
+        <DriverInbox initial={rows.map(({ m, fromName }) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), from: m.scope === "proximity" || m.scope === "zone" ? "Safe Corridor alert" : fromName ?? "Control room", mine: m.fromUserId === v.user.id, ackRequired: m.ackRequired, ackedAt: m.ackedAt?.toISOString() ?? null }))} />
       </AppShell>
     );
   }

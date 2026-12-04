@@ -79,9 +79,11 @@ export async function liveSnapshot(v: Viewer) {
   const opView = scope.all || scope.tenantIds.length > 0;
   const nearby = opView ? await proximityFor(incidents.filter((x) => scope.all || scope.tenantIds.includes(x.i.tenantId)).map((x) => x.i.id)).catch(() => []) : [];
   const warned = new Set(nearby.map((n) => n.tripId));
+  const zoneActivity = opView ? await recentZoneActivity(v) : [];
   const ai = await liveAi(v, opView, trips.map((x) => ({ id: x.t.id, routeId: x.route.id, status: x.t.status, departedAt: x.t.departedAt, progress: x.t.progress, expectedMinutes: x.route.expectedMinutes })));
   return {
     ai,
+    zoneActivity,
     at: new Date().toISOString(),
     nearby,
     trips: trips.map(({ t, plate, vehicleKind, tenant, route }) => {
@@ -108,6 +110,19 @@ export async function liveSnapshot(v: Viewer) {
   };
 }
 export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;
+
+/** Geofence activity worth a glance in the control room: alarms, notifications, driver warnings and departures, last 6 hours. */
+async function recentZoneActivity(v: Viewer) {
+  try {
+    const { zoneEventWhere } = await import("./geofence/access");
+    const rows = await db.execute<{ id: string; zone_name: string; zone_kind: string | null; zone_type: string; event: string; outcome: string; at: Date | string; trip_id: string | null; geofence_id: string | null; incident_id: string | null; plate: string }>(sql`
+      select e.id, e.zone_name, e.zone_kind, e.zone_type, e.event, e.outcome, e.at, e.trip_id, e.geofence_id, e.incident_id, vh.plate
+      from zone_events e join vehicles vh on vh.id = e.vehicle_id
+      where e.at > now() - interval '6 hours' and e.outcome in ('alarm', 'notified', 'warned', 'not_released', 'departed') and ${zoneEventWhere(v, "e")}
+      order by e.at desc limit 12`);
+    return rows.map((r) => ({ id: r.id, zone: r.zone_name, kind: r.zone_kind, type: r.zone_type, event: r.event, outcome: r.outcome, at: new Date(r.at).toISOString(), tripId: r.trip_id, geofenceId: r.geofence_id, incidentId: r.incident_id, plate: r.plate }));
+  } catch { return []; }
+}
 
 /**
  * AI extras for control rooms (operator, central, super admin): unusual-movement advisories, staff-only ETAs and the count of

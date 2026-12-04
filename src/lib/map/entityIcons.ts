@@ -10,13 +10,17 @@ export const ENT_ICON_W = 28;
 export const ENT_ICON_H = 36;
 
 /** 24×24 stroke paths (Lucide-style) painted in white on the pin. */
-export const ENTITY_ICON: Record<"incident" | "alert" | "advisory" | "nearby" | "replay", { color: string; path: string }> = {
+export const ENTITY_ICON: Record<"incident" | "alert" | "advisory" | "nearby" | "replay" | "geofence", { color: string; path: string }> = {
   incident: { color: "#E5484D", path: "M12 3l10 18H2L12 3zM12 10v4M12 17h.01" },
   alert: { color: "#F59E3B", path: "M12 3l10 18H2L12 3zM12 10v4M12 17h.01" },
   advisory: { color: "#F5B841", path: "M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" },
   nearby: { color: "#FF9F43", path: "M12 21s-6-5.5-6-11a6 6 0 0112 0c0 5.5-6 11-6 11zM12 12a2 2 0 100-4 2 2 0 000 4z" },
   replay: { color: "#F5B841", path: "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" },
+  /** Geofence zone: a hexagon (Lucide "Hexagon"), coloured by zone type. */
+  geofence: { color: "#4EA8FF", path: "M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" },
 };
+/** Geofence pin colours, one per zone type (no-go, restricted, watch, custom). */
+export const GEOFENCE_COLORS = ["#E5484D", "#F59E3B", "#4EA8FF", "#A78BFA"] as const;
 
 export type EntityIconKind = keyof typeof ENTITY_ICON;
 
@@ -26,6 +30,7 @@ export function isEntityIconKind(k: string | null | undefined): k is EntityIconK
 
 export function entityImageId(kind: EntityIconKind, color?: string): string {
   if (kind === "advisory" && color && /^#[0-9A-Fa-f]{6}$/.test(color)) return `sc-ent-adv-${color.slice(1).toUpperCase()}`;
+  if (kind === "geofence" && color && /^#[0-9A-Fa-f]{6}$/.test(color)) return `sc-ent-gf-${color.slice(1).toUpperCase()}`;
   return `sc-ent-${kind}`;
 }
 
@@ -82,6 +87,10 @@ export function ensureEntityImages(map: MlMap, opts?: { dark?: boolean; advisory
   for (const color of colors) {
     const id = entityImageId("advisory", color);
     if (!map.hasImage(id)) map.addImage(id, drawEntityPin("advisory", { color }), { pixelRatio: 2 });
+  }
+  for (const color of GEOFENCE_COLORS) {
+    const id = entityImageId("geofence", color);
+    if (!map.hasImage(id)) map.addImage(id, drawEntityPin("geofence", { color }), { pixelRatio: 2 });
   }
   if (!map.hasImage("sc-park-bldg")) {
     map.addImage("sc-park-bldg", parkIcon(opts?.dark ? "#6CB8FF" : "#2563EB", opts?.dark !== false), { pixelRatio: 2 });

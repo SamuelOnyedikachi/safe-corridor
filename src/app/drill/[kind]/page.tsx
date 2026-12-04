@@ -39,7 +39,8 @@ export default async function DrillPage({ params, searchParams }: { params: Prom
                   <tr key={row.id}>
                     {row.cells.map((c, i) => {
                       const inner = c.tone ? <Badge tone={c.tone}>{c.text}</Badge> : <span className={c.num ? "tabular" : ""}>{c.text}</span>;
-                      return <td key={i}>{i === 0 && row.href ? <Link href={row.href} className="font-medium text-mint hover:underline">{c.text}</Link> : inner}</td>;
+                      if (i === 0 && row.href) return <td key={i}><Link href={row.href} className="font-medium text-mint hover:underline">{c.text}</Link></td>;
+                      return <td key={i}>{c.href ? <Link href={c.href} data-drill="" className={c.tone ? "" : "font-medium text-mint hover:underline"}>{inner}</Link> : inner}</td>;
                     })}
                   </tr>
                 ))}

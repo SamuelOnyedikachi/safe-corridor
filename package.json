@@ -15,6 +15,7 @@
     "db:seed:demo": "tsx --env-file-if-exists=.env src/seed/demo-accounts.ts",
     "db:seed:reference": "tsx --env-file-if-exists=.env src/db/seed-reference.ts",
     "simulate": "tsx --env-file-if-exists=.env scripts/simulate.ts",
+    "simulate:zones": "tsx --env-file-if-exists=.env scripts/zone-demo.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
     "user:reset-2fa": "tsx --env-file-if-exists=.env src/db/reset-2fa.ts",
     "test": "vitest run",
@@ -25,6 +26,7 @@
     "shots:parity": "node scripts/shot-parity.mjs",
     "start:next": "next start -H 0.0.0.0",
     "db:seed:demo-map": "tsx --env-file-if-exists=.env src/seed/demo.ts",
+    "db:seed:geofences": "tsx --env-file-if-exists=.env src/seed/geofences.ts",
     "landmarks:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts",
     "hospitals:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts --health-only",
     "landmarks:build": "python3 scripts/build-landmarks.py"

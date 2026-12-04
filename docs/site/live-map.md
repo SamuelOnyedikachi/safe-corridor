@@ -19,7 +19,7 @@ The public map is deliberately delayed and shows town-level positions only, so i
 **Widgets** in the dock turns the Network now, Busiest corridors and Advisories panels on or off. Tap a Network now number to list the vehicles behind it (Operators lists operators, then each one's vehicles); the back arrow steps out, and tapping a vehicle selects it on the map. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.
 
 ## Filters {#filters}
-**Filters** limits the map by operator, vehicle kind and status, and shows or hides advisories.
+**Filters** limits the map by operator, vehicle kind and status, and shows or hides advisories. Staff can also show or hide geofence zones.
 
 ## Drawing tools {#draw-tools}
 The vertical toolbar (select, line, circle, polygon, freehand, text, markers, measure, and for staff query area and nearest landmark) is only for roles the super admin chooses; it is off for everyone by default and never shown to signed-out visitors. Circles are set by dragging from the centre to the edge. Drawings are for your own view and export.

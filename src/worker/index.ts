@@ -14,11 +14,13 @@ import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { runAiTick } from "@/lib/ai/worker";
 import { runPrivateTrips } from "@/lib/privateTrips";
+import { pruneZoneState, runGeofenceTick } from "@/lib/geofence";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
 let lastRetention = 0;
 let lastSchedules = 0;
+let lastZonePrune = 0;
 
 /** Each step is isolated so one failing rule cannot stop the others (alarms keep escalating even if, say, settlement fails). */
 async function step<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
@@ -33,6 +35,9 @@ async function tick() {
   if (priv?.overdue || priv?.prompts) console.log(`[worker] private trips overdue=${priv.overdue} checkin_prompts=${priv.prompts}`);
   const rules = await step("rules", () => runRuleTick());
   const prox = await step("proximity", () => runProximityTick());
+  const dwell = await step("geofences", () => runGeofenceTick());
+  if (dwell) console.log(`[worker] geofence dwell alerts=${dwell}`);
+  if (Date.now() - lastZonePrune > 10 * 60_000) { lastZonePrune = Date.now(); await step("zone state prune", () => pruneZoneState()); }
   const missing = await step("missing passengers", () => runMissingPassengers());
   await step("holds", () => expireHolds());
   const sent = await step("outbox", () => flushOutbox());

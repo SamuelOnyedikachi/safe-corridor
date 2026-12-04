@@ -13,7 +13,7 @@ export async function GET() {
     unread,
     alerts: alerts.map((m) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), incidentId: m.incidentId })),
     messages: rows.map(({ m, fromName }) => ({
-      id: m.id, body: m.body, at: m.createdAt.toISOString(), from: m.scope === "proximity" ? "Safe Corridor alert" : fromName, mine: m.fromUserId === v.user.id, read: !!m.readAt, threadId: m.threadId, ackRequired: m.ackRequired, ackedAt: m.ackedAt?.toISOString() ?? null,
+      id: m.id, body: m.body, at: m.createdAt.toISOString(), from: m.scope === "proximity" || m.scope === "zone" ? "Safe Corridor alert" : fromName, mine: m.fromUserId === v.user.id, read: !!m.readAt, threadId: m.threadId, ackRequired: m.ackRequired, ackedAt: m.ackedAt?.toISOString() ?? null,
     })),
   });
 }

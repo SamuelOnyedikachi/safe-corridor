@@ -11,7 +11,7 @@ import { TopBar, Widgets, DetailPanel, Dock, Footer, MapControls, useWidgetState
 import { setMapStyle, useMapStyle } from "@/lib/client/mapStyle";
 import dynamic from "next/dynamic";
 import MapHoverCard from "@/components/map/MapHoverCard";
-import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverPark, hoverRoute, hoverVehicle, LIVE_HOVER_LAYERS, registerHoverSource, type HoverTip } from "@/lib/map/hover";
+import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverGeofence, hoverPark, hoverRoute, hoverVehicle, LIVE_HOVER_LAYERS, registerHoverSource, type HoverTip } from "@/lib/map/hover";
 import { highlightPaint, hostVehicleId } from "@/lib/map/highlight";
 
 const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
@@ -40,7 +40,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const [toolTop, setToolTop] = useState(70);
   useEffect(() => { const f = () => setToolTop(innerWidth < 768 ? 122 : 74); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
-  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
+  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true, zones: initial.viewer.staff ? true : undefined });
   const filtersRef = useRef(filters); filtersRef.current = filters;
   const [note, setNote] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -101,9 +101,14 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     ensureVehicleImages(m);
     ensureEntityImages(m, { dark, advisoryColors: feedRef.current.advisories.map((a) => a.color).filter((c): c is string => !!c) });
     const src = (id: string) => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: fc([]) }); };
-    ["sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-amb", "sc-me"].forEach(src);
+    ["sc-gf", "sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-amb", "sc-me"].forEach(src);
     const halo = dark ? "#07101F" : "#ffffff";
     if (!m.hasImage("sc-chev")) m.addImage("sc-chev", dark ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
+    // Geofences (staff): a faint fill, a thin dashed outline and a hexagon pin at the centre, coloured by zone type. Under advisories and vehicles.
+    m.addLayer({ id: "sc-gf-fill", type: "fill", source: "sc-gf", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.07 } });
+    m.addLayer({ id: "sc-gf-line", type: "line", source: "sc-gf", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.8, "line-dasharray": [3, 2] } });
+    m.addLayer({ id: "sc-gf-icon", type: "symbol", source: "sc-gf", minzoom: 6, filter: ["==", ["geometry-type"], "Point"], layout: { "icon-image": ["get", "icon"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 10, 0.85, 14, 1] } });
+    m.addLayer({ id: "sc-gf-label", type: "symbol", source: "sc-gf", minzoom: 9, filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 0.5], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#C9D4E3" : "#14213A", "text-halo-color": dark ? "#07101F" : "#ffffff", "text-halo-width": 1.4 } });
     m.addLayer({ id: "sc-adv-fill", type: "fill", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
     m.addLayer({ id: "sc-adv-line", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-dasharray": [2, 2] } });
     m.addLayer({ id: "sc-adv-road", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.5, "line-opacity": 0.85 } });
@@ -139,6 +144,10 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
       if (layer.startsWith("sc-adv")) {
         const a = f.advisories.find((x) => x.id === id);
         return a ? hoverAdvisory({ id: a.id, title: a.name, kind: a.kindLabel || a.kind, severity: a.severity, area: a.area, until: a.until }) : hoverAdvisory({ id, title: "Advisory" });
+      }
+      if (layer.startsWith("sc-gf")) {
+        const g = (f.geofences ?? []).find((x) => x.id === id);
+        return hoverGeofence({ id, title: g?.name ?? "Zone", kind: g?.kindLabel, severity: g?.severity, area: g ? `${g.owner} · ${g.hours}` : null, inside: g?.inside ?? null });
       }
       if (layer === "sc-routes") {
         const r = f.routes[id];
@@ -204,6 +213,11 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
       return [{ type: "Feature", geometry: { type: "Point", coordinates: a.center }, properties: { id: a.id, color, icon } }];
     });
     (m.getSource("sc-adv") as GeoJSONSource).setData(fc(adv));
+    const gf: GeoJSON.Feature[] = !fl.zones ? [] : (f.geofences ?? []).flatMap((g): GeoJSON.Feature[] => [
+      { type: "Feature", geometry: { type: "Polygon", coordinates: [[...g.polygon, g.polygon[0]]] }, properties: { id: g.id, color: g.color } },
+      { type: "Feature", geometry: { type: "Point", coordinates: g.center }, properties: { id: g.id, color: g.color, name: g.name, icon: entityImageId("geofence", g.color) } },
+    ]);
+    if (m.getSource("sc-gf")) (m.getSource("sc-gf") as GeoJSONSource).setData(fc(gf));
     (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: "id" in p && p.id ? p.id : p.name, name: p.name } }))));
     if (m.getSource("sc-amb")) (m.getSource("sc-amb") as GeoJSONSource).setData(fc((f.ambulances ?? []).map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] }, properties: { id: a.id, label: a.name, status: a.status, heading: a.heading ?? 0, sub: a.sub ?? "" } }))));
   }, [hlRoutes, visible]);

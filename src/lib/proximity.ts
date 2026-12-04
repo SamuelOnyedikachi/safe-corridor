@@ -117,7 +117,7 @@ export async function runProximityTick(now = new Date()) {
     .where(and(eq(schema.messages.ackRequired, true), isNull(schema.messages.ackedAt), isNull(schema.messages.smsAt), lt(schema.messages.createdAt, new Date(now.getTime() - SMS_FALLBACK_MS))));
   const { enqueue } = await import("./sms");
   for (const { m, phone } of late) {
-    if (phone) await enqueue({ to: phone, purpose: "proximity_alert", body: m.body.replace(" Tap Acknowledge.", " Reply or open the driver app to acknowledge."), incidentId: m.incidentId });
+    if (phone) await enqueue({ to: phone, purpose: m.scope === "zone" ? "zone_alert" : "proximity_alert", body: m.body.replace(" Tap Acknowledge.", " Reply or open the driver app to acknowledge."), incidentId: m.incidentId });
     await db.update(schema.messages).set({ smsAt: new Date() }).where(eq(schema.messages.id, m.id));
   }
   return { sent, sms: late.length };

@@ -8,7 +8,7 @@ summary: Alarm levels, acknowledgement timers, escalation, agency sharing and pr
 ---
 
 ## Triggers and severity {#triggers}
-Incidents come from a driver panic, a duress PIN, a crash, a long stop, a route deviation, signal loss in a risk zone, or a staff report. Panic, duress, security and crash alarms are high severity.
+Incidents come from a driver panic, a duress PIN, a crash, a long stop, a route deviation, signal loss in a risk zone, a geofence zone (no-go and restricted zones, see [Geofences](/docs/geofences)), or a staff report. Panic, duress, security and crash alarms are high severity.
 
 ## Acknowledgement timers {#ack-timers}
 A new alarm must be acknowledged within the operator's timer (the platform default is 2 minutes; each operator can set its own on its organisation page, and changes apply to the next alarm). If nobody acknowledges, it escalates up the ladder: step 1 notifies the operator's staff, step 2 the central 24/7 room, then reminders repeat until someone acknowledges. The central room takes over after the ladder.

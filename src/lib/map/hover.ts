@@ -124,6 +124,13 @@ export function hoverAdvisory(a: { id: string; title?: string | null; kind?: str
   };
 }
 
+export function hoverGeofence(z: { id: string; title?: string | null; kind?: string | null; severity?: string | null; area?: string | null; inside?: number | null }): HoverCardModel {
+  return {
+    key: `gf:${z.id}`, kicker: "Geofence", title: z.title || "Zone",
+    rows: rowsOf(z.kind ?? null, z.severity ? `${prettyStatus(z.severity)} severity` : null, z.area, z.inside ? `${z.inside} vehicle${z.inside === 1 ? "" : "s"} inside now` : null),
+  };
+}
+
 export function hoverCorridor(id: string, name: string, severity?: string | null): HoverCardModel {
   return { key: `cor:${id}`, kicker: "Risk corridor", title: name || "Corridor", rows: rowsOf(severity ? `${prettyStatus(severity)} severity` : null) };
 }
@@ -179,6 +186,7 @@ export function hoverGeneric(key: string, kicker: string, title: string, rows: s
 /** Interactive layers — chrome (edit handles, the heading chevron) is omitted. */
 export const LIVE_HOVER_LAYERS = [
   "sc-adv-fill", "sc-adv-line", "sc-adv-road", "sc-adv-pt", "sc-adv-icon",
+  "sc-gf-fill", "sc-gf-line", "sc-gf-icon",
   "sc-routes", "sc-sel-todo", "sc-sel-done-glow", "sc-sel-done",
   "sc-parks", "sc-parks-label",
   "sc-veh-sel", "sc-veh", "sc-veh-label",
@@ -235,6 +243,7 @@ export function resolveMapViewFeature(feat: MapGeoJSONFeature, layer: string): H
     return hoverGeneric(`pt:${pstr(p, "id")}`, "On the map", pstr(p, "label") ?? "Point");
   }
   if (layer.startsWith("sc-corridor")) return hoverCorridor(pstr(p, "id") ?? "c", pstr(p, "name") ?? "Corridor", pstr(p, "severity"));
+  if (layer.startsWith("sc-shape") && (p.zone === 1 || p.zone === "1" || p.zone === true)) return hoverGeofence({ id: pstr(p, "id") ?? "z", title: pstr(p, "title"), kind: pstr(p, "kind"), severity: pstr(p, "severity"), area: pstr(p, "area") });
   if (layer.startsWith("sc-shape")) return hoverAdvisory({ id: pstr(p, "id") ?? "a", title: pstr(p, "title") ?? pstr(p, "name"), kind: pstr(p, "kind"), severity: pstr(p, "severity"), area: pstr(p, "area"), until: pstr(p, "until") ?? pstr(p, "expiresAt") });
   if (layer.startsWith("sc-route")) return hoverRoute(pstr(p, "id") ?? "r", pstr(p, "title") ?? "Route");
   if (layer === "sc-lines" || layer === "sc-lines-dash") return hoverGeneric(`ln:${pstr(p, "id")}`, pstr(p, "kicker") ?? "Trail", pstr(p, "title") ?? pstr(p, "label") ?? "Path");

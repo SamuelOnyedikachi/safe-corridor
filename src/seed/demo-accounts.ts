@@ -235,6 +235,8 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   console.log(`[demo-accounts] ${DEMO_ACCOUNTS.length + 2} demo accounts ready (emails <name>.sc@${DEMO_DOMAIN}); password = DEMO_ACCOUNT_PASSWORD (not printed).`);
   console.log(`[demo-accounts] walkthrough trip ${trip1.code} is boarding at ${DEMO_NAMES.garrison} → ${DEMO_NAMES.utako}. On the road: ${trip2.code} (driver2) and ${trip3.code} (driver3, ~2.5 km behind).`);
   if (printed.length) console.log(`[demo-accounts] driver PINs (shown once; set DEMO_CANCEL_PIN and DEMO_DURESS_PIN to choose them):\n  ${printed.join("\n  ")}`);
+  const { seedDemoGeofences } = await import("./geofences");
+  await seedDemoGeofences();
   return { tenants: tid, users: uid, trips: { boarding: trip1.id, onRoad: trip2.id, behind: trip3.id }, codes: { boarding: trip1.code, onRoad: trip2.code, behind: trip3.code } };
 }
 

@@ -84,6 +84,11 @@ export default async function SettingsPage() {
             {num("proximityAheadKm", "Look ahead on the corridor", "km")}
             {check("agencyAutoFeed", "Automatic agency alert feed")}
           </div>
+          <div className="mt-3 grid gap-3 border-t border-line pt-3 sm:grid-cols-2" data-testid="geofence-settings">
+            {check("geofencesEnabled", "Geofence zones (alarms and notices)")}
+            {check("zoneWarnings", "Warn drivers entering advisory and risk zones")}
+            {check("autoDepart", "Auto-depart when a boarding vehicle leaves its park")}
+          </div>
           <p className="mt-2 text-xs text-snow/45">PostGIS {pg ? "on" : "off"} · TimescaleDB {ts ? "on" : "off"} · Redis {redisConfigured() ? "on" : "off"}</p>
         </Panel>
         <Panel title="Private trips and ambulances" info={{ text: "Private trips: travellers register their own car in the Passenger app. Ambulance services apply at /ambulance/join.", doc: "admin-settings#private-ambulance" }}>

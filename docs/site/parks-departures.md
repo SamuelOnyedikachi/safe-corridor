@@ -14,7 +14,7 @@ On **Park**, choose the route, vehicle and (optionally) the driver, then **Open 
 Add each passenger with name, phone, next of kin and the verification the settings require. Phones are stored encrypted. Read the privacy notice to the passenger and tick the box before adding them. Seats are limited to the vehicle's capacity.
 
 ## Departing and arriving {#depart}
-**Depart** closes the manifest and starts tracking. It is blocked when a required verification step is missing or when the vehicle, insurance, roadworthiness or driver's licence is expired and the operator has compliance blocking on. **Arrived** closes the trip.
+**Depart** closes the manifest and starts tracking. It is blocked when a required verification step is missing or when the vehicle, insurance, roadworthiness or driver's licence is expired and the operator has compliance blocking on. **Arrived** closes the trip. When the vehicle drives out of the park while the trip is still boarding, the trip departs automatically once the same checks pass (see [Geofences](/docs/geofences#auto-depart)).
 
 ## Departures board {#board}
 **Departures** lists today's trips by park with status and delays. **Board view** is a large, auto-refreshing display for a park wall. A delay shows the new time next to the struck-out scheduled time.

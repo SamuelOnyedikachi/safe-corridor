@@ -10,7 +10,7 @@ import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Ra
 import { MessagesButton } from "@/components/messages/MessagesButton";
 
 export type MapStyle = "dark" | "light" | "osm";
-export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean }
+export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean; /** Staff only: the geofence layer (undefined hides the switch). */ zones?: boolean }
 export interface SearchPick { type: "vehicle" | "operator" | "route" | "place" | "code"; id: string; at?: LngLat; zoom?: number; routeIds?: string[] }
 
 const STATUS_LABEL: Record<string, string> = { on_route: "On route", delayed: "Running late", boarding: "At the park", arrived: "Arrived" };
@@ -441,6 +441,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Chip on={filters.routes} onClick={() => setFilters({ ...filters, routes: !filters.routes })}>Route lines</Chip>
             <Chip on={filters.advisories} onClick={() => setFilters({ ...filters, advisories: !filters.advisories })}>Advisories</Chip>
+            {filters.zones !== undefined && <Chip on={filters.zones} onClick={() => setFilters({ ...filters, zones: !filters.zones })}>Geofences</Chip>}
           </div>
           {nFilters > 0 && <button onClick={() => setFilters({ ...filters, kinds: [], statuses: [], operator: "" })} className="mt-3 text-xs font-semibold text-mint">Clear filters</button>}
         </Pop>

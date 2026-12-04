@@ -9,7 +9,7 @@ import { z } from "zod";
 import { resolveRegion } from "@/lib/ngGeo";
 import type { Area } from "@/lib/area/geometry";
 
-export const ENTITIES = ["vehicles", "drivers", "routes", "operators", "parks", "trips", "incidents", "settlements", "private_trips", "landmarks", "ambulance_jobs", "ambulance_providers"] as const;
+export const ENTITIES = ["vehicles", "drivers", "routes", "operators", "parks", "trips", "incidents", "settlements", "private_trips", "landmarks", "ambulance_jobs", "ambulance_providers", "zone_events"] as const;
 export type Entity = (typeof ENTITIES)[number];
 export const PERIODS = ["today", "yesterday", "week", "month", "quarter", "year", "all"] as const;
 export type MPeriod = (typeof PERIODS)[number];
@@ -119,6 +119,15 @@ export const CATALOG: Record<Entity, EntityDef> = {
     dims: { status: { label: "Status" }, type: { label: "Type" }, ...GEO },
     filters: ["status", "kind", "region"],
   },
+  zone_events: {
+    label: "Zone events", timed: true, describe: "geofence and advisory-zone events: vehicles entering, leaving or staying in zones, driver warnings and automatic park departures (no names)",
+    measures: {
+      count: count("zone events"), enters: count("zone entries", "the most zone entries", "the fewest zone entries"), exits: count("zone exits"), dwells: count("long stays in a zone"),
+      alarms: count("geofence alarms", "the most alarms", "the fewest alarms"), warnings: count("driver zone warnings", "the most warnings", "the fewest warnings"), auto_departures: count("automatic departures"),
+    },
+    dims: { geofence: { label: "Zone" }, kind: { label: "Zone type" }, event: { label: "Event" }, outcome: { label: "Outcome" }, source: { label: "Zone source" }, ...OP, vehicle: { label: "Vehicle" }, ...TIME },
+    filters: ["operator", "vehicle", "kind", "region"],
+  },
 };
 
 const DIM_ALIAS: Record<string, string> = {
@@ -128,7 +137,7 @@ const DIM_ALIAS: Record<string, string> = {
   license: "licence", geopolitical_zone: "zone", region: "zone", routes: "route", vehicle_type: "kind", type_of_vehicle: "kind",
 };
 const MEASURE_ALIAS: Record<string, string> = { total: "count", number: "count", vehicles: "count", trips: "count", incidents: "count", fleet: "count", fleet_size: "count", ontime: "on_time_rate", on_time: "on_time_rate", delay: "avg_delay_min", revenue: "gross", takings: "gross", payout: "net_payout", pax: "passengers" };
-const ENTITY_ALIAS: Record<string, Entity> = { vehicle: "vehicles", fleet: "vehicles", buses: "vehicles", driver: "drivers", route: "routes", operator: "operators", companies: "operators", park: "parks", motor_parks: "parks", trip: "trips", departures: "trips", passengers: "trips", incident: "incidents", alarms: "incidents", finance: "settlements", settlement: "settlements", revenue: "settlements", private_trip: "private_trips", private: "private_trips", landmark: "landmarks", hospitals: "landmarks", facilities: "landmarks", ambulance: "ambulance_jobs", ambulances: "ambulance_jobs", dispatches: "ambulance_jobs", ambulance_requests: "ambulance_jobs", ambulance_services: "ambulance_providers", providers: "ambulance_providers" };
+const ENTITY_ALIAS: Record<string, Entity> = { vehicle: "vehicles", fleet: "vehicles", buses: "vehicles", driver: "drivers", route: "routes", operator: "operators", companies: "operators", park: "parks", motor_parks: "parks", trip: "trips", departures: "trips", passengers: "trips", incident: "incidents", alarms: "incidents", finance: "settlements", settlement: "settlements", revenue: "settlements", private_trip: "private_trips", private: "private_trips", landmark: "landmarks", hospitals: "landmarks", facilities: "landmarks", ambulance: "ambulance_jobs", ambulances: "ambulance_jobs", dispatches: "ambulance_jobs", ambulance_requests: "ambulance_jobs", ambulance_services: "ambulance_providers", providers: "ambulance_providers", zone_event: "zone_events", geofence: "zone_events", geofences: "zone_events", geofence_events: "zone_events", zones: "zone_events", zone_history: "zone_events" };
 
 const str = z.string().trim().max(60);
 export const MetricSpecSchema = z.object({
@@ -208,8 +217,9 @@ function groupIn(t: string, entity: Entity): string | undefined {
     [/\b(routes?|corridors?)\b/, "route"], [/\b(origins?|from where|departure (city|town))\b/, "origin"], [/\b(destinations?)\b/, "destination"],
     [/\b(zones?|geopolitical|regions?)\b/, "zone"], [/\bstates?\b/, "state"], [/\blgas?\b/, "lga"],
     [/\binsurance\b/, "insurance"], [/\broadworth\w*\b/, "roadworthiness"], [/\blicen[cs]es?\b/, "licence"], [/\bnin\b/, "nin"],
-    [/\b(types?|kinds?|triggers?|categor(y|ies))\b/, entity === "vehicles" || entity === "landmarks" ? "kind" : "type"], [/\b(providers?|services?)\b/, "provider"], [/\breview( status)?\b/, "review"], [/\bsources?\b/, "source"], [/\bseverit(y|ies)\b/, "severity"], [/\bstatus(es)?\b/, "status"],
+    [/\b(types?|kinds?|triggers?|categor(y|ies))\b/, entity === "vehicles" || entity === "landmarks" || entity === "zone_events" ? "kind" : "type"], [/\b(providers?|services?)\b/, "provider"], [/\breview( status)?\b/, "review"], [/\bsources?\b/, "source"], [/\bseverit(y|ies)\b/, "severity"], [/\bstatus(es)?\b/, "status"],
     [/\b(models?|makes?)\b/, "model"],
+    [/\b(geofences?|zones?)\b/, "geofence"], [/\b(events?)\b/, "event"], [/\b(outcomes?|results?)\b/, "outcome"],
     [/\b(vehicles?|buses|bus|plates?)\b/, "vehicle"],
     [/\b(daily|each day|per day|by day|day by day|which day|what day|busiest day)\b/, "day"], [/\b(weekly|each week|per week|by week|which week)\b/, "week"], [/\b(monthly|each month|per month|by month|which month)\b/, "month"],
     [/\b(hour|time of day|what time)\b/, "hour"], [/\b(day of (the )?week|weekday|weekdays)\b/, "weekday"],
@@ -237,6 +247,7 @@ function entityIn(t: string): Entity | undefined {
   if (/\bambulances?\b/.test(t)) return /\b(providers?|services?|applications?|applied|onboard\w*|sign(ed)? ?ups?|verified|units?|crews?)\b/.test(t) && !/\b(requests?|jobs?|dispatch\w*|sent|accept\w*|declin\w*)\b/.test(t) ? "ambulance_providers" : "ambulance_jobs";
   if (/\bprivate (trips?|journeys?|travell?ers?|cars?|travel)\b|\b(own|personal) cars?\b/.test(t)) return "private_trips";
   if (/\b(landmarks?|hospitals?|health (facilit\w+|centres?|centers?)|clinics?|pharmac\w+|police stations?|fuel stations?|filling stations?|schools?|churche?s?|mosques?|government (houses?|offices?|secretariats?)|review queue|pending review|landmark review)\b/.test(t)) return "landmarks";
+  if (/\b(geofenc\w*|zone (events?|entr(y|ies)|exits?|alerts?|warnings?|breach\w*|history)|no[- ]go zones?|restricted zones?|watch zones?|(enter\w*|left|leav\w*|inside) (a |the |any )?(no[- ]go |restricted |watch )?zones?|auto[- ]?depart\w*)\b/.test(t) && !/\bincidents?\b/.test(t)) return "zone_events";
   if (/\b(incidents?|alarms?|sos|panic|emergenc\w*|breakdowns?|accidents?|crash\w*|false alarms?|alerts?)\b/.test(t)) return "incidents";
   if (/\b(settlements?|payouts?|revenue|takings|earn\w*|income|money|naira|₦|fees?|gross|cash|statements?)\b/.test(t)) return "settlements";
   if (/\b(passengers?|travell?ers|people|pax|riders|load factor|seats? filled|occupancy)\b/.test(t)) return "trips";
@@ -268,6 +279,15 @@ function measureIn(t: string, e: Entity): string {
     if (/\b(close|closing|resolv\w*|resolution)\b/.test(t) && /\b(time|long|fast|slow|average|minutes?)\b/.test(t)) return "avg_close_min";
     if (/\b(open|active|ongoing|unresolved)\b/.test(t)) return "open";
     if (/\bhigh[- ]severity|serious|critical\b/.test(t)) return "high_severity";
+    return "count";
+  }
+  if (e === "zone_events") {
+    if (/\bauto[- ]?depart\w*|left the park\b/.test(t)) return "auto_departures";
+    if (/\bwarn\w*\b/.test(t)) return "warnings";
+    if (/\balarms?\b/.test(t)) return "alarms";
+    if (/\b(dwell\w*|stay\w*|stopp\w*|lingered)\b/.test(t)) return "dwells";
+    if (/\b(exit\w*|left|leav\w*)\b/.test(t)) return "exits";
+    if (/\b(entr(y|ies)|enter\w*|breach\w*|went into)\b/.test(t)) return "enters";
     return "count";
   }
   if (e === "private_trips") {
@@ -310,7 +330,7 @@ function measureIn(t: string, e: Entity): string {
 }
 
 const LANDMARK_WORDS: [RegExp, string][] = [[/\bhospitals?\b/, "hospital"], [/\b(health (centres?|centers?|facilit\w+)|clinics?|primary health)\b/, "health"], [/\bpharmac\w+\b/, "pharmacy"], [/\bpolice\b/, "police"], [/\bfrsc\b/, "frsc"], [/\b(fuel|filling|petrol) stations?\b/, "fuel"], [/\b(motor parks?|transport compan\w+)\b/, "transport"], [/\bgovernment\b/, "government"], [/\bschools?\b/, "school"], [/\bchurche?s?\b/, "church"], [/\bmosques?\b/, "mosque"]];
-const TRIGGER_WORDS: [RegExp, string][] = [[/\bpanic|sos\b/, "panic"], [/\bcrash\w*\b/, "crash"], [/\baccidents?\b/, "accident"], [/\bbreakdowns?\b/, "breakdown"], [/\bdeviation|off[- ]route\b/, "deviation"], [/\blong stops?\b/, "long_stop"], [/\bsignal loss|lost signal\b/, "signal_loss"], [/\boverdue\b/, "overdue"], [/\bsecurity|robbery|kidnap\w*\b/, "security"], [/\bduress\b/, "duress"], [/\btamper\w*\b/, "tamper"]];
+const TRIGGER_WORDS: [RegExp, string][] = [[/\bpanic|sos\b/, "panic"], [/\bcrash\w*\b/, "crash"], [/\baccidents?\b/, "accident"], [/\bbreakdowns?\b/, "breakdown"], [/\bdeviation|off[- ]route\b/, "deviation"], [/\blong stops?\b/, "long_stop"], [/\bsignal loss|lost signal\b/, "signal_loss"], [/\boverdue\b/, "overdue"], [/\bsecurity|robbery|kidnap\w*\b/, "security"], [/\bduress\b/, "duress"], [/\btamper\w*\b/, "tamper"], [/\bgeofenc\w*|no[- ]go zones?|restricted zones?\b/, "geofence"]];
 
 /**
  * Local router for analytical questions: entity, measure, grouping, order, period and simple filters from the words used.
@@ -337,6 +357,9 @@ export function parseAnalytic(q: string, prev?: MetricSpec | null, region?: stri
     const sev = /\b(high|medium|low)[- ]severity\b/.exec(t)?.[1]; if (sev) filters.severity = sev;
     if (groupBy !== "type") for (const [re, trig] of TRIGGER_WORDS) if (re.test(t) && !/\bincidents?\b.*\bby type\b/.test(t)) { filters.type = trig; break; }
     if (/\b(closed|resolved)\b/.test(t) && measure === "count") filters.status = "closed";
+  }
+  if (entity === "zone_events" && groupBy !== "kind") {
+    const k = /\bno[- ]go\b/.test(t) ? "no_go" : /\brestricted\b/.test(t) ? "restricted" : /\bwatch\b/.test(t) ? "watch" : undefined; if (k) filters.kind = k;
   }
   if (entity === "landmarks" && groupBy !== "kind") {
     const k = LANDMARK_WORDS.find(([re]) => re.test(t))?.[1]; if (k) filters.kind = k;

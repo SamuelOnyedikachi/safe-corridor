@@ -1,4 +1,5 @@
 import type { Viewer } from "./auth";
+import { canManageGeofences } from "./geofence/access";
 import { canAdminister, canManageAdvisories, canSeeReports, canSeeDashboard, canManageParks, canSeeDirectory, canImport } from "./permissions";
 
 /** Icon keys (lucide names, resolved in components/nav/icons) and soft tint tone for each page. */
@@ -22,6 +23,7 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/admin/orgs": { icon: "Building2", tone: "sky" },
   "/admin/staff": { icon: "UserCog", tone: "violet" },
   "/admin/corridors": { icon: "ShieldAlert", tone: "amber" },
+  "/admin/geofences": { icon: "Hexagon", tone: "violet" },
   "/admin/landmarks": { icon: "MapPin", tone: "sky" },
   "/admin/landmarks/review": { icon: "ClipboardCheck", tone: "amber" },
   "/admin/ambulances": { icon: "Ambulance", tone: "alert" },
@@ -71,6 +73,7 @@ export function navFor(v: Viewer) {
   if (canImport(v) || r.has("park_clerk")) admin.push(item("/admin/import", "Import"));
   if (canAdminister(v)) { admin.push(item("/admin/orgs", "Organisations")); admin.push(item("/admin/staff", "Staff accounts")); }
   if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(item("/admin/corridors", "Risk zones & advisories"));
+  if (canManageGeofences(v)) admin.push(item("/admin/geofences", "Geofences"));
   if (canManageAdvisories(v)) { admin.push(item("/admin/landmarks", "Landmarks")); admin.push(item("/admin/landmarks/review", "Landmark review")); }
   if (all) admin.push(item("/admin/ambulances", "Ambulance providers"));
   if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(item("/admin/schedules", "Schedules"));

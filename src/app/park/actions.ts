@@ -9,7 +9,7 @@ import { clientIp } from "@/lib/auth";
 import { isClerkFor } from "@/lib/permissions";
 import { encrypt, hmac, ticketToken } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
-import { levelFromChecks, captureProblems, departureProblem, isIdType, cleanNin, ninProvider } from "@/lib/verification";
+import { levelFromChecks, captureProblems, isIdType, cleanNin, ninProvider } from "@/lib/verification";
 import { getVerificationSettings } from "@/lib/settings";
 import { closeManifest } from "@/lib/manifest";
 import type { PassengerChecks } from "@/db/schema";
@@ -196,22 +196,14 @@ export async function smsTicketToNok(pid: string): Promise<FormState> {
 export async function departTrip(tripId: string): Promise<FormState> {
   const { v, t } = await tripFor(tripId);
   if (t.status === "departed") return { ok: "Already departed." };
-  const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, tripId));
-  if (!pax.length) return { error: "Add passengers before departure." };
-  const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, t.tenantId));
-  const vs = await getVerificationSettings();
-  const low = pax.filter((p) => p.boardingStatus !== "no_show").map((p) => ({ p, why: departureProblem(vs, tenant.settings?.minVerification, { checks: p.checks ?? {}, level: p.verificationLevel, hasNin: !!p.ninEnc, hasPhone: !!p.phoneEnc }) })).filter((x) => x.why);
-  if (low.length) return { error: `${low.length} passenger(s) not ready: seat ${low[0].p.seatNo} ${low[0].why}${low.length > 1 ? ", …" : ""}.` };
-  const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, t.vehicleId));
-  let driverDocs = null;
-  if (t.driverUserId) {
-    const [d] = await db.select({ d: schema.drivers, u: schema.users }).from(schema.drivers).innerJoin(schema.users, eq(schema.users.id, schema.drivers.userId)).where(eq(schema.drivers.userId, t.driverUserId));
-    if (d) driverDocs = { name: d.u.displayName, licenseExpires: d.d.licenseExpires, ninVerified: d.d.ninVerified };
-  }
-  const { departureBlock } = await import("@/lib/compliance");
-  const blocked = departureBlock(tenant.settings, veh, driverDocs);
-  if (blocked) return { error: blocked };
-  await db.update(schema.trips).set({ status: "departed", departedAt: new Date() }).where(eq(schema.trips.id, tripId));
+  const { departureGate } = await import("@/lib/departure");
+  const gate = await departureGate(t);
+  if (gate.error) return { error: gate.error };
+  const pax = gate.pax;
+  // Conditional on the status, so a geofence auto-departure that got there first is never departed twice.
+  const moved = await db.update(schema.trips).set({ status: "departed", departedAt: new Date(), departedBy: "staff" })
+    .where(and(eq(schema.trips.id, tripId), inArray(schema.trips.status, ["scheduled", "boarding"]))).returning({ id: schema.trips.id });
+  if (!moved.length) return { ok: "Already departed." };
   const ip = await clientIp();
   const closed = await closeManifest(tripId, v.user.id, ip);
   await audit(v.user.id, "trip_depart", "trip", tripId, `${pax.length} pax`, ip);

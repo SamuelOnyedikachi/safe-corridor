@@ -31,6 +31,8 @@ export interface FeedVehicle {
 export interface FeedRoute { id: string; origin: string; destination: string; path: LngLat[] }
 /** `kind` is "zone" for a standing risk zone, or a live road advisory kind (roadblock, flood, ...). Shapes are for staff only. */
 export interface FeedAdvisory { id: string; name: string; kind: string; kindLabel: string; color: string | null; severity: "low" | "medium" | "high"; area: string; hours: string | null; until: string | null; center: LngLat; polygon: LngLat[] | null; shapes: GeoJSON.FeatureCollection | null; notes: string | null }
+/** A custom geofence zone (staff only, scoped like the rest of the staff UI). */
+export interface FeedGeofence { id: string; name: string; kind: string; kindLabel: string; color: string; severity: "low" | "medium" | "high"; hours: string; owner: string; polygon: LngLat[]; center: LngLat; inside: number }
 export interface FeedAmbulance {
   id: string; name: string; status: "available" | "busy" | "en_route"; lon: number; lat: number; heading: number | null;
   sub: string | null;
@@ -40,6 +42,7 @@ export interface Feed {
   viewer: { mode: "live" | "delayed" | "mixed"; delayMin: number; staff: boolean; superAdmin: boolean; name: string | null };
   vehicles: FeedVehicle[]; routes: Record<string, FeedRoute>; parks: { id: string; name: string; lon: number; lat: number }[];
   ambulances?: FeedAmbulance[];
+  geofences?: FeedGeofence[];
   advisories: FeedAdvisory[]; busiest: { name: string; count: number; routeIds: string[] }[];
   stats: { onRoad: number; tripsToday: number; arrivedToday: number; operators: number; boarding: number };
   demo: boolean;
@@ -55,6 +58,7 @@ interface ModelTrip {
 interface Model {
   at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[]; road: (typeof schema.advisories.$inferSelect)[];
   parks: { id: string; name: string; lon: number; lat: number }[]; tripsToday: number; arrivedToday: number; demo: boolean; delayMin: number;
+  geofences: (FeedGeofence & { tenantId: string | null })[];
 }
 
 const simplified = new Map<string, LngLat[]>();
@@ -125,7 +129,24 @@ async function buildModel(now = new Date()): Promise<Model> {
   const [{ n: arrivedToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(eq(schema.trips.status, "arrived"), gt(schema.trips.arrivedAt, midnight)));
   // The walkthrough sample accounts (sc-demo-*) are also is_demo but are not the simulation: only simulation tenants count here.
   const demo = await demoActive();
-  return { at: now.getTime(), trips, incidentTrips, corridors, road, parks, tripsToday, arrivedToday, demo, delayMin };
+  const geofences = await loadGeofences();
+  return { at: now.getTime(), trips, incidentTrips, corridors, road, parks, tripsToday, arrivedToday, demo, delayMin, geofences };
+}
+
+async function loadGeofences(): Promise<Model["geofences"]> {
+  try {
+    const { ZONE_KIND_COLOR, ZONE_KIND_LABEL, isZoneKind, windowLabel } = await import("./geofence/core");
+    const rows = await db.select({ g: schema.geofences, owner: schema.tenants.name }).from(schema.geofences).leftJoin(schema.tenants, eq(schema.tenants.id, schema.geofences.tenantId)).where(eq(schema.geofences.active, true)).limit(500);
+    if (!rows.length) return [];
+    const inside = await db.execute<{ k: string; n: number }>(sql`select zone_key as k, count(*)::int as n from zone_state where inside and zone_key like 'g:%' group by zone_key`);
+    const insideBy = new Map(inside.map((r) => [String(r.k).slice(2), Number(r.n)]));
+    return rows.map(({ g, owner }) => {
+      const k = isZoneKind(g.kind) ? g.kind : "custom";
+      const ring = g.ring as LngLat[];
+      const poly = ring.length > 300 ? simplify(ring, 0.0005) : ring;
+      return { id: g.id, tenantId: g.tenantId, name: g.name, kind: k, kindLabel: ZONE_KIND_LABEL[k], color: ZONE_KIND_COLOR[k], severity: g.severity, hours: windowLabel(g), owner: owner ?? "Platform", polygon: poly, center: [g.centerLon, g.centerLat] as LngLat, inside: insideBy.get(g.id) ?? 0 };
+    });
+  } catch { return []; } // table missing before migration 0011: no zones
 }
 
 let cached: { at: number; p: Promise<Model> } | null = null;
@@ -283,6 +304,8 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
     viewer: { mode: liveN === 0 ? "delayed" : liveN === m.trips.length || scope?.all ? "live" : "mixed", delayMin: m.delayMin, staff, superAdmin: !!v?.isSuperAdmin, name: v?.user.displayName ?? null },
     vehicles, routes, parks: m.parks,
     ambulances: staff ? await loadAmbulances() : [],
+    // Geofences: staff only. Platform zones for every staff member, an operator's own zones for its staff, all for central / super admin.
+    geofences: staff && scope ? m.geofences.filter((g) => scope.all || g.tenantId === null || scope.tenantIds.includes(g.tenantId)).map(({ tenantId: _t, ...g }) => { void _t; return g; }) : [],
     advisories,
     busiest: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 6).map((p) => ({ name: p.name, count: p.count, routeIds: [...p.routeIds] })),
     stats: { onRoad: moving.length, tripsToday: m.tripsToday, arrivedToday: m.arrivedToday, operators: new Set(m.trips.filter((t) => !t.priv).map((t) => t.tenantId)).size, boarding: vehicles.filter((x) => x.status === "boarding").length },

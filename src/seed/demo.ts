@@ -7,6 +7,7 @@ import { TOWNS } from "@/lib/towns";
 import { route as companyRoute } from "@/lib/map/company";
 import { raiseIncident, acknowledge, appendEvent } from "@/lib/incidents";
 import { seedBase } from "./base";
+import { seedDemoGeofences } from "./geofences";
 
 import { DEMO_USERS } from "@/lib/demo/users";
 export { DEMO_USERS };
@@ -36,7 +37,7 @@ const phone = (i: number) => `23480${String(30000000 + i * 7919).slice(0, 8)}`;
 export async function seedDemo() {
   await seedBase();
   const exists = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "sunrise-motors"));
-  if (exists.length && process.env.DEMO_RESET !== "1") { console.log("[demo] already seeded (set DEMO_RESET=1 to rebuild)"); return; }
+  if (exists.length && process.env.DEMO_RESET !== "1") { console.log("[demo] already seeded (set DEMO_RESET=1 to rebuild)"); await seedDemoGeofences(); return; }
   if (exists.length) {
     const ids = (await db.select({ id: schema.tenants.id }).from(schema.tenants).where(inArray(schema.tenants.slug, ["sunrise-motors", "eastline", "frsc-demo"]))).map((x) => x.id);
     await db.delete(schema.incidents).where(inArray(schema.incidents.tenantId, ids));
@@ -166,6 +167,7 @@ export async function seedDemo() {
   const [central] = await db.select().from(schema.users).where(eq(schema.users.username, "central.desk"));
   await acknowledge(sig.incident.id, central.id);
   await appendEvent(sig.incident.id, "note", central.id, "Called driver twice, no answer. Calling Eastline duty manager.");
+  await seedDemoGeofences();
   console.log(`[demo] seeded. Demo password for all demo users: ${DEMO_PASSWORD}. Driver cancel PIN 1234, duress PIN 9999.`);
 }
 
