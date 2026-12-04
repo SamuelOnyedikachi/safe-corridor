@@ -22,9 +22,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     res.operatorLabel ? `operator: ${res.operatorLabel}` : res.f.operator ? `operator "${res.f.operator}" not found` : null, res.f.text ? `text: "${res.f.text}"` : null,
   ].filter(Boolean) as string[] : [];
   return (
-    <AdminPage v={v} active="/control" icon="Search" title="Ask in plain words" subtitle="Search incidents you are allowed to see. The AI turns your words into filters; check the filters it used."
+    <AdminPage v={v} active="/control" icon="Search" title="Ask in plain words"
       actions={<Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>}>
-      {!on ? <Panel><p className="text-sm text-snow/60">Natural-language search is switched off.</p></Panel> : (
+      {!on ? <Panel><p className="text-sm text-snow/60">Search is off.</p></Panel> : (
         <>
           <Panel>
             <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="e.g. panic alerts near Lokoja last week" className="dark-field flex-1" /><button className="btn btn-mint">Search</button></form>
@@ -32,7 +32,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </Panel>
           {res && (
             <Panel title="Results" hint={`${res.rows.length}`} right={<span className="text-xs text-snow/50"><span className="ai-pill mr-1">AI</span>{res.ai ? "Filters from AI" : "Filters from keyword rules"}</span>}>
-              <div className="mb-3 flex flex-wrap gap-1.5" data-ai="search-filters">{chips.length ? chips.map((c) => <Badge key={c} tone="info">{c}</Badge>) : <span className="text-xs text-snow/50">No filters understood; showing recent incidents.</span>}</div>
+              <div className="mb-3 flex flex-wrap gap-1.5" data-ai="search-filters">{chips.length ? chips.map((c) => <Badge key={c} tone="info">{c}</Badge>) : <span className="text-xs text-snow/50">Showing recent incidents.</span>}</div>
               {res.rows.length === 0 && <Empty>No incidents match.</Empty>}
               <ul className="divide-y divide-line text-sm">
                 {res.rows.map((r) => (

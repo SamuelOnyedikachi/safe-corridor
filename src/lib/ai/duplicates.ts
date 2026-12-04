@@ -115,13 +115,13 @@ async function findPair(v: Viewer, entity: DupEntity, aId: string, bId: string) 
 export async function markNotDuplicate(v: Viewer, entity: DupEntity, aId: string, bId: string, ip?: string | null) {
   if (!(await findPair(v, entity, aId, bId))) return { error: "That pair is no longer listed for you." };
   await record(v, entity, aId, bId, "not_duplicate", null, ip);
-  return { ok: "Marked as different. It will not be suggested again." };
+  return { ok: "Marked as different." };
 }
 
 export async function markSamePerson(v: Viewer, aId: string, bId: string, ip?: string | null) {
   if (!(await findPair(v, "passenger", aId, bId))) return { error: "That pair is no longer listed for you." };
   await record(v, "passenger", aId, bId, "same_person", "linked; records kept for the manifests", ip);
-  return { ok: "Recorded as the same person. Both manifest entries are kept (manifests are legal records)." };
+  return { ok: "Linked as the same person." };
 }
 
 /** Double entry on an open manifest: the duplicate seat becomes a no-show (not deleted). */
@@ -143,7 +143,7 @@ export async function mergeVehicles(v: Viewer, keepId: string, dropId: string, i
     await tx.update(schema.vehicles).set({ active: false, fleetStatus: "decommissioned" }).where(eq(schema.vehicles.id, dropId));
   });
   await record(v, "vehicle", keepId, dropId, "merged", `kept ${keepId.slice(0, 8)}, retired ${drop?.plate ?? dropId.slice(0, 8)}`, ip);
-  return { ok: `Merged. ${drop?.plate ?? "The duplicate"} is retired and its trips, schedules and trackers now point at the kept vehicle.` };
+  return { ok: `Merged. ${drop?.plate ?? "The duplicate"} is retired.` };
 }
 
 /** Merge driver `dropId` into `keepId` (same organisation): trips and schedules move; the dropped account is suspended. */
@@ -157,7 +157,7 @@ export async function mergeDrivers(v: Viewer, keepId: string, dropId: string, ip
     await tx.delete(schema.sessions).where(eq(schema.sessions.userId, dropId));
   });
   await record(v, "driver", keepId, dropId, "merged", `kept ${keepId.slice(0, 8)}, suspended ${dropId.slice(0, 8)}`, ip);
-  return { ok: "Merged. The duplicate driver account is suspended and its trips and schedules moved to the kept driver." };
+  return { ok: "Merged. The duplicate account is suspended." };
 }
 
 const LOOK_ALIKE = new Set(["0O", "0D", "0Q", "1I", "1L", "2Z", "5S", "6G", "8B"].flatMap((p) => [p, p[1]! + p[0]!]));

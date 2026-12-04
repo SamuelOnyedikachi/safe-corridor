@@ -41,7 +41,7 @@ export async function holdSeat(i: HoldInput) {
   if (!t || !["scheduled", "boarding"].includes(t.t.status) || t.t.manifestClosedAt) return { error: "This trip is no longer open for booking." };
   if (!Number.isInteger(i.seatNo) || i.seatNo < 1 || i.seatNo > t.seats) return { error: "Pick a seat on this vehicle." };
   const amount = t.t.fareKobo ?? t.fare;
-  if (!amount || amount <= 0) return { error: "This trip has no fare set, so it cannot be booked online. Buy at the park." };
+  if (!amount || amount <= 0) return { error: "No fare set. Buy at the park." };
   const name = i.name.trim();
   if (name.length < 2) return { error: "Give the passenger's full name." };
   const phone = normalizeNgPhone(i.phone); if (!phone) return { error: "Passenger phone is not a valid Nigerian number." };
@@ -49,7 +49,7 @@ export async function holdSeat(i: HoldInput) {
   if (nok === phone) return { error: "Next of kin must be a different phone." };
   if (i.nokName.trim().length < 2) return { error: "Give the next of kin's name." };
   const nin = cleanNin(i.nin);
-  if (i.nin?.trim() && nin.length !== 11) return { error: "NIN must be 11 digits, or leave it blank (it is optional)." };
+  if (i.nin?.trim() && nin.length !== 11) return { error: "NIN must be 11 digits." };
   if ((await takenSeats(i.tripId)).includes(i.seatNo)) return { error: `Seat ${i.seatNo} was just taken. Pick another.` };
   const { holdMinutes } = await getSettings();
   try {

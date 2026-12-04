@@ -24,7 +24,10 @@
     "shots": "node scripts/shot.mjs",
     "shots:parity": "node scripts/shot-parity.mjs",
     "start:next": "next start -H 0.0.0.0",
-    "db:seed:demo-map": "tsx --env-file-if-exists=.env src/seed/demo.ts"
+    "db:seed:demo-map": "tsx --env-file-if-exists=.env src/seed/demo.ts",
+    "landmarks:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts",
+    "hospitals:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts --health-only",
+    "landmarks:build": "python3 scripts/build-landmarks.py"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -16,10 +16,10 @@ export default async function SecondStepPage() {
         <div className="mb-6 text-center"><Logo light className="text-xl" /></div>
         <div className="card p-6">
           <h1 className="mb-1 text-lg font-semibold">Two-step sign-in</h1>
-          <p className="mb-5 text-sm text-mute">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+          <p className="mb-5 text-sm text-mute">Enter your 6-digit code or a recovery code.</p>
           <SecondStepForm />
         </div>
-        <p className="mt-5 text-center text-sm text-snow/60"><Link href="/login" className="underline">Start again</Link> · Lost your phone? Ask the super admin to reset two-step sign-in.</p>
+        <p className="mt-5 text-center text-sm text-snow/60"><Link href="/login" className="underline">Start again</Link></p>
       </div>
     </main>
   );

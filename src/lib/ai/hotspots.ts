@@ -98,7 +98,7 @@ export async function approveHotspot(v: Viewer, id: string, ip?: string | null) 
   await db.update(schema.hotspotSuggestions).set({ status: "approved", corridorId: c.id, decidedBy: v.user.id, decidedAt: new Date() }).where(eq(schema.hotspotSuggestions.id, id));
   await audit(v.user.id, "corridor_create", "corridor", c.id, `v1 from hotspot suggestion ${id.slice(0, 8)}`, ip);
   await audit(v.user.id, "hotspot_approve", "hotspot", id, c.name, ip);
-  return { ok: `Risk corridor "${c.name}" created. Adjust its shape on the map if needed.`, corridorId: c.id };
+  return { ok: `Risk zone "${c.name}" created.`, corridorId: c.id };
 }
 
 export async function dismissHotspot(v: Viewer, id: string, ip?: string | null) {

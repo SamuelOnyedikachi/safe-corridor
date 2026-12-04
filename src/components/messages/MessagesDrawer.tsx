@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, Mic, Paperclip, Plus, Send, Square, Trash2, Volume2, VolumeX, X, MessagesSquare, Play, Pause } from "lucide-react";
 import { messages, useMessages } from "./store";
@@ -127,6 +128,7 @@ function Composer({ onSend, placeholder, busy }: { onSend: (body: string, files:
       {rec && <div className="mb-2"><Recorder onCancel={() => setRec(false)} onDone={(f) => { add([f]); setRec(false); }} /></div>}
       <div className="flex items-end gap-1.5 rounded-2xl bg-fg/5 p-1.5 ring-1 ring-fg/10 focus-within:ring-mint/50">
         <button type="button" onClick={() => input.current?.click()} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-snow/70 hover:bg-fg/10" aria-label="Attach a file" title="Attach photo, PDF or file"><Paperclip className="h-4 w-4" /></button>
+        <InfoTip text="Up to 5 files, 10 MB each: photos, PDFs, voice notes or office documents." doc="messaging#attachments" className="self-center" />
         <input ref={input} type="file" multiple hidden accept="image/*,application/pdf,audio/*,.txt,.csv,.doc,.docx,.xls,.xlsx" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} rows={1} placeholder={placeholder} aria-label="Message"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
@@ -264,7 +266,7 @@ function NewMessage({ driver, onSend }: { driver: boolean; onSend: (payload: Rec
   const routes = useMemo(() => dir?.routes.filter((d) => d.tenantId === tenantId) ?? [], [dir, tenantId]);
   if (driver) return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="flex-1 p-4 text-sm text-snow/60">Your message goes to your operator&apos;s control room.</p>
+      <div className="flex-1" />
       <Composer placeholder="Message the control room…" onSend={(body, files) => onSend({ body }, files)} />
     </div>
   );
@@ -279,7 +281,6 @@ function NewMessage({ driver, onSend }: { driver: boolean; onSend: (payload: Rec
         {scope === "driver" && <label className="grid gap-1">Driver<select value={to} onChange={(e) => setTo(e.target.value)} className="dark-field" disabled={!tenantId} data-testid="new-driver"><option value="">Choose…</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         {scope === "route" && <label className="grid gap-1">Route<select value={routeId} onChange={(e) => setRouteId(e.target.value)} className="dark-field" disabled={!tenantId}><option value="">Choose…</option>{routes.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         <label className="flex items-center gap-2 text-snow/70"><input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} className="accent-[var(--color-mint)]" />Also send as SMS</label>
-        {!ready && <p className="text-snow/40">Choose who gets the message, then write it below.</p>}
       </div>
       <Composer placeholder={ready ? "Write a message…" : "Choose a recipient first"} busy={!ready} onSend={(body, files) => onSend({ tenantId, scope, toDriverId: to || null, routeId: routeId || null, sms, body }, files)} />
     </div>

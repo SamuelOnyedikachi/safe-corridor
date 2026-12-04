@@ -16,7 +16,8 @@ export async function publicTripStatus(code: string, now = new Date()) {
   const [row] = await db.select({ t: schema.trips, r: schema.routes, tenant: schema.tenants.name }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
     .where(eq(schema.trips.code, code.toUpperCase().trim()));
-  if (!row) return null;
+  // A private traveller's trip is never looked up by code; family use the traveller's own share link (/share/<token>).
+  if (!row || row.t.kind === "private") return null;
   const { t, r } = row;
   const PUBLIC_DELAY_MIN = await publicDelay();
   const seats = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(eq(schema.passengers.tripId, t.id));

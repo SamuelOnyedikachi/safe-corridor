@@ -158,18 +158,31 @@ All of this runs in our own code on our own data. The company map supplies only 
   line, polygon, freehand, text label, fence / barricade / pin markers, seven colours; select, drag points, drag a midpoint to add one, delete;
   undo / redo (Ctrl+Z, Ctrl+Shift+Z); measure distance and area; GeoJSON import and export; drawings kept in the browser between visits.
   Keyboard: V select, L line, P polygon, F freehand, T text, M marker, D distance, A area, Enter finish, Esc cancel.
-- **Mark an area**: type a state, LGA or town and its outline is added to the drawing. The outlines are the OCHA Nigeria COD-AB boundaries
-  (37 states incl. FCT, all 774 LGAs, 714 named settlements; HDX, licence CC BY-IGO 3.0), simplified and shipped in the repo
+- **Mark an area**: type a state, senatorial district, LGA or town (or pick a senatorial district from the list grouped by state) and its
+  outline is added to the drawing with its area measured. The outlines are the OCHA Nigeria COD-AB boundaries
+  (37 states incl. FCT, the 109 senatorial districts, all 774 LGAs, 714 named settlements; HDX, licence CC BY-IGO 3.0; the senatorial layer is the
+  same file the CisTech map uses), simplified and shipped in the repo
   (`src/lib/areas/nigeria-areas.json`, rebuilt with `node scripts/build-areas.mjs <folder>`). Towns are points in that dataset, so a town
   becomes a circle (5 km by default, adjustable). Outlines keep the largest ring of each area, so small islands are left out.
 - **Live advisories** (roadblock, flooding, road closed, roadworks, security, other): drawn with the toolkit, with severity, an end time and a
   public/staff-only switch. Staff see the full drawing live on the control room and the live map. The public sees only the type, the title,
   the nearest towns and a point rounded to about 2 km, never the drawing or the staff notes. Every create, edit and end is audited.
 - **Risk zones** (the old “risk corridors”) are now drawn or marked with the same toolkit and can be as detailed as an LGA outline (up to 1,500 points).
-- **Landmarks** (`/admin/landmarks`): police, hospitals, FRSC and fuel stations. Add and edit by hand, or import a CSV / GeoJSON file
-  from an open dataset; the source and licence must be given and are stored on each row. Imported rows start unverified.
-  The demo seeds only invented landmarks named “DEMO …”, which are removed with the demo data. No real facility list is shipped.
-- **Nearest help** on every alert: the two closest police, hospital, FRSC and fuel landmarks within 120 km (straight-line distance), with a call button.
+- **Landmarks** (`/admin/landmarks`): police, FRSC, hospitals, health facilities (clinics, health centres, PHCs), pharmacies, fuel stations,
+  motor parks / transport companies, government (Government House, state and LGA secretariats, town halls), schools, churches and mosques.
+  Real places from **OpenStreetMap** (© OpenStreetMap contributors, ODbL 1.0) within a set distance of the 17 corridors (5 km for police and
+  health, 10 km FRSC, 3 km government and transport, 1–1.5 km for fuel, pharmacies, schools and places of worship) are shipped as a committed
+  snapshot (`data/landmarks/osm-corridors.json`, 3,399 places) and loaded with `npm run landmarks:import -- --apply`. The import is keyed on the
+  OSM id, so re-running it updates positions and tags but never an admin's edits or decisions. Hospitals, health facilities, pharmacies and
+  possible duplicates go to **Admin → Landmark review** (`/admin/landmarks/review`) as pending; the other kinds show at once, labelled
+  "OpenStreetMap, not yet verified", and can be edited, hidden or rejected. Clean-up suggestions (rules, and the AI when "Landmark clean-up
+  suggestions" is on) are only suggestions: the AI may tidy a name using words already in the source, guess a level and point out duplicates,
+  never invent a place or a phone number. To refresh the snapshot: download the Nigeria extract (`.osm.pbf`), `pip install osmium`, then
+  `npm run landmarks:build -- /path/nigeria-latest.osm.pbf`. Hand-added rows and CSV / GeoJSON imports still work as before. Invented demo
+  landmarks are no longer seeded and are removed by the import.
+- **Nearest help** on every alert: the closest police, FRSC, hospital and health facilities within 120 km, and nearby fuel, motor parks,
+  government offices, schools and places of worship within 20 km, each with its icon, distance, a route link and a call button. Only approved
+  rows are shown.
 - **Incident replay**: the trail around the alert (2 hours before until 30 minutes after it closed), cleaned (out-of-order, duplicate and
   impossible-speed fixes removed), snapped to the route where it is on it, off-route stretches in red, with a play button and time scrubber.
 - **Detour rule**: off-route alarms now need at least two fresh fixes beyond the route buffer spanning at least a minute (`src/lib/trail.ts`),
@@ -296,6 +309,46 @@ These were taken without the owner, per the instruction to go with recommendatio
 - **Passenger self-service** (`/my-travels`). A passenger signs in with a phone OTP (the same OTP/SMS path as elsewhere, purpose `passenger_login`) and can add a travel they took through a park that does not register manifests with us (park, operator, plate, date, seat, optional NOK). The record is marked self-reported until park or operator staff confirm or reject it (audited). Confirmation is an attestation; it does not invent a trip. Agencies do not see self-reports. Endpoints are rate-limited. Self-added travels follow the same retention window as other passenger PII (`RETENTION_DAYS`, default 90 days) unless a legal hold applies.
 - **CSV / .xlsx import** (`/admin/import`). One Import panel per record type: download a template, upload a file, preview a dry-run with per-row errors, then commit. Upserts are idempotent on a natural key (park name + state for the shared list, plate + operator, username or phone for staff, origin + destination + operator for a route, and so on). Staff and driver files must not contain a password or PIN column; new accounts receive a one-time temporary password, shown once after commit, and must change it at first sign-in. Super admins and operator admins can import; operator admins are limited to their own organisation and cannot create operators.
 - **Reference seed.** `npm run db:seed:reference` loads the CSVs shipped in `data/seed/` through the same import path. It is idempotent and safe to run against production. It does not seed passenger personal data. The files were extracted from a survey of a reference deployment: 46 parks, 12 operators, 6 vehicles (only the first six operators have a fleet in the source), 6 drivers (no phone, NIN or NOK; licence expiry empty), 6 routes, and 1 confirmed route stop (Old Market Park, Lokoja, sequence 1 on Garrison Park → Utako Motor Park, note "For Passengers to eat"). Fields the source site left blank are left blank — the seed does not invent LGA, address, manager, chairman, capacity, hours, notes, facilities, operator phone or email, chassis or tracker IDs. Vehicle insurance and roadworthiness expiry values of `2026-12-31` are kept as they appeared in the source. Route fares in the CSV are naira and are converted to kobo on import. Because the routes file has no operator column, the seed applies each of the six corridors to every active operator. Stops without an operator column are applied to every matching origin → destination route.
+
+## Private trips, highway hospitals and ambulances (December 2026)
+
+- **Private interstate trips** (passenger app, **My car** tab): a traveller signs up with their phone, saves their name and next of kin,
+  registers their own car and companions, and starts a trip from a state and LGA (or a motor park) to another with an expected arrival time.
+  The phone shares its location every 15 seconds (buffered when offline), with **I'm OK** check-ins, **SOS**, a share link for family
+  (`/share/<token>`: first name, towns, progress and ETA window only) and an SMS to the next of kin. If the trip is past its expected arrival
+  plus the grace time and the phone has gone quiet, the worker raises an **overdue** alarm in the central room. The control room sees the
+  trip flagged **Private**; the public map shows only "Private car", "Private traveller" and town-level places, never a name, plate or model.
+  Switch: **Platform settings → Private trips, hospitals and ambulances** (also grace and no-signal minutes).
+- **Hospitals near highways**: real hospitals and health facilities from OpenStreetMap within the hospital buffer (5 km by default, Platform
+  settings) of the corridors, imported as pending into **Admin → Landmark review** for an admin to approve, edit or reject. The AI only suggests
+  (name clean-up from words in the source, level, duplicates, phones from the source tags). `npm run hospitals:import -- --apply` imports only
+  the health kinds; the super admin can also import from the review page. Incidents show the nearest approved hospitals with distance, route
+  and call.
+- **Ambulance onboarding** (`/ambulance/join`, public, private and government services): organisation, contacts, base pin or LGA, highways
+  covered, units, hours, up to three documents (PDF/JPG/PNG, 5 MB each, stored encrypted). The super admin works through the verification
+  queue (**Admin → Ambulance providers**, required checks set there) and **Verify** creates the provider's "ambulance" organisation and a crew
+  login (shown once). Crews use the **Ambulance app** (`/app/ambulance`): accept or decline a dispatch, step through On the way → On scene →
+  Taking patient to hospital → Done, pick a receiving hospital, share live location and set availability. Crews never see passenger names.
+  On an incident the control room sees the nearest verified ambulances and hospitals and can dispatch one (an SMS goes to the provider too).
+- **Demo accounts** added by `npm run db:seed:demo`: `traveller.sc@collab.name.ng` (Chiamaka Obi, private traveller: an active Lagos → Abuja
+  trip with two companions, a live track and two past trips) and `ambulance.sc@collab.name.ng` (crew of the fictional Confluence Rapid
+  Response Ambulance, Lokoja), plus one pending ambulance application. Same password as the other demo accounts (`DEMO_ACCOUNT_PASSWORD`).
+
+### After deploying this release
+
+```bash
+npm run db:migrate                         # 0010_highway_care: private trips, landmark review fields, ambulance providers and dispatch
+npm run landmarks:import                   # dry run: shows what would be added, by kind
+npm run landmarks:import -- --apply        # load the 3,399 OSM landmarks (idempotent, safe to re-run); add --ai for AI clean-up suggestions
+npm run hospitals:import -- --apply        # optional, only hospitals and health facilities (already included in the line above)
+npm run db:seed:demo                       # needs DEMO_ACCOUNT_PASSWORD; adds the private traveller and ambulance demo accounts
+```
+
+Options for `landmarks:import`: `--kinds=hospital,health,police`, `--file=<snapshot.json>`, `--keep-fake` (do not remove old invented demo
+landmarks). Then open **Admin → Landmark review** to approve the health facilities (there is a "approve all pending of this kind, except
+possible duplicates" button), and check the switches in **Platform settings → Private trips, hospitals and ambulances**. New optional
+environment variables (defaults in brackets): `PRIVATE_TRIPS` (true), `PRIVATE_TRIP_GRACE_MINUTES` (60), `PRIVATE_TRIP_SIGNAL_MINUTES` (20),
+`AMBULANCE_ONBOARDING` (true), `AMBULANCE_RADIUS_KM` (60), `HOSPITAL_BUFFER_KM` (5), `HOSPITAL_NEAR_KM` (3).
 
 ## Known gaps (next steps)
 

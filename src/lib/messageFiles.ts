@@ -44,7 +44,7 @@ export function cleanName(name: string): string {
 export function checkUpload(f: { name: string; mime: string; bytes: Buffer }): { ok: true; kind: MessageAttachmentMeta["kind"]; mime: string } | { ok: false; error: string } {
   const mime = (f.mime || "").toLowerCase().split(";")[0]!.trim();
   const kind = ALLOWED[mime];
-  if (!kind) return { ok: false, error: "That file type is not allowed. Send a photo, PDF, voice note or office document." };
+  if (!kind) return { ok: false, error: "File type not allowed." };
   if (f.bytes.length === 0) return { ok: false, error: "The file is empty." };
   if (f.bytes.length > ATTACH_LIMITS.maxBytes) return { ok: false, error: `The file is larger than ${ATTACH_LIMITS.maxBytes / 1024 / 1024} MB.` };
   if (!sniffOk(mime, f.bytes)) return { ok: false, error: "The file content does not match its type." };

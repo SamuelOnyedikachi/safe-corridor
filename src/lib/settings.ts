@@ -28,6 +28,15 @@ export interface PlatformSettings {
   missingAfterMin: number;     // minutes after arrival before un-scanned passengers raise missing_passenger
   /** Staff roles that get the drawing tools on the public live map (super admin always; signed-out visitors never). Default none. */
   liveDrawRoles: DrawRole[];
+  /** Private interstate trips in the passenger app (own car, not through a park). */
+  privateTripsEnabled: boolean;
+  privateGraceMin: number;     // a private trip is overdue this long after its expected arrival ...
+  privateSignalMin: number;    // ... and only when the phone has also been silent this long
+  /** The public ambulance onboarding page (/ambulance/join) accepts applications. */
+  ambulanceOnboarding: boolean;
+  ambulanceRadiusKm: number;   // how far from an incident to look for available ambulances
+  hospitalBufferKm: number;    // hospitals import: keep facilities within this distance of a route or corridor
+  hospitalNearKm: number;      // review queue highlight: "close to the highway" threshold
 }
 
 export const DRAW_ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
@@ -61,7 +70,10 @@ const driverOr = (raw: unknown, def: "log" | "termii"): "log" | "termii" => { co
 export const LIMITS = {
   publicDelayMin: [5, 720], retentionDays: [7, 3650], defaultAckSeconds: [30, 1800], reminderMinutes: [1, 120], overduePercent: [110, 400],
   proximityRadiusKm: [1, 50], proximityAheadKm: [0, 200], feeBps: [0, 2000], holdMinutes: [3, 60], missingAfterMin: [5, 240],
+  privateGraceMin: [10, 720], privateSignalMin: [5, 240], ambulanceRadiusKm: [5, 300], hospitalBufferKm: [1, 20], hospitalNearKm: [1, 20],
 } as const;
+/** On/off switches saved from the Platform settings form (an unticked box saves "off"). */
+export const SETTING_SWITCHES = ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed", "privateTripsEnabled", "ambulanceOnboarding"] as const;
 
 /** Defaults from the environment, with the built-in fallbacks. */
 export function envDefaults(env: Record<string, string | undefined> = process.env): PlatformSettings {
@@ -85,6 +97,13 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
     holdMinutes: intOr(env.BOOKING_HOLD_MINUTES, 10, ...LIMITS.holdMinutes),
     missingAfterMin: intOr(env.MISSING_PASSENGER_MINUTES, 30, ...LIMITS.missingAfterMin),
     liveDrawRoles: drawRolesOr(env.LIVE_DRAW_ROLES ?? "", []),
+    privateTripsEnabled: boolOr(env.PRIVATE_TRIPS, true),
+    privateGraceMin: intOr(env.PRIVATE_TRIP_GRACE_MINUTES, 60, ...LIMITS.privateGraceMin),
+    privateSignalMin: intOr(env.PRIVATE_TRIP_SIGNAL_MINUTES, 20, ...LIMITS.privateSignalMin),
+    ambulanceOnboarding: boolOr(env.AMBULANCE_ONBOARDING, true),
+    ambulanceRadiusKm: intOr(env.AMBULANCE_RADIUS_KM, 60, ...LIMITS.ambulanceRadiusKm),
+    hospitalBufferKm: intOr(env.HOSPITAL_BUFFER_KM, 5, ...LIMITS.hospitalBufferKm),
+    hospitalNearKm: intOr(env.HOSPITAL_NEAR_KM, 3, ...LIMITS.hospitalNearKm),
   };
 }
 
@@ -111,6 +130,13 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
     holdMinutes: has("holdMinutes") ? intOr(saved.holdMinutes, d.holdMinutes, ...LIMITS.holdMinutes) : d.holdMinutes,
     missingAfterMin: has("missingAfterMin") ? intOr(saved.missingAfterMin, d.missingAfterMin, ...LIMITS.missingAfterMin) : d.missingAfterMin,
     liveDrawRoles: saved.liveDrawRoles !== undefined && saved.liveDrawRoles !== null ? drawRolesOr(saved.liveDrawRoles, d.liveDrawRoles) : d.liveDrawRoles,
+    privateTripsEnabled: has("privateTripsEnabled") ? boolOr(saved.privateTripsEnabled, d.privateTripsEnabled) : d.privateTripsEnabled,
+    privateGraceMin: has("privateGraceMin") ? intOr(saved.privateGraceMin, d.privateGraceMin, ...LIMITS.privateGraceMin) : d.privateGraceMin,
+    privateSignalMin: has("privateSignalMin") ? intOr(saved.privateSignalMin, d.privateSignalMin, ...LIMITS.privateSignalMin) : d.privateSignalMin,
+    ambulanceOnboarding: has("ambulanceOnboarding") ? boolOr(saved.ambulanceOnboarding, d.ambulanceOnboarding) : d.ambulanceOnboarding,
+    ambulanceRadiusKm: has("ambulanceRadiusKm") ? intOr(saved.ambulanceRadiusKm, d.ambulanceRadiusKm, ...LIMITS.ambulanceRadiusKm) : d.ambulanceRadiusKm,
+    hospitalBufferKm: has("hospitalBufferKm") ? intOr(saved.hospitalBufferKm, d.hospitalBufferKm, ...LIMITS.hospitalBufferKm) : d.hospitalBufferKm,
+    hospitalNearKm: has("hospitalNearKm") ? intOr(saved.hospitalNearKm, d.hospitalNearKm, ...LIMITS.hospitalNearKm) : d.hospitalNearKm,
   };
 }
 
@@ -127,10 +153,10 @@ export function getSettings(): Promise<PlatformSettings> {
   }
   return cache.p;
 }
-export function invalidateSettings() { cache = null; vcache = null; }
+export function invalidateSettings() { cache = null; vcache = null; acache = null; }
 
 /** Saves only the keys given; a null value removes the override so the env default applies again. */
-export async function saveSettings(values: Partial<Record<keyof PlatformSettings | "verification", unknown>>, userId: string) {
+export async function saveSettings(values: Partial<Record<keyof PlatformSettings | "verification" | "ambulanceVerification", unknown>>, userId: string) {
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue;
     if (value === null || value === "") await db.delete(schema.platformSettings).where(eqKey(key));
@@ -188,3 +214,32 @@ export function invalidateVerification() { vcache = null; }
 
 /** The operator's level can raise the platform minimum but never lower it. */
 export const effectiveMinLevel = (platformMin: number, operatorMin: number | undefined | null) => Math.max(platformMin, operatorMin ?? 0);
+
+/* ---------------- Ambulance provider verification (platform_settings key "ambulanceVerification") ---------------- */
+
+export const AMBULANCE_STEPS = ["licenceDoc", "phoneCall", "registration", "inspection"] as const;
+export type AmbulanceStep = (typeof AMBULANCE_STEPS)[number];
+export const AMBULANCE_STEP_LABEL: Record<AmbulanceStep, string> = {
+  licenceDoc: "Licence or authorisation document checked",
+  phoneCall: "Call-back on a listed phone number",
+  registration: "CAC registration (private) or ministry letter (government) checked",
+  inspection: "Vehicle and base inspection",
+};
+export type AmbulanceVerification = Record<AmbulanceStep, StepMode>;
+/** Lenient default, like passenger verification: every step available, none required. */
+export const AMBULANCE_VERIFICATION_DEFAULTS: AmbulanceVerification = { licenceDoc: "optional", phoneCall: "optional", registration: "optional", inspection: "optional" };
+export function parseAmbulanceVerification(raw: unknown): AmbulanceVerification {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out = { ...AMBULANCE_VERIFICATION_DEFAULTS };
+  for (const k of AMBULANCE_STEPS) out[k] = modeOr(o[k], AMBULANCE_VERIFICATION_DEFAULTS[k]);
+  return out;
+}
+let acache: { at: number; p: Promise<AmbulanceVerification> } | null = null;
+export function getAmbulanceVerification(): Promise<AmbulanceVerification> {
+  if (!acache || Date.now() - acache.at > TTL) {
+    const p = db.select().from(schema.platformSettings).where(eq(schema.platformSettings.key, "ambulanceVerification"))
+      .then((rows) => parseAmbulanceVerification(rows[0]?.value)).catch(() => ({ ...AMBULANCE_VERIFICATION_DEFAULTS }));
+    acache = { at: Date.now(), p };
+  }
+  return acache.p;
+}

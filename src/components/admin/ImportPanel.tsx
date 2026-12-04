@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/Tooltip";
 import { useState, useTransition } from "react";
 import type { ImportKind, ImportResult } from "@/lib/import/kinds";
 import { TEMPLATES } from "@/lib/import/kinds";
@@ -26,9 +27,9 @@ export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: s
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-snow/60">{t.note}</p>
       <div className="flex flex-wrap items-center gap-2">
         <a href={`/api/admin/import?kind=${kind}&template=1`} className="btn btn-ghost btn-sm">Download CSV template</a>
+        <InfoTip text="Preview first, then commit. Never put passwords or PINs in a file. Each import is audited." doc="admin-settings#import" />
         <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} className="text-sm file:mr-2 file:rounded-md file:border-0 file:bg-fg/10 file:px-3 file:py-1 file:text-snow" />
         <button type="button" className="btn btn-ghost btn-sm" disabled={pending || !file} onClick={() => post(false)}>Preview</button>
       </div>
@@ -40,7 +41,7 @@ export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: s
           </p>
           {result.temps && result.temps.length > 0 && (
             <div className="rounded-lg bg-amber/15 p-3 text-sm text-amber">
-              <p className="font-medium">Temporary passwords (shown once). Give them in person; people choose their own at first sign-in.</p>
+              <p className="font-medium">Temporary passwords, shown once.</p>
               <ul className="mt-2 space-y-1 font-mono text-xs">{result.temps.map((t) => <li key={t.username}>{t.username} · {t.label} · {t.password}</li>)}</ul>
             </div>
           )}

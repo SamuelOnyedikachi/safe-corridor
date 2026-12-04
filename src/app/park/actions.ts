@@ -77,7 +77,7 @@ export async function addPassenger(tripId: string, _: FormState, fd: FormData): 
   if (!nok) return { error: "Next-of-kin phone is not a valid Nigerian number." };
   if (phone && phone === nok) return { error: "Next of kin must be a different phone from the passenger." };
   const nin = cleanNin(p.data.nin);
-  if (p.data.nin?.trim() && nin.length !== 11) return { error: "NIN must be 11 digits, or leave it blank (it is optional)." };
+  if (p.data.nin?.trim() && nin.length !== 11) return { error: "NIN must be 11 digits." };
   const vs = await getVerificationSettings();
   const photo = vs.photoId !== "off" && p.data.photoIdSeen === "on";
   if (photo && !isIdType(p.data.photoIdType)) return { error: "Pick the type of photo ID you saw." };
@@ -131,8 +131,8 @@ export async function sendPassengerOtp(pid: string): Promise<FormState> {
   const phone = decrypt(p.phoneEnc);
   if (!phone) return { error: "No passenger phone." };
   const r = await sendOtp(phone, "passenger:" + pid);
-  if (r.limited) return { error: "Three codes were sent in the last 10 minutes. Wait, then try again." };
-  return { ok: "Code sent by SMS.", devCode: r.devCode };
+  if (r.limited) return { error: "Too many codes. Wait, then try again." };
+  return { ok: "Code sent.", devCode: r.devCode };
 }
 
 export async function verifyPassengerOtp(pid: string, code: string): Promise<FormState> {
@@ -163,7 +163,7 @@ export async function verifyPassengerNin(pid: string): Promise<FormState> {
   await addCheck(pid, { nin: { status: r.status, at: new Date().toISOString(), provider: r.provider } });
   await audit(v.user.id, "nin_check", "passenger", pid, `${r.provider}:${r.status}`, await clientIp());
   revalidatePath(`/park/trips/${t.id}`);
-  return r.status === "verified" ? { ok: "NIN verified (L3)." } : r.status === "unavailable" ? { ok: "NIN service unavailable. Boarding carries on; the NIN stays recorded." } : { error: `NIN ${r.status.replace("_", " ")}. Ask the passenger to recheck, or record a photo ID instead.` };
+  return r.status === "verified" ? { ok: "NIN verified (L3)." } : r.status === "unavailable" ? { ok: "NIN service unavailable. Boarding continues." } : { error: `NIN ${r.status.replace("_", " ")}. Ask the passenger to recheck, or record a photo ID instead.` };
 }
 
 /** Clerk saw a photo ID after the passenger was added. */
@@ -218,7 +218,7 @@ export async function departTrip(tripId: string): Promise<FormState> {
   const { publishLive } = await import("@/lib/bus");
   await publishLive("trip", { tripId });
   revalidatePath("/park"); revalidatePath(`/park/trips/${tripId}`);
-  return { ok: `Trip departed. Manifest closed and sealed (SHA-256 ${String(closed.sha256).slice(0, 12)}…). Control room is now watching.` };
+  return { ok: `Departed. Manifest sealed (SHA-256 ${String(closed.sha256).slice(0, 12)}…).` };
 }
 
 export async function arriveTrip(tripId: string) {

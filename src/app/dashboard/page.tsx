@@ -32,7 +32,7 @@ export default async function DashboardPage() {
   const open = Number(openInc[0]?.n ?? 0);
   const zoneMap = new Map(parkZones.map((z) => [z.zone, z.n]));
   return (
-    <AdminPage v={v} active="/dashboard" title="Operations dashboard" subtitle={`${today} · Africa/Lagos`} wide
+    <AdminPage v={v} active="/dashboard" title="Operations dashboard" wide
       actions={<div className="flex gap-2"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link><Link href="/reports" className="btn btn-ghost btn-sm">Reports</Link></div>}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi icon="Activity" label="Active trips" value={active} href="/control" />
@@ -58,7 +58,7 @@ export default async function DashboardPage() {
           </ul>
         </Panel>
       </div>
-      <Panel icon="ShieldCheck" title="Compliance flags" hint="Expired documents and unverified NIN" right={<Link href="/reports" className="text-xs text-mint">Full report</Link>}>
+      <Panel icon="ShieldCheck" title="Compliance flags" hint="Documents and NIN" right={<Link href="/reports" className="text-xs text-mint">Full report</Link>}>
         {comp.flags.length === 0 ? <p className="text-sm text-snow/50">Nothing flagged.</p> : (
           <ul className="space-y-1 text-sm">{comp.flags.slice(0, 12).map((f, i) => (
             <li key={i} className="flex flex-wrap gap-2"><Badge tone="warn">{f.kind}</Badge><span>{f.subject}</span><span className="text-snow/50">{f.operator} · {f.detail}</span></li>

@@ -30,7 +30,7 @@ export default async function CorridorsPage({ searchParams }: { searchParams: Pr
       <StaffHeader v={v} active="/admin/corridors" />
       {hot !== null && (
         <div className="flex items-center gap-2 border-b border-line bg-amber/10 px-4 py-1.5 text-xs text-amber" data-ai="hotspot-bar">
-          <span className="ai-pill">AI</span>{hot ? `${hot} hotspot suggestion${hot === 1 ? "" : "s"} from past incidents` : "No new hotspot suggestions"}
+          <span className="ai-pill">AI</span>{hot ? `${hot} hotspot suggestion${hot === 1 ? "" : "s"}` : "No new hotspot suggestions"}
           <Link href="/admin/corridors/suggestions" className="underline">Review</Link>
         </div>
       )}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { NavIcon } from "@/components/nav/Icon";
+import { InfoTip } from "@/components/ui/Tooltip";
 import { NAV_META } from "@/lib/nav";
 
 /** Icon for a card from its title (used when a Panel is not given an explicit icon). Falls back to a plain document. */
@@ -24,15 +25,14 @@ export function iconForPage(active?: string, title?: string): string {
   return iconForTitle(title);
 }
 
-/** Consistent page heading: monochrome icon in a soft neutral tile, title, subtitle. `tv` makes it larger for wall displays. */
-export function PageHeading({ icon, title, subtitle, actions, size = "md" }: { icon: string; title: string; subtitle?: ReactNode; actions?: ReactNode; size?: "md" | "xl" }) {
+/** Consistent page heading: monochrome icon in a soft neutral tile and the title. No explanatory text under the title: explanations live in /docs and, where it matters, in an InfoTip. */
+export function PageHeading({ icon, title, actions, size = "md" }: { icon: string; title: string; actions?: ReactNode; size?: "md" | "xl" }) {
   return (
     <div className="flex flex-wrap items-end gap-3" data-testid="page-heading">
       <div className="mr-auto flex min-w-0 items-center gap-3">
         <NavIcon name={icon} size={size === "xl" ? "lg" : "lg"} className={size === "xl" ? "!h-14 !w-14 [&_svg]:!h-7 [&_svg]:!w-7" : ""} />
         <div className="min-w-0">
           <h1 className={`${size === "xl" ? "text-4xl" : "text-xl"} font-semibold leading-tight`}>{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-snow/55">{subtitle}</p>}
         </div>
       </div>
       {actions}
@@ -41,12 +41,15 @@ export function PageHeading({ icon, title, subtitle, actions, size = "md" }: { i
 }
 
 /** Consistent card header: small monochrome icon tile, title, hint and an optional right-hand slot. */
-export function CardHeader({ icon, title, hint, right }: { icon?: string; title?: string; hint?: ReactNode; right?: ReactNode }) {
+export type Info = { text: string; doc?: string };
+/** `hint` is for a short status or count only (a few words); anything longer belongs in /docs, with an `info` tooltip when it must not be missed. */
+export function CardHeader({ icon, title, hint, right, info }: { icon?: string; title?: string; hint?: ReactNode; right?: ReactNode; info?: Info }) {
   if (!title && !right) return null;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="card-header">
       {title && <NavIcon name={icon ?? iconForTitle(title)} size="sm" />}
       {title && <h2 className="font-semibold">{title}</h2>}
+      {info && <InfoTip text={info.text} doc={info.doc} />}
       {hint && <span className="text-xs text-snow/45">{hint}</span>}
       {right && <div className="ml-auto">{right}</div>}
     </div>

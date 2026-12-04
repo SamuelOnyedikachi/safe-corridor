@@ -44,7 +44,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
             <p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={qr} alt="QR code for trip status" className="mx-auto mt-3 h-44 w-44" />
-            <p className="mt-2 text-xs text-snow/60">Family can scan this to see the trip status (town level, 30 min delay).</p>
+            <p className="mt-2 text-xs text-snow/60">Family scan: trip status.</p>
           </div>
           <div className="border-t border-fg/5 p-5"><Sos pid={id} t={t} live={row.trip.status === "departed"} /></div>
           <p className="border-t border-fg/5 p-4 text-center text-xs text-snow/50">Operator line {row.phone ?? "—"} · Emergency 112 · FRSC 122</p>

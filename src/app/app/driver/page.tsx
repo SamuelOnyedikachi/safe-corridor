@@ -1,3 +1,4 @@
+import { InfoTip } from "@/components/ui/Tooltip";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -36,7 +37,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
       <AppShell slug="driver" tab="me" title="Me" badge={{ messages: alerts.length }}>
         <Card><p className="text-lg font-semibold">{v.user.displayName}</p><p className="text-sm text-snow/55">{v.memberships.filter((m) => m.role === "driver").map((m) => m.tenantName).join(", ")}</p>
           <p className="mt-2 text-sm text-snow/60">Licence {d?.licenseNo ?? "—"}{d?.licenseExpires ? ` · expires ${d.licenseExpires}` : ""} · NIN {d?.ninEnc ? "on file" : "not given (optional)"}</p></Card>
-        <Card><p className="text-sm text-snow/70">Cancel and duress PINs are set by your operator. In danger, enter the duress PIN when asked to cancel: it looks like a cancel but alerts the control room silently.</p></Card>
+        <Card><p className="flex items-center gap-1.5 text-sm text-snow/70">Cancel and duress PINs<InfoTip text="In danger, enter the duress PIN on the cancel screen. It looks like a cancel but silently alerts the control room." doc="apps#driver" /></p></Card>
         <form action={appSignOut.bind(null, "driver")}><button className="btn btn-ghost w-full">Sign out</button></form>
       </AppShell>
     );

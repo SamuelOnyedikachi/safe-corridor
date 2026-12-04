@@ -100,3 +100,23 @@ export async function reportIncident(_: { error?: string; ok?: string; id?: stri
   revalidatePath("/control"); revalidatePath(`/incidents/${r.incident.id}`); revalidatePath(`/park/trips/${tripId}`);
   return { ok: r.created ? "Incident logged. The control room has it." : "Added to the open incident of this type.", id: r.incident.id };
 }
+
+/* ---------------- Ambulances (operator room, central room, super admin) ---------------- */
+
+/** Returns the error as a value (a thrown message is hidden in production builds). */
+export async function ambulanceDispatchAction(id: string, providerId: string, hospitalId: string, note: string): Promise<string | null> {
+  const v = await authorize(id);
+  const { dispatchAmbulance } = await import("@/lib/ambulance");
+  const r = await dispatchAmbulance(v, id, providerId, { hospitalId: /^[0-9a-f-]{36}$/i.test(hospitalId) ? hospitalId : null, note: note || null });
+  if ("error" in r) return r.error ?? "Could not send the request.";
+  done(id);
+  return null;
+}
+export async function ambulanceCancelAction(id: string, dispatchId: string, reason: string): Promise<string | null> {
+  const v = await authorize(id);
+  const { cancelAmbulance } = await import("@/lib/ambulance");
+  const r = await cancelAmbulance(v, dispatchId, reason || null);
+  if ("error" in r) return r.error ?? "Could not cancel.";
+  done(id);
+  return null;
+}

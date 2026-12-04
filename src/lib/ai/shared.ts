@@ -15,6 +15,7 @@ export const AI_FEATURES = {
   eta: { label: "Arrival time prediction", help: "Predicts arrival from past journeys on the route. Staff only; the public view stays coarse and delayed.", kind: "local" },
   settlementFlags: { label: "Settlement anomaly flags", help: "Flags unusual cash totals or post-payment cancellations per park in Finance.", kind: "local" },
   copilot: { label: "Staff assistant (overlay)", help: "A floating helper for staff on every page: finds pages and the exact section or field (deep links), explains screens, and answers questions about data the account can already see (operators, delayed trips, incidents, fleet, settlements) with read-only, permission-scoped tools. It only suggests and links; people act. Personal data is masked before it is sent.", kind: "text" },
+  facilityClean: { label: "Landmark clean-up suggestions", help: "When hospitals, health centres and other places are imported from OpenStreetMap or a registry, suggests a cleaner name, the facility level, phone numbers found in the source and likely duplicates. Suggest-only: every row waits in the review queue for an admin, and the model never adds a place, a position or a phone number that is not in the source.", kind: "text" },
   assistant: { label: "Passenger assistant", help: "Chat in the passenger app in English, Pidgin, Hausa, Yoruba and Igbo. Answers from the delayed, coarse status only.", kind: "text" },
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;

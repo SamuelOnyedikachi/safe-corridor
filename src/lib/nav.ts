@@ -23,6 +23,8 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/admin/staff": { icon: "UserCog", tone: "violet" },
   "/admin/corridors": { icon: "ShieldAlert", tone: "amber" },
   "/admin/landmarks": { icon: "MapPin", tone: "sky" },
+  "/admin/landmarks/review": { icon: "ClipboardCheck", tone: "amber" },
+  "/admin/ambulances": { icon: "Ambulance", tone: "alert" },
   "/admin/schedules": { icon: "CalendarRange", tone: "amber" },
   "/reports": { icon: "ChartColumn", tone: "mint" },
   "/admin/settings": { icon: "SlidersHorizontal", tone: "mute" },
@@ -69,7 +71,8 @@ export function navFor(v: Viewer) {
   if (canImport(v) || r.has("park_clerk")) admin.push(item("/admin/import", "Import"));
   if (canAdminister(v)) { admin.push(item("/admin/orgs", "Organisations")); admin.push(item("/admin/staff", "Staff accounts")); }
   if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(item("/admin/corridors", "Risk zones & advisories"));
-  if (canManageAdvisories(v)) admin.push(item("/admin/landmarks", "Landmarks"));
+  if (canManageAdvisories(v)) { admin.push(item("/admin/landmarks", "Landmarks")); admin.push(item("/admin/landmarks/review", "Landmark review")); }
+  if (all) admin.push(item("/admin/ambulances", "Ambulance providers"));
   if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(item("/admin/schedules", "Schedules"));
   if (canSeeReports(v)) admin.push(item("/reports", "Reports"));
   if (all) { admin.push(item("/admin/settings", "Platform settings")); admin.push(item("/admin/audit", "Audit log")); }

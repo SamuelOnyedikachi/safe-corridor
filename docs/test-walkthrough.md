@@ -40,6 +40,8 @@ set up an authenticator app at first sign-in.
 | `nema.sc@collab.name.ng` | Agency officer, NEMA North Central Zonal Office (Zainab Abdullahi) | Crash alerts |
 | `passenger1.sc@collab.name.ng` | Passenger Amaka Nnadi (phone 0803 000 9101), riding the trip near Okene | Passenger app `/app/passenger`: ticket, SOS |
 | `passenger2.sc@collab.name.ng` | Passenger Oluwaseun Afolabi (phone 0803 000 9102), has a self-reported travel | `/my-travels`, passenger app |
+| `traveller.sc@collab.name.ng` | Private traveller Chiamaka Obi (phone 0803 000 9401), own car LSD-284-KT, travelling Lagos → Abuja with two companions | Passenger app → **My car**: live track, I'm OK, SOS, share link, trip history |
+| `ambulance.sc@collab.name.ng` | Ambulance crew, Confluence Rapid Response Ambulance, Lokoja (Usman Abdullahi) | Ambulance app `/app/ambulance`: dispatches, status, live location |
 
 All organisations, parks, vehicles, trips and people created by the seed are fictional. They use ordinary Nigerian names so
 the product does not look like a demo, but they stay separate from real data: they live in their own organisations (slug
@@ -53,7 +55,7 @@ nothing outside those organisations is touched.
 
 The **Simulation** switch (super admin only: **Admin → Platform settings → Simulation**; it used to be a "Demo on" button on the live map)
 has explicit **On** and **Off** buttons, a status line (operators, vehicles and trips on the road) and a confirmation step. On adds a
-separate set of moving operators, simulated risk zones, landmarks and advisories (marked "Simulated"); Off removes them again. The sample
+separate set of moving operators, simulated risk zones and advisories (landmarks now come from the OpenStreetMap import, not the simulation) (marked "Simulated"); Off removes them again. The sample
 accounts above are not part of it and are never removed by it. The change shows on the live map and in the control room within seconds.
 
 The role apps are installable PWAs and are not linked from the homepage: open the link on a phone and use **Add to home screen**.
@@ -65,6 +67,7 @@ The role apps are installable PWAs and are not linked from the homepage: open th
 | Passenger | `https://sc.beuden.com.ng/app/passenger` |
 | Agency | `https://sc.beuden.com.ng/app/agency` |
 | Destination park | `https://sc.beuden.com.ng/app/park` |
+| Ambulance | `https://sc.beuden.com.ng/app/ambulance` |
 
 Tip: use separate browsers or private windows for each account, so several people can be signed in at once.
 
@@ -91,6 +94,18 @@ Tip: use separate browsers or private windows for each account, so several peopl
 | 17 | Passenger | passenger1 | `/app/passenger` | Sign in (password or phone code). Look at **Tickets**, try **SOS**. | Ticket for the trip near Okene; SOS raises a passenger panic for that trip. |
 | 18 | Self-reported travel | passenger2 | `/my-travels` | Look at the saved travel; add another. | Marked self-reported until a park or operator confirms it. |
 | 19 | Printing / USSD (stubs) | clerk | ticket page → **Print** | `/ticket/<id>/print` prints a 58 mm ticket from the browser. USSD (`/api/ussd`) only answers when `USSD_ENABLED=true`. | — |
+
+## Private trips, hospitals and ambulances
+
+1. Sign in as `traveller.sc` and open `/app/passenger` → **My car**: the active Lagos → Abuja trip with its live track, companions and history.
+   Tap **I'm OK**, then **Share** to get a family link and open it in a private window (first name, towns and ETA only).
+2. Sign in as `central.sc`: the trip shows in the control room with a **Private** pill; the public live map shows it as "Private car".
+3. As `superadmin.sc`, open **Admin → Landmark review**, approve a few hospitals near Lokoja (or "approve all pending hospitals").
+4. As `control.sc` or `central.sc`, open the panic incident near Okene: **Nearest help** lists police, hospitals, health centres, fuel,
+   motor parks, government offices and more with icons; **Ambulance** lists Confluence Rapid Response Ambulance. Dispatch it.
+5. Sign in as `ambulance.sc` on `/app/ambulance`: accept the job, step it to On the way and On scene, and share location.
+6. Open `/ambulance/join` in a private window and submit an application; it appears in **Admin → Ambulance providers** for the super admin.
+7. On the live map, open **Measure / Mark an area**, type "Abia North" or pick a district from the senatorial list: the outline and area appear.
 
 ## AI steps (optional)
 

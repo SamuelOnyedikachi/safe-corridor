@@ -25,6 +25,8 @@ export interface FeedVehicle {
   operator: string; origin: string; destination: string; status: FeedStatus; progress: number; rate: number; ageSec: number;
   near: string; nearState: string; state: FeedState | null; etaFrom: string | null; etaTo: string | null; departedAt: string | null;
   speedKph: number | null; off: LngLat | null; asOf: string; estimated: boolean;
+  /** A traveller's own car (private trip). Never carries a plate, code, model or exact position unless the viewer may see it live. */
+  private: boolean;
 }
 export interface FeedRoute { id: string; origin: string; destination: string; path: LngLat[] }
 /** `kind` is "zone" for a standing risk zone, or a live road advisory kind (roadblock, flood, ...). Shapes are for staff only. */
@@ -43,7 +45,7 @@ interface ModelTrip {
   id: string; tenantId: string; code: string; status: string; routeId: string; kind: string; model: string | null; plate: string; operator: string;
   origin: string; destination: string; expectedMinutes: number; bufferM: number; lengthM: number; path: LngLat[];
   departedAt: number | null; arrivedAt: number | null; scheduledAt: number; offRouteM: number | null; speed: number | null; tripProgress: number;
-  live: Pt[]; delayed: Pt[]; incident: "warn" | "alert" | null;
+  live: Pt[]; delayed: Pt[]; incident: "warn" | "alert" | null; priv: boolean;
 }
 interface Model {
   at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[]; road: (typeof schema.advisories.$inferSelect)[];
@@ -107,7 +109,7 @@ async function buildModel(now = new Date()): Promise<Model> {
       id: t.id, tenantId: t.tenantId, code: t.code, status: t.status, routeId: r.id, kind, model, plate, operator, origin: r.origin, destination: r.destination,
       expectedMinutes: r.expectedMinutes, bufferM: r.bufferM, lengthM: len, path, departedAt: t.departedAt?.getTime() ?? null, arrivedAt: t.arrivedAt?.getTime() ?? null,
       scheduledAt: t.scheduledAt.getTime(), offRouteM: t.offRouteM, speed: t.lastSpeedKph, tripProgress: t.progress ?? 0,
-      live: toPts(path, live.get(t.id)), delayed: toPts(path, delayed.get(t.id)), incident: incByTrip.get(t.id) ?? null,
+      live: toPts(path, live.get(t.id)), delayed: toPts(path, delayed.get(t.id)), incident: incByTrip.get(t.id) ?? null, priv: t.kind === "private",
     };
   });
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
@@ -187,8 +189,11 @@ function vehicleFor(t: ModelTrip, live: boolean, nowMs: number, delayMin: number
   let state: FeedState | null = null;
   if (live) state = t.incident ?? (t.status === "departed" && pts.length && nowMs - pts[pts.length - 1].at > 10 * 60_000 ? "stale" : off ? "warn" : "ok");
   return {
-    id: t.id, mode: live ? "live" : "delayed", routeId: t.routeId, kind: t.kind, model: t.model, plate: live ? t.plate : maskPlate(t.plate), code: live ? t.code : null,
-    operator: t.operator, origin: t.origin, destination: t.destination, status, progress: Math.round(progress * 100000) / 100000, rate, ageSec: Math.round(ageSec),
+    id: t.id, mode: live ? "live" : "delayed", routeId: t.routeId, kind: t.kind, model: t.priv && !live ? null : t.model,
+    plate: live ? t.plate : t.priv ? "Private car" : maskPlate(t.plate), code: live ? t.code : null, private: t.priv,
+    operator: t.priv ? "Private traveller" : t.operator,
+    // Private trips: only town-level place names to the public (an LGA label could point at a home), never the traveller's own labels.
+    origin: t.priv && !live ? nearestTown(t.path[0]).name : t.origin, destination: t.priv && !live ? nearestTown(t.path[t.path.length - 1]).name : t.destination, status, progress: Math.round(progress * 100000) / 100000, rate, ageSec: Math.round(ageSec),
     near: town.name, nearState: town.state, state, etaFrom, etaTo,
     departedAt: t.departedAt && departedSeen ? fmtTime(live ? t.departedAt : Math.round(t.departedAt / 900_000) * 900_000) : null,
     speedKph: live && status !== "arrived" ? (t.speed != null ? Math.round(t.speed) : null) : null, off, asOf: fmtTime(asOfMs), estimated,
@@ -211,7 +216,9 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
     const live = canLive(t);
     if (live) liveN++;
     vehicles.push(vehicleFor(t, live, nowMs, m.delayMin));
-    if (!routes[t.routeId]) routes[t.routeId] = { id: t.routeId, origin: t.origin, destination: t.destination, path: simplePath(t.routeId, t.path) };
+    // Private trips run between LGA centres (never a home address); public labels are the nearest towns.
+    const pubPriv = t.priv && !live;
+    if (!routes[t.routeId]) routes[t.routeId] = { id: t.routeId, origin: pubPriv ? nearestTown(t.path[0]).name : t.origin, destination: pubPriv ? nearestTown(t.path[t.path.length - 1]).name : t.destination, path: simplePath(t.routeId, t.path) };
   }
   const pairs = new Map<string, { name: string; count: number; routeIds: Set<string> }>();
   for (const x of vehicles) {
@@ -245,7 +252,7 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
     vehicles, routes, parks: m.parks,
     advisories,
     busiest: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 6).map((p) => ({ name: p.name, count: p.count, routeIds: [...p.routeIds] })),
-    stats: { onRoad: moving.length, tripsToday: m.tripsToday, arrivedToday: m.arrivedToday, operators: new Set(m.trips.map((t) => t.tenantId)).size, boarding: vehicles.filter((x) => x.status === "boarding").length },
+    stats: { onRoad: moving.length, tripsToday: m.tripsToday, arrivedToday: m.arrivedToday, operators: new Set(m.trips.filter((t) => !t.priv).map((t) => t.tenantId)).size, boarding: vehicles.filter((x) => x.status === "boarding").length },
     demo: m.demo,
   };
 }

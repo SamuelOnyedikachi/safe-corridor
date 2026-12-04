@@ -25,7 +25,7 @@ export function Result({ s }: { s: ActionResult }) {
   if (s.secret) return (
     <div className="col-span-full mt-2 rounded-lg bg-mint/10 p-3 ring-1 ring-mint/30">
       {s.ok && <p className="text-sm text-mint">{s.ok}</p>}
-      <p className="mt-1 text-xs text-snow/60">{s.secretLabel ?? "Shown once. Share it in person or by phone, never by SMS or chat."}</p>
+      <p className="mt-1 text-xs text-snow/60">{s.secretLabel ?? "Shown once. Share in person, not by SMS or chat."}</p>
       <div className="mt-2 flex items-center gap-2">
         <code className="select-all whitespace-pre-wrap rounded bg-fg/5 px-2 py-1 font-mono text-sm text-snow">{s.secret}</code>
         <button type="button" className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => navigator.clipboard?.writeText(s.secret!)}>Copy</button>

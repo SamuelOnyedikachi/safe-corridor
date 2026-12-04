@@ -25,7 +25,6 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
     return (
       <AppShell slug="agency" tab="me" title="Me">
         <Card><p className="text-lg font-semibold">{v.user.displayName}</p><p className="text-sm text-snow/55">{v.memberships.filter((m) => m.role === "agency_officer").map((m) => m.tenantName).join(", ")}</p></Card>
-        <Card><p className="text-sm text-snow/70">You see an incident only while it is shared with your agency (48 hours, or until it is closed). Every view is logged.</p></Card>
         <form action={appSignOut.bind(null, "agency")}><button className="btn btn-ghost w-full">Sign out</button></form>
       </AppShell>
     );
@@ -36,14 +35,14 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   return (
     <AppShell slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
       <AutoRefresh seconds={15} />
-      {rows.length === 0 && <Empty>No incidents shared with your agency right now.</Empty>}
+      {rows.length === 0 && <Empty>Nothing shared with you.</Empty>}
       {rows.map(({ g, i, plate, operator }) => (
         <div key={i.id} className={`rounded-2xl p-4 ring-1 ${!g.ackAt && active.some((a) => a.i.id === i.id) ? "bg-alert/10 ring-alert/40" : "bg-fg/[0.04] ring-fg/10"}`} data-testid="agency-incident">
           <div className="flex items-start justify-between gap-2">
             <div><b>{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><p className="text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p></div>
             <span className={`pill shrink-0 capitalize ${i.severity === "high" ? "bg-alert/25 text-alert" : "bg-amber/20 text-amber"}`}>{i.status}</span>
           </div>
-          {briefs.get(i.id) && <p className="mt-2 whitespace-pre-line rounded-lg bg-fg/[0.05] p-2 text-xs text-snow/80" data-ai="agency-brief"><b className="block text-[11px] uppercase tracking-wide text-snow/50">Brief (AI drafted, staff checked)</b>{briefs.get(i.id)}</p>}
+          {briefs.get(i.id) && <p className="mt-2 whitespace-pre-line rounded-lg bg-fg/[0.05] p-2 text-xs text-snow/80" data-ai="agency-brief"><b className="block text-[11px] uppercase tracking-wide text-snow/50">Brief</b>{briefs.get(i.id)}</p>}
           <p className="mt-2 text-xs text-snow/45">{hhmm(i.createdAt)} WAT · {g.source === "auto" ? "automatic feed" : "handed over"}{g.ackAt ? ` · acknowledged ${hhmm(g.ackAt)}` : ""}</p>
           <div className="mt-3 flex gap-2">
             {!g.ackAt && active.some((a) => a.i.id === i.id) && <AgencyAck id={i.id} />}

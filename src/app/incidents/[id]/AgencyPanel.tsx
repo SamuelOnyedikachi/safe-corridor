@@ -17,7 +17,7 @@ export function AgencyPanel({ id, active, isAgency, myAck, grants, dispatches, c
   return (
     <div className="space-y-3" data-testid="agency-panel">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-snow/60">Agencies</h2>
-      {grants.length === 0 ? <p className="text-sm text-snow/50">Not shared with any agency yet.</p> : (
+      {grants.length === 0 ? <p className="text-sm text-snow/50">Not shared yet.</p> : (
         <ul className="space-y-1 text-sm">{grants.map((g) => <li key={g.agency} className="flex items-center justify-between rounded-lg bg-night px-3 py-2"><span>{g.agency} <span className="text-xs text-snow/45">{g.source === "auto" ? "automatic feed" : "handoff"}</span></span><span className={`pill ${g.ackAt ? "bg-safe/20 text-safe" : "bg-amber/20 text-amber"}`}>{g.ackAt ? `acknowledged ${hhmm(g.ackAt)}` : "awaiting acknowledgement"}</span></li>)}</ul>
       )}
       {isAgency && active && !myAck && <button disabled={pending} onClick={() => run(() => agencyAckAction(id))} className="btn btn-alert w-full">Acknowledge for my agency</button>}
@@ -55,7 +55,7 @@ export function NearbyList({ rows }: { rows: { id: string; plate: string; code: 
   return (
     <div data-testid="nearby-vehicles">
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-snow/60">Nearby vehicles warned ({rows.length})</h2>
-      {rows.length === 0 ? <p className="text-sm text-snow/50">No other active vehicles in range.</p> : (
+      {rows.length === 0 ? <p className="text-sm text-snow/50">None in range.</p> : (
         <ul className="space-y-1.5">{rows.map((r) => {
           const late = !r.ackedAt && now - new Date(r.createdAt).getTime() > 60_000;
           return (

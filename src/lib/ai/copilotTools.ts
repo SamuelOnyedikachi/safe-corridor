@@ -4,20 +4,26 @@
  * (scopeFor for live/control data, financeScope for money, adminTenantIds/memberships for organisations).
  * Results carry no personal data: no passenger names or phones, no manifests, no free-text descriptions.
  */
-import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Viewer } from "@/lib/auth";
 import { canManageAdvisories, canManageParks, isCentral, tenantIdsWith } from "@/lib/permissions";
 import { canUseControlRoom } from "@/lib/nav";
 import { financeScope } from "@/lib/financeScope";
 import { TRIGGER_LABEL } from "@/lib/incidentMeta";
+import { OPEN_DISPATCH, STATUS_LABEL as AMB_STATUS } from "@/lib/ambulance";
+import { LANDMARK_KINDS } from "@/lib/landmarkKinds";
 import { matchState, resolveRegion, STATE_LABEL } from "@/lib/ngGeo";
 import type { Period, ToolArgs, ToolName } from "./copilotShared";
+import { catalogText, normalizeSpec } from "./metrics";
+import { entitiesFor, runMetrics } from "./metricsQuery";
 import type { Trigger } from "@/lib/rules";
 
 export type ToolResult = {
   tool: ToolName; title: string; summary: string; total: number;
   columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: { href: string; label: string } | null;
+  /** metric = computed in SQL over every matching record; list = a short page of records (partial when total > rows). */
+  kind?: "metric" | "list" | "error"; partial?: boolean; spec?: unknown; bars?: number[];
 };
 export type ToolDef = { name: ToolName; label: string; describe: string; args: string; owner: string; allowed: (v: Viewer) => boolean };
 
@@ -27,6 +33,7 @@ const departuresAccess = (v: Viewer) => v.isSuperAdmin || has(v, "park_clerk", "
 const fleetAccess = (v: Viewer) => v.isSuperAdmin || isCentral(v) || has(v, "owner_admin", "control_operator");
 
 export const TOOLS: Record<ToolName, ToolDef> = {
+  query_metrics: { name: "query_metrics", label: "Analytics", describe: "Computes counts, sums, averages, rates, rankings (top/bottom N), breakdowns and trends in the database over ALL matching records. Use it for every how many / which most / total / average / rate / trend / by-X question.", args: "{ entity, measure, groupBy?, period?, order?, limit?, compare?, top?, filters? }", owner: "your operator admin or the super admin", allowed: (v) => entitiesFor(v).length > 0 },
   count_operators: { name: "count_operators", label: "Operators", describe: "Count and list transport operators (companies, parks, fleets), optionally by region: a state, a geopolitical zone, or 'north'/'south'.", args: "{ region?: string }", owner: "the platform super admin", allowed: (v) => v.isSuperAdmin || isCentral(v) || has(v, "owner_admin", "control_operator", "park_clerk") },
   delayed_trips: { name: "delayed_trips", label: "Delayed trips", describe: "Trips marked delayed or that left/are leaving more than 15 minutes after the scheduled time.", args: "{ period?: 'today'|'yesterday'|'week'|'month' }", owner: "your operator admin or control room", allowed: departuresAccess },
   list_incidents: { name: "list_incidents", label: "Incidents", describe: "Incidents (alarms) with type, severity, status, operator and vehicle plate.", args: "{ period?: 'today'|'yesterday'|'week'|'month', status?: 'open'|'closed'|'all' }", owner: "your control room supervisor or operator admin", allowed: (v) => canUseControlRoom(v) },
@@ -35,10 +42,16 @@ export const TOOLS: Record<ToolName, ToolDef> = {
   list_routes: { name: "list_routes", label: "Routes", describe: "Active routes with origin, destination, operator and expected minutes.", args: "{}", owner: "your operator admin", allowed: fleetAccess },
   departures_today: { name: "departures_today", label: "Today's departures", describe: "Today's trips (scheduled, boarding, departed) with time, route, plate and status.", args: "{}", owner: "your park clerk or operator admin", allowed: departuresAccess },
   list_settlements: { name: "list_settlements", label: "Settlements", describe: "Daily settlement statements: fares, net payout and status.", args: "{ period?: 'today'|'yesterday'|'week'|'month' }", owner: "your finance team or the super admin", allowed: (v) => financeScope(v) !== undefined },
+  list_private_trips: { name: "list_private_trips", label: "Private trips", describe: "Private interstate trips in travellers' own cars: code, from and to state, status, overdue flag (no names or phones).", args: "{ status?: 'open'|'overdue'|'all' }", owner: "the central room or the super admin", allowed: (v) => v.isSuperAdmin || isCentral(v) },
+  landmark_review: { name: "landmark_review", label: "Landmark review", describe: "Landmarks waiting in the review queue (mostly OpenStreetMap health facilities), with counts by kind.", args: "{ region?: string }", owner: "a corridor admin or the central room", allowed: (v) => canManageAdvisories(v) },
+  list_ambulance_jobs: { name: "list_ambulance_jobs", label: "Ambulance requests", describe: "Ambulance requests sent from incidents: service, status, incident type, times.", args: "{ period?: 'today'|'yesterday'|'week'|'month', status?: 'open'|'all' }", owner: "your control room supervisor", allowed: (v) => canUseControlRoom(v) },
+  list_ambulance_providers: { name: "list_ambulance_providers", label: "Ambulance services", describe: "Ambulance services that applied or are verified: name, type, base state, status, units, availability.", args: "{ region?: string }", owner: "the platform super admin", allowed: (v) => v.isSuperAdmin },
   list_advisories: { name: "list_advisories", label: "Advisories", describe: "Active road advisories (roadblocks, floods, closures, security).", args: "{}", owner: "the central room", allowed: (v) => v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver") },
 };
 
 export const toolsFor = (v: Viewer) => (Object.values(TOOLS) as ToolDef[]).filter((t) => t.allowed(v));
+/** The analytics catalogue for the prompt: only the entities this viewer may query. */
+export const metricsCatalogFor = (v: Viewer) => catalogText(entitiesFor(v));
 
 /** Tenants this viewer's live and fleet data is limited to (null = every tenant). Same rule as scopeFor in lib/live. */
 export const dataTenantIds = (v: Viewer): string[] | null => (v.isSuperAdmin || isCentral(v) ? null : tenantIdsWith(v, [...OPS_ROLES]));
@@ -59,6 +72,20 @@ const inTenants = (col: SQL | Parameters<typeof inArray>[0], ids: string[] | nul
 export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): Promise<ToolResult> {
   const def = TOOLS[name];
   if (!def || !def.allowed(v)) throw new Error("not_allowed");
+  if (name === "query_metrics") {
+    const n = normalizeSpec(args);
+    if (!n.ok) return { tool: name, kind: "error", title: "Analytics", summary: `I can't compute that (${n.error}).`, total: 0, columns: [], rows: [] };
+    const r = await runMetrics(v, n.spec);
+    return r.ok ? r.result : { tool: name, kind: "error", title: "Analytics", summary: r.message, total: 0, columns: [], rows: [] };
+  }
+  const r = await runListTool(v, name, args);
+  // Lists are a page of records: say so plainly, so neither the model nor the reader treats them as the whole set.
+  r.kind = "list";
+  if (r.total > r.rows.length) { r.partial = true; r.summary = `${r.summary} Showing ${r.rows.length} of ${r.total}.`; }
+  return r;
+}
+
+async function runListTool(v: Viewer, name: ToolName, args: ToolArgs): Promise<ToolResult> {
   const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 15);
   switch (name) {
     case "count_operators": {
@@ -66,7 +93,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
       if (args.region && !region) return { tool: name, title: "Operators", summary: `I don't recognise the region "${String(args.region).slice(0, 40)}". Try a state, a zone such as North-East, or "north"/"south".`, total: 0, columns: [], rows: [] };
       const ids = v.isSuperAdmin || isCentral(v) ? null : [...new Set(v.memberships.filter((m) => m.role !== "driver").map((m) => m.tenantId))];
       const rows = await db.select({ id: schema.tenants.id, name: schema.tenants.name, type: schema.tenants.type, state: schema.tenants.state, status: schema.tenants.status })
-        .from(schema.tenants).where(and(sql`${schema.tenants.type} in ('company','park','fleet')`, inTenants(schema.tenants.id, ids))).orderBy(schema.tenants.name);
+        .from(schema.tenants).where(and(sql`${schema.tenants.type} in ('company','park','fleet')`, ne(schema.tenants.slug, "private-travellers"), inTenants(schema.tenants.id, ids))).orderBy(schema.tenants.name);
       const withState = rows.map((r) => ({ ...r, st: matchState(r.state).value }));
       const hit = region ? withState.filter((r) => r.st && region.states.includes(r.st)) : withState;
       const zoneNote = region ? ` in ${region.label}` : "";
@@ -86,7 +113,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
       const ids = dataTenantIds(v);
       const late = sql`(${schema.trips.delayedUntil} is not null or (${schema.trips.departedAt} is not null and ${schema.trips.departedAt} > ${schema.trips.scheduledAt} + interval '15 minutes')
         or (${schema.trips.status} in ('scheduled','boarding') and ${schema.trips.scheduledAt} < now() - interval '15 minutes'))`;
-      const where = and(gte(schema.trips.scheduledAt, from), lt(schema.trips.scheduledAt, to), sql`${schema.trips.status} <> 'cancelled'`, late, inTenants(schema.trips.tenantId, ids));
+      const where = and(gte(schema.trips.scheduledAt, from), lt(schema.trips.scheduledAt, to), sql`${schema.trips.status} <> 'cancelled'`, eq(schema.trips.kind, "operator"), late, inTenants(schema.trips.tenantId, ids));
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(where);
       const rows = await db.select({ t: schema.trips, route: schema.routes.name, plate: schema.vehicles.plate, op: schema.tenants.name }).from(schema.trips)
         .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
@@ -130,7 +157,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
     }
     case "list_vehicles": {
       const ids = dataTenantIds(v);
-      const where = and(eq(schema.vehicles.active, true), inTenants(schema.vehicles.tenantId, ids));
+      const where = and(eq(schema.vehicles.active, true), isNull(schema.vehicles.ownerPhoneHash), inTenants(schema.vehicles.tenantId, ids));
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.vehicles).where(where);
       const rows = await db.select({ x: schema.vehicles, op: schema.tenants.name }).from(schema.vehicles).innerJoin(schema.tenants, eq(schema.tenants.id, schema.vehicles.tenantId)).where(where).orderBy(schema.vehicles.plate).limit(limit);
       const fleet = v.isSuperAdmin || has(v, "owner_admin");
@@ -146,7 +173,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
     }
     case "list_routes": {
       const ids = dataTenantIds(v);
-      const where = and(eq(schema.routes.active, true), inTenants(schema.routes.tenantId, ids));
+      const where = and(eq(schema.routes.active, true), ne(schema.routes.source, "private"), inTenants(schema.routes.tenantId, ids));
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.routes).where(where);
       const rows = await db.select({ r: schema.routes, op: schema.tenants.name }).from(schema.routes).innerJoin(schema.tenants, eq(schema.tenants.id, schema.routes.tenantId)).where(where).orderBy(schema.routes.name).limit(limit);
       return { tool: name, title: "Routes", total: n, summary: `${n} active route${n === 1 ? "" : "s"}.`, columns: ["Route", "From", "To", "Operator", "Minutes"], rows: rows.map(({ r, op }) => [r.name, r.origin, r.destination, op, r.expectedMinutes]), link: v.isSuperAdmin || has(v, "owner_admin") ? { href: "/console#routes", label: "Open Fleet & routes" } : null };
@@ -154,7 +181,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
     case "departures_today": {
       const { from, to } = periodRange("today");
       const ids = dataTenantIds(v);
-      const where = and(gte(schema.trips.scheduledAt, from), lt(schema.trips.scheduledAt, to), inArray(schema.trips.status, ["scheduled", "boarding", "departed"]), inTenants(schema.trips.tenantId, ids));
+      const where = and(gte(schema.trips.scheduledAt, from), lt(schema.trips.scheduledAt, to), inArray(schema.trips.status, ["scheduled", "boarding", "departed"]), eq(schema.trips.kind, "operator"), inTenants(schema.trips.tenantId, ids));
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(where);
       const rows = await db.select({ t: schema.trips, route: schema.routes.name, plate: schema.vehicles.plate }).from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).where(where).orderBy(schema.trips.scheduledAt).limit(limit);
       return { tool: name, title: "Today's departures", total: n, summary: `${n} departure${n === 1 ? "" : "s"} today.`, columns: ["Time", "Trip", "Route", "Plate", "Status"], rows: rows.map(({ t, route, plate }) => [fmt(t.scheduledAt), t.code, route, plate, t.delayedUntil && t.status !== "departed" ? "delayed" : t.status]), link: { href: "/departures", label: "Open Departures" } };
@@ -168,6 +195,84 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}): P
       const rows = await db.select({ s: schema.settlements, op: schema.tenants.name }).from(schema.settlements).innerJoin(schema.tenants, eq(schema.tenants.id, schema.settlements.tenantId)).where(where).orderBy(desc(schema.settlements.serviceDate)).limit(limit);
       const [{ n, net }] = await db.select({ n: sql<number>`count(*)::int`, net: sql<number>`coalesce(sum(${schema.settlements.netPayoutKobo}),0)::bigint` }).from(schema.settlements).where(where);
       return { tool: name, title: `Settlements, ${label}`, total: n, summary: `${n} daily statement${n === 1 ? "" : "s"} ${label}, net payout ${naira(Number(net))}.`, columns: ["Day", "Operator", "Fares", "Net payout", "Status"], rows: rows.map(({ s, op }) => [s.serviceDate, op, s.fares, naira(s.netPayoutKobo), s.status]), link: { href: "/finance#daily-statements", label: "Open Finance" } };
+    }
+    case "query_metrics": throw new Error("unreachable");
+    case "list_private_trips": {
+      if (!(v.isSuperAdmin || isCentral(v))) throw new Error("not_allowed");
+      const live = sql`(${schema.trips.status} = 'departed' and ${schema.privateTrips.endedAt} is null)`;
+      const where = and(eq(schema.trips.kind, "private"), args.status === "open" ? live : args.status === "overdue" ? sql`${schema.privateTrips.overdueRaisedAt} is not null and ${live}` : undefined);
+      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).innerJoin(schema.privateTrips, eq(schema.privateTrips.tripId, schema.trips.id)).where(where);
+      const rows = await db.select({ t: schema.trips, p: schema.privateTrips }).from(schema.trips).innerJoin(schema.privateTrips, eq(schema.privateTrips.tripId, schema.trips.id)).where(where).orderBy(desc(schema.privateTrips.createdAt)).limit(limit);
+      const word = args.status === "open" ? "active " : args.status === "overdue" ? "overdue " : "";
+      return {
+        tool: name, title: `Private trips${word ? `, ${word.trim()}` : ""}`, total: n, summary: `${n} ${word}private trip${n === 1 ? "" : "s"}.`,
+        columns: ["Trip", "From", "To", "Started", "Expected", "Status"],
+        rows: rows.map(({ t, p }) => [t.code, p.originState ?? "–", p.destState ?? "–", fmt(p.createdAt), fmt(p.expectedArrivalAt), p.overdueRaisedAt && !p.endedAt ? "overdue" : !p.endedAt && t.status === "departed" ? "on the road" : t.status]),
+        rowLinks: rows.map(() => "/control#live-trips"),
+        link: { href: "/control#live-trips", label: "Open the control room" },
+      };
+    }
+    case "landmark_review": {
+      if (!canManageAdvisories(v)) throw new Error("not_allowed");
+      const region = args.region ? resolveRegion(args.region) : null;
+      const pending = await db.select({ id: schema.landmarks.id, name: schema.landmarks.name, kind: schema.landmarks.kind, state: schema.landmarks.state, lga: schema.landmarks.lga, dist: schema.landmarks.highwayDistanceM, dup: schema.landmarks.duplicateOf })
+        .from(schema.landmarks).where(and(eq(schema.landmarks.reviewStatus, "pending"), eq(schema.landmarks.active, true))).orderBy(schema.landmarks.state, schema.landmarks.name);
+      const hit = region ? pending.filter((r) => { const st = matchState(r.state).value; return st && region.states.includes(st); }) : pending;
+      const byKind = new Map<string, number>();
+      for (const r of hit) byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + 1);
+      const kinds = [...byKind.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${(LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS] ?? k).toLowerCase()}`).join(", ");
+      const dups = hit.filter((r) => r.dup).length;
+      return {
+        tool: name, title: `Landmark review${region ? ` in ${region.label}` : ""}`, total: hit.length,
+        summary: `${hit.length} landmark${hit.length === 1 ? "" : "s"} waiting for review${region ? ` in ${region.label}` : ""}${kinds ? ` (${kinds})` : ""}${dups ? `; ${dups} possible duplicate${dups === 1 ? "" : "s"}` : ""}.`,
+        columns: ["Name", "Kind", "LGA", "State", "From highway"],
+        rows: hit.slice(0, limit).map((r) => [r.name, LANDMARK_KINDS[r.kind as keyof typeof LANDMARK_KINDS] ?? r.kind, r.lga ?? "–", r.state ?? "–", r.dist != null ? `${(r.dist / 1000).toFixed(1)} km` : "–"]),
+        rowLinks: hit.slice(0, limit).map(() => "/admin/landmarks/review"),
+        link: { href: "/admin/landmarks/review", label: "Open Landmark review" },
+      };
+    }
+    case "list_ambulance_jobs": {
+      if (!canUseControlRoom(v)) throw new Error("not_allowed");
+      const { from, to, label } = periodRange(args.period ?? "week");
+      const { scopeFor } = await import("@/lib/live");
+      const scope = await scopeFor(v);
+      const conds: (SQL | undefined)[] = [eq(schema.dispatches.kind, "ambulance"), gte(schema.dispatches.createdAt, from), lt(schema.dispatches.createdAt, to)];
+      if (!scope.all) {
+        const ors: SQL[] = [];
+        if (scope.tenantIds.length) ors.push(inArray(schema.incidents.tenantId, scope.tenantIds));
+        if (scope.incidentIds.length) ors.push(inArray(schema.incidents.id, scope.incidentIds));
+        conds.push(ors.length ? or(...ors) : sql`false`);
+      }
+      if (args.status === "open") conds.push(inArray(schema.dispatches.status, OPEN_DISPATCH));
+      const where = and(...conds);
+      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.dispatches).innerJoin(schema.incidents, eq(schema.incidents.id, schema.dispatches.incidentId)).where(where);
+      const rows = await db.select({ d: schema.dispatches, i: schema.incidents, org: schema.ambulanceProviders.orgName }).from(schema.dispatches)
+        .innerJoin(schema.incidents, eq(schema.incidents.id, schema.dispatches.incidentId)).leftJoin(schema.ambulanceProviders, eq(schema.ambulanceProviders.id, schema.dispatches.providerId))
+        .where(where).orderBy(desc(schema.dispatches.createdAt)).limit(limit);
+      const st = args.status === "open" ? "open " : "";
+      return {
+        tool: name, title: `Ambulance requests, ${label}`, total: n, summary: `${n} ${st}ambulance request${n === 1 ? "" : "s"} ${label} on incidents your account can see.`,
+        columns: ["Service", "Status", "Incident", "Sent", "Accepted", "Hospital"],
+        rows: rows.map(({ d, i, org }) => [org ?? d.unit, AMB_STATUS[d.status as keyof typeof AMB_STATUS] ?? d.status, TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger, fmt(d.createdAt), fmt(d.acceptedAt), d.hospitalName ?? "–"]),
+        rowLinks: rows.map(({ i }) => `/incidents/${i.id}`),
+        link: { href: "/control#live-trips", label: "Open the control room" },
+      };
+    }
+    case "list_ambulance_providers": {
+      if (!v.isSuperAdmin) throw new Error("not_allowed");
+      const region = args.region ? resolveRegion(args.region) : null;
+      const all = await db.select({ id: schema.ambulanceProviders.id, name: schema.ambulanceProviders.orgName, type: schema.ambulanceProviders.providerType, state: schema.ambulanceProviders.baseState, status: schema.ambulanceProviders.status, units: schema.ambulanceProviders.units, available: schema.ambulanceProviders.available })
+        .from(schema.ambulanceProviders).orderBy(schema.ambulanceProviders.status, schema.ambulanceProviders.orgName);
+      const hit = region ? all.filter((r) => { const st = matchState(r.state).value; return st && region.states.includes(st); }) : all;
+      const by = (s: string) => hit.filter((r) => r.status === s).length;
+      return {
+        tool: name, title: `Ambulance services${region ? ` in ${region.label}` : ""}`, total: hit.length,
+        summary: `${hit.length} ambulance service${hit.length === 1 ? "" : "s"}${region ? ` in ${region.label}` : ""}: ${by("verified")} verified, ${by("pending")} pending, ${by("rejected") + by("suspended")} rejected or suspended.`,
+        columns: ["Service", "Type", "State", "Status", "Units", "Available"],
+        rows: hit.slice(0, limit).map((r) => [r.name, r.type, r.state, r.status, r.units, r.status === "verified" ? (r.available ? "yes" : "no") : "–"]),
+        rowLinks: hit.slice(0, limit).map(() => "/admin/ambulances"),
+        link: { href: "/admin/ambulances", label: "Open Ambulance providers" },
+      };
     }
     case "list_advisories": {
       const all = canManageAdvisories(v);

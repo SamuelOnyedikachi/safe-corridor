@@ -17,11 +17,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="mb-6 text-center"><Logo light className="text-xl" /></div>
         <div className="card p-6">
           <h1 className="mb-1 text-lg font-semibold">Staff sign in</h1>
-          <p className="mb-5 text-sm text-mute">Control rooms, park clerks, drivers and agencies.</p>
-          {expired && <p className="mb-4 rounded-md bg-amber/15 px-3 py-2 text-sm text-amber">The sign-in took too long. Please start again.</p>}
+          {expired && <p className="mb-4 rounded-md bg-amber/15 px-3 py-2 text-sm text-amber">Sign-in expired. Start again.</p>}
           <LoginForm next={next} />
         </div>
-        <p className="mt-5 text-center text-sm text-snow/60"><Link href="/" className="underline">Check a trip as a family member</Link></p>
+        <p className="mt-5 text-center text-sm text-snow/60"><Link href="/" className="underline">Check a trip as a family member</Link> · <Link href="/docs" className="underline">Docs</Link></p>
       </div>
     </main>
   );

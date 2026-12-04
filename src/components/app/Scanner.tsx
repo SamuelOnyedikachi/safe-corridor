@@ -44,7 +44,7 @@ export function Scanner({ action, label }: { action: (raw: string) => Promise<R>
       ) : (
         <button onClick={() => setCamera("on")} className="btn btn-mint w-full">{label} with camera</button>
       )}
-      {camera === "unsupported" && <p className="text-xs text-amber">Camera scanning is not available in this browser. Type or paste the ticket link or code below.</p>}
+      {camera === "unsupported" && <p className="text-xs text-amber">Camera unavailable. Paste the ticket link or code.</p>}
       <form onSubmit={(e) => { e.preventDefault(); if (raw.trim()) { submit(raw.trim()); setRaw(""); } }} className="flex gap-2">
         <input value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Ticket link or code" className="dark-field flex-1" aria-label="Ticket link or code" />
         <button disabled={pending || !raw.trim()} className="btn btn-ghost">Enter</button>

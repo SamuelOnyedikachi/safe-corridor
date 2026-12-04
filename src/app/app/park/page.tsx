@@ -18,7 +18,7 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
   const v = await getActiveViewer();
   if (!v || !canUseApp(v, "park")) redirect("/app/park/login");
   const tab = (await searchParams).tab ?? "arrivals";
-  if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card><p className="mb-3 text-sm text-snow/60">Scan each passenger&apos;s ticket as they leave the vehicle. Passengers not scanned out after arrival raise a missing-passenger alert.</p><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
+  if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
   if (tab === "me") {
     return (
       <AppShell slug="park" tab="me" title="Me">
@@ -42,7 +42,7 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
   return (
     <AppShell slug="park" tab="arrivals" title="Arrivals">
       <AutoRefresh seconds={20} />
-      {trips.length === 0 && <Empty>No vehicles on the way to your park.</Empty>}
+      {trips.length === 0 && <Empty>No vehicles on the way.</Empty>}
       {trips.map(({ t, r, plate, op, n, out }) => (
         <div key={t.id} className="rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="park-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "arrived" ? "bg-safe/20 text-safe" : "bg-amber/20 text-amber"}`}>{t.status === "departed" ? `on the way · ${Math.round((t.progress ?? 0) * 100)}%` : `arrived ${hhmm(t.arrivedAt)}`}</span></div>

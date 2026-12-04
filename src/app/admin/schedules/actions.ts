@@ -25,7 +25,7 @@ async function read(fd: FormData) {
   if (validTo && validTo < validFrom) return { error: "The end date is before the start date." } as const;
   const [route] = await db.select().from(schema.routes).where(eq(schema.routes.id, routeId));
   const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, vehicleId));
-  if (!route || !veh || route.tenantId !== veh.tenantId) return { error: "The route and the vehicle must belong to the same operator." } as const;
+  if (!route || !veh || route.tenantId !== veh.tenantId) return { error: "Route and vehicle must share an operator." } as const;
   if (!route.active || !veh.active) return { error: "That route or vehicle has been retired." } as const;
   if (parkId) { const [p] = await db.select().from(schema.parks).where(and(eq(schema.parks.id, parkId), eq(schema.parks.tenantId, route.tenantId))); if (!p) return { error: "That park is not this operator's." } as const; }
   if (driverUserId) { const [d] = await db.select().from(schema.drivers).where(and(eq(schema.drivers.userId, driverUserId), eq(schema.drivers.tenantId, route.tenantId))); if (!d) return { error: "That driver does not work for this operator." } as const; }
@@ -40,7 +40,7 @@ export async function createSchedule(_: ActionResult, fd: FormData): Promise<Act
   const n = await generateScheduledTrips(new Date(), 1, [s.id]);
   await audit(v!.user.id, "schedule_create", "schedule", s.id, `${r.route.name} ${r.data.departTime} days ${r.data.days}`, await clientIp());
   revalidatePath("/admin/schedules"); revalidatePath("/departures");
-  return { ok: `Schedule saved. ${n ? `${n} trip${n === 1 ? "" : "s"} added to the departures board.` : "Its first trip will appear on the departures board the day before it runs."}`, at: Date.now() };
+  return { ok: `Saved.${n ? ` ${n} trip${n === 1 ? "" : "s"} added.` : ""}`, at: Date.now() };
 }
 
 export async function updateSchedule(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -54,7 +54,7 @@ export async function updateSchedule(id: string, _: ActionResult, fd: FormData):
   const n = await generateScheduledTrips(new Date(), 1, [id]);
   await audit(v!.user.id, "schedule_update", "schedule", id, `${r.data.departTime} days ${r.data.days}; replaced ${removed} unstarted trips, created ${n}`, await clientIp());
   revalidatePath("/admin/schedules"); revalidatePath("/departures");
-  return { ok: "Saved. Upcoming trips without passengers were updated.", at: Date.now() };
+  return { ok: "Saved.", at: Date.now() };
 }
 
 export async function setScheduleActive(id: string, active: boolean, _: ActionResult, __: FormData): Promise<ActionResult> {

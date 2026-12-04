@@ -114,7 +114,7 @@ export async function addDriver(_: S, fd: FormData): Promise<S> {
     await audit(v.user.id, "driver_create", "user", u.id, null, await ip());
   } catch { return { error: "Username already taken." }; }
   revalidatePath("/console");
-  return { ok: `Driver @${p.data.username} added.`, secret: pw, secretLabel: "Temporary password, shown once. Give it to the driver in person; they choose their own at first sign-in." };
+  return { ok: `Driver @${p.data.username} added.`, secret: pw, secretLabel: "Temporary password, shown once. Share in person." };
 }
 
 async function driverRow(userId: string) {
@@ -159,7 +159,7 @@ export async function resetDriverPassword(userId: string, _: S): Promise<S> {
   await revokeSessions(userId);
   await audit(v.user.id, "password_reset", "user", userId, "driver temporary password", await ip());
   revalidatePath("/console");
-  return { ok: "Temporary password issued; the driver is signed out.", secret: pw };
+  return { ok: "Temporary password issued.", secret: pw };
 }
 export async function setDriverActive(userId: string, active: boolean, _: S): Promise<S> {
   const d = await driverRow(userId); if (!d) return { error: "Not found." };

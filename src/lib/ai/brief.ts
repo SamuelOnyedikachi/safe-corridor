@@ -80,7 +80,7 @@ export async function publishBrief(v: Viewer, incidentId: string, body: string, 
   const { appendEvent } = await import("@/lib/incidents");
   await appendEvent(incidentId, "ai_brief", v.user.id, text, { model: cur?.model ?? null, editedByStaff: edited });
   await audit(v.user.id, "ai_brief_publish", "incident", incidentId, edited ? "edited" : "as drafted", ip);
-  return { ok: "Brief published to the agencies on this incident." };
+  return { ok: "Brief published." };
 }
 
 /** Worker: draft briefs for active incidents that agencies were given (manual handoff or automatic feed) and that have none yet. */

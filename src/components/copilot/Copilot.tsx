@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,23 +25,49 @@ function useGo() {
   }, [router, path]);
 }
 
+/** Renders **bold** spans from an answer (nothing else is interpreted; no HTML). */
+function Rich({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return <>{parts.map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <b key={i} className="font-semibold">{p.slice(2, -2)}</b> : p))}</>;
+}
+
 function Result({ r, go }: { r: NonNullable<CopilotMessage["result"]>; go: (h: string) => void }) {
+  const metric = r.kind === "metric";
+  const bars = metric && r.bars && r.bars.length > 1 ? r.bars : null;
+  const max = bars ? Math.max(...bars, 0) || 1 : 1;
+  const series = bars && /^(Day|Week|Month|Hour of day|Day of week)$/.test(r.columns[0] ?? "");
+  const scalar = metric && r.columns.length === 1 && r.rows.length === 1;
   return (
-    <div className="mt-2 overflow-hidden rounded-xl bg-fg/5 ring-1 ring-fg/10" data-testid="ai-result">
-      <div className="flex items-baseline gap-2 px-3 pt-2.5"><b className="text-[13px]">{r.title}</b><span className="ml-auto rounded-full bg-mint/15 px-2 py-0.5 text-[11px] font-semibold text-mint tabular">{r.total}</span></div>
-      {r.rows.length > 0 ? (
+    <div className="mt-2 overflow-hidden rounded-xl bg-fg/5 ring-1 ring-fg/10" data-testid="ai-result" data-kind={r.kind ?? "list"}>
+      <div className="flex items-baseline gap-2 px-3 pt-2.5"><b className="text-[13px]">{r.title}</b>{!scalar && !series && r.kind !== "error" && <span className="ml-auto rounded-full bg-mint/15 px-2 py-0.5 text-[11px] font-semibold text-mint tabular" title={metric ? "Groups compared" : "Matching records"}>{r.total}</span>}</div>
+      {series && (
+        <div className="mx-3 mt-2" data-testid="ai-trend">
+          <div className="flex h-16 items-end gap-px" aria-hidden>
+            {bars!.map((b, i) => <span key={i} className="flex-1 rounded-t-sm bg-violet/60" style={{ height: `${Math.max(2, (b / max) * 100)}%` }} title={`${r.rows[i]?.[0]}: ${r.rows[i]?.[1]}`} />)}
+          </div>
+          <div className="mt-1 flex justify-between text-[10.5px] text-snow/45"><span>{r.rows[0]?.[0]}</span><span>{r.rows.at(-1)?.[0]}</span></div>
+        </div>
+      )}
+      {scalar ? (
+        <p className="px-3 pb-2.5 pt-1 text-2xl font-semibold tabular" data-testid="ai-figure">{r.rows[0]![0]}</p>
+      ) : r.rows.length > 0 ? (
         <div className="mt-2 max-h-56 overflow-auto">
           <table className="w-full text-left text-[11.5px]">
             <thead className="sticky top-0 bg-panel/95 text-snow/50"><tr>{r.columns.map((c) => <th key={c} className="whitespace-nowrap px-3 py-1.5 font-medium">{c}</th>)}</tr></thead>
-            <tbody>{r.rows.map((row, i) => (
+            <tbody>{r.rows.map((row, i) => series && !bars![i] ? null : (
               <tr key={i} className={`border-t border-line/60 ${r.rowLinks?.[i] ? "cursor-pointer hover:bg-fg/5" : ""}`} onClick={() => r.rowLinks?.[i] && go(r.rowLinks[i]!)}>
-                {row.map((c, k) => <td key={k} className={`whitespace-nowrap px-3 py-1.5 ${k === 0 ? "font-medium" : "text-snow/75"}`}>{c}</td>)}
+                {row.map((c, k) => (
+                  <td key={k} className={`whitespace-nowrap px-3 py-1.5 ${k === 0 ? "font-medium" : "text-snow/75"} ${k === 1 && bars && !series ? "relative" : ""}`}>
+                    {k === 1 && bars && !series && <span aria-hidden className="absolute inset-y-1 left-1.5 rounded bg-mint/15" style={{ width: `${Math.max(4, ((bars[i] ?? 0) / max) * 100)}%`, maxWidth: "calc(100% - 12px)" }} />}
+                    <span className="relative tabular">{c}</span>
+                  </td>
+                ))}
               </tr>))}
             </tbody>
           </table>
         </div>
       ) : <p className="px-3 py-2 text-xs text-snow/50">Nothing to show.</p>}
-      {r.total > r.rows.length && <p className="border-t border-line/60 px-3 py-1.5 text-[11px] text-snow/45">Showing {r.rows.length} of {r.total}.</p>}
+      {r.total > r.rows.length && <p className="border-t border-line/60 px-3 py-1.5 text-[11px] text-snow/45">{metric ? `Top ${r.rows.length} of ${r.total}.` : `Showing ${r.rows.length} of ${r.total}.`}</p>}
     </div>
   );
 }
@@ -89,7 +116,7 @@ export function Copilot() {
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (j.off) { setStatus({ on: false, reason: j.error }); return; }
-    if (!r.ok || !j.ok) { setMsgs((x) => [...x, { role: "assistant", text: j.error ?? "I'm not available right now. Try again shortly.", at: new Date().toISOString(), refused: true }]); return; }
+    if (!r.ok || !j.ok) { setMsgs((x) => [...x, { role: "assistant", text: j.error ?? "Not available. Try again shortly.", at: new Date().toISOString(), refused: true }]); return; }
     // Replace the optimistic question with the stored (masked) one.
     setMsgs((x) => [...x.slice(0, -1), j.question, j.answer]);
     if (j.session.id !== st.sessionId) setCopilot({ sessionId: j.session.id });
@@ -151,7 +178,7 @@ export function Copilot() {
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
             {msgs.length === 0 && (
               <div className="sc-fade space-y-3 pt-2">
-                <p className="text-sm text-snow/70">Ask where something is, how to do a task, or a question about your live data. I only suggest; you make the changes.</p>
+                <p className="text-sm text-snow/70">Ask where something is or how to do a task.</p>
                 <div className="flex flex-wrap gap-1.5">{suggest.map((q) => <button key={q} onClick={() => ask(q)} className="rounded-full bg-fg/5 px-2.5 py-1 text-xs text-snow/75 ring-1 ring-line transition hover:bg-violet/10 hover:text-snow">{q}</button>)}</div>
               </div>
             )}
@@ -159,9 +186,10 @@ export function Copilot() {
               <div key={i} className="sc-fade flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-violet/15 px-3 py-2 text-sm ring-1 ring-violet/25">{m.text}</p></div>
             ) : (
               <div key={i} className="sc-fade max-w-[96%]" data-testid="ai-answer">
-                <p className={`whitespace-pre-wrap text-sm leading-relaxed ${m.refused ? "text-amber" : ""}`}>{m.text}</p>
+                <p className={`whitespace-pre-wrap text-sm leading-relaxed ${m.refused ? "text-amber" : ""}`}><Rich text={m.text} /></p>
                 {m.steps && m.steps.length > 0 && <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 text-[12.5px] text-snow/70">{m.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
                 {m.result && <Result r={m.result} go={go} />}
+                {m.more?.map((r, k) => <Result key={k} r={r} go={go} />)}
                 {m.links && m.links.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.links.map((l) => (
@@ -181,7 +209,7 @@ export function Copilot() {
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(text); } }} className="max-h-28 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-snow/40" />
               <button type="button" onClick={() => ask(text)} disabled={busy || !text.trim()} className="grid h-8 w-8 place-items-center rounded-lg bg-violet text-white disabled:opacity-40" aria-label="Ask"><Send className="h-3.5 w-3.5" /></button>
             </div>
-            <p className="mt-1.5 flex items-center gap-1 px-1 text-[10.5px] text-snow/40"><ShieldCheck className="h-3 w-3" />Suggestions only · personal data is masked · you confirm every change</p>
+            <p className="mt-1.5 flex items-center gap-1 px-1 text-[10.5px] text-snow/40"><ShieldCheck className="h-3 w-3" />Suggestions only<InfoTip text="I only suggest; you confirm every change. Personal data is masked before anything is sent to the AI provider." doc="ai-assistant#guardrails" /></p>
           </form>
         </>
       )}

@@ -2,13 +2,19 @@
 import data from "./site-index.json";
 import type { KEntry } from "./scan";
 import type { NavItem } from "@/lib/nav";
+import { docVisible } from "@/lib/docs";
 
 export type { KEntry };
 export const KNOWLEDGE: KEntry[] = (data as { entries: KEntry[] }).entries;
 
 /** Only entries whose page this account can open (pages with ids in the path are never linked). */
-export function knowledgeFor(allowed: Pick<NavItem, "href">[], entries: KEntry[] = KNOWLEDGE): KEntry[] {
-  return entries.filter((e) => !e.route.includes("[") && allowed.some((a) => e.route === a.href || (a.href !== "/" && e.route.startsWith(a.href + "/"))));
+export function knowledgeFor(allowed: Pick<NavItem, "href">[], entries: KEntry[] = KNOWLEDGE, opts: { isSuper?: boolean; signedIn?: boolean } = {}): KEntry[] {
+  const hrefs = allowed.map((a) => a.href);
+  return entries.filter((e) => {
+    // Docs follow the same rule as the /docs pages: public for all, otherwise by the pages this account can open.
+    if (e.kind === "doc") return docVisible({ access: e.access ?? "staff", pages: e.pages ?? [] }, { signedIn: opts.signedIn ?? hrefs.includes("/account"), isSuper: !!opts.isSuper, pages: hrefs });
+    return !e.route.includes("[") && allowed.some((a) => e.route === a.href || (a.href !== "/" && e.route.startsWith(a.href + "/")));
+  });
 }
 
 const STOP = new Set("a an and are can do does for from get how i in is it me my of on or set the to up what where which who with you your".split(" "));
@@ -30,7 +36,7 @@ export function rankKnowledge(q: string, entries: KEntry[], limit = 5): KHit[] {
     const ql = ` ${tokens(q).join(" ")} `;
     for (const k of e.keywords ?? []) if (k.includes(" ") && ql.includes(` ${tokens(k).join(" ")} `)) s += 3;
     if (!s) continue;
-    if (e.kind === "guide") s += 1.5; else if (e.kind === "section") s += 0.5;
+    if (e.kind === "guide") s += 1.5; else if (e.kind === "doc") s += 1; else if (e.kind === "section") s += 0.5;
     // A field whose label covers the question better than the section → link straight to the field.
     let field: string | undefined;
     let best = 0;

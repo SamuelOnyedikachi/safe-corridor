@@ -6,6 +6,7 @@ export const APPS = {
   agent: { name: "Safe Corridor Boarding", short: "SC Boarding", color: "#3B82F6", roles: ["park_clerk", "owner_admin"], who: "Boarding agents and park clerks", tabs: [["trips", "Trips"], ["scan", "Scan"], ["me", "Me"]] },
   passenger: { name: "Safe Corridor Passenger", short: "SC Passenger", color: "#F5B841", roles: [], who: "Passengers", tabs: [["tickets", "Tickets"], ["book", "Book"], ["sos", "SOS"], ["me", "Me"]] },
   agency: { name: "Safe Corridor Agency", short: "SC Agency", color: "#E5484D", roles: ["agency_officer"], who: "NSCDC, Police, FRSC and NEMA officers", tabs: [["alerts", "Alerts"], ["me", "Me"]] },
+  ambulance: { name: "Safe Corridor Ambulance", short: "SC Ambulance", color: "#F04438", roles: ["ambulance"], who: "Verified ambulance crews and dispatchers", tabs: [["jobs", "Jobs"], ["me", "Me"]] },
   park: { name: "Safe Corridor Park", short: "SC Park", color: "#8B5CF6", roles: ["park_manager", "park_clerk", "owner_admin"], who: "Destination park managers", tabs: [["arrivals", "Arrivals"], ["scan", "Scan out"], ["me", "Me"]] },
 } as const;
 export type AppSlug = keyof typeof APPS;

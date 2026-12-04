@@ -12,8 +12,8 @@ import { eq } from "drizzle-orm";
 async function ip() { const h = await headers(); return pickClientIp(h.get("x-forwarded-for"), h.get("x-real-ip")) ?? "unknown"; }
 
 export async function holdAndPay(tripId: string, _: { error?: string }, fd: FormData): Promise<{ error?: string }> {
-  if (!(await allowShared(`book:${await ip()}`, 12, 15 * 60_000))) return { error: "Too many bookings from this connection. Try again in a few minutes." };
-  if (fd.get("consent") !== "on") return { error: "Tick the consent box: the operator and Safe Corridor need these details for your safety on this trip." };
+  if (!(await allowShared(`book:${await ip()}`, 12, 15 * 60_000))) return { error: "Too many bookings. Try later." };
+  if (fd.get("consent") !== "on") return { error: "Tick the consent box to continue." };
   const r = await holdSeat({
     tripId, seatNo: Number(fd.get("seat")), name: String(fd.get("name") ?? ""), phone: String(fd.get("phone") ?? ""), nin: String(fd.get("nin") ?? ""),
     nokName: String(fd.get("nokName") ?? ""), nokPhone: String(fd.get("nokPhone") ?? ""), nokRelationship: String(fd.get("nokRelationship") ?? ""), channel: "web",

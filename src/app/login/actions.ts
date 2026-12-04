@@ -47,7 +47,7 @@ export async function verifySecondStep(_: unknown, fd: FormData): Promise<{ erro
   const pending = readPending(jar.get(PENDING_COOKIE)?.value);
   if (!pending) redirect("/login?expired=1");
   const ip = await clientIp();
-  if (!(await allowShared(`2fa:${pending.userId}`, 5, 10 * 60_000)) || !(await allowShared(`2fa-ip:${ip}`, 20, 10 * 60_000))) return { error: "Too many attempts. Wait 10 minutes, then sign in again." };
+  if (!(await allowShared(`2fa:${pending.userId}`, 5, 10 * 60_000)) || !(await allowShared(`2fa-ip:${ip}`, 20, 10 * 60_000))) return { error: "Too many attempts. Wait 10 minutes." };
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, pending.userId));
   if (!u || u.status !== "active" || !u.totpEnabledAt || !u.totpSecretEnc) { jar.delete(PENDING_COOKIE); redirect("/login"); }
   const code = String(fd.get("code") ?? "").trim().slice(0, 20);

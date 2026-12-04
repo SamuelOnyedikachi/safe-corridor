@@ -34,16 +34,16 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
 
   const [demo] = v.isSuperAdmin ? await db.select({ total: sql<number>`count(*)::int`, active: sql<number>`count(*) filter (where ${schema.users.status} = 'active')::int` }).from(schema.users).where(eq(schema.users.isDemo, true)) : [null];
   return (
-    <AdminPage v={v} active="/admin/staff" title="Staff accounts" subtitle="Create accounts with a temporary password, give roles, reset passwords and suspend access. Drivers are managed on Fleet & routes." wide>
+    <AdminPage v={v} active="/admin/staff" title="Staff accounts" wide>
       {demo && demo.total > 0 && (
-        <Panel title={`Sample accounts (${demo.active} of ${demo.total} active)`} hint="Created by npm run db:seed:demo (the *.sc@collab.name.ng accounts). Disabling suspends them all and signs them out; your own account is never touched.">
+        <Panel title={`Sample accounts (${demo.active} of ${demo.total} active)`}>
           <div className="flex flex-wrap gap-2" data-testid="demo-accounts">
             {demo.active > 0 && <ActionForm action={setDemoAccounts} confirm={`Disable all ${demo.active} active sample accounts?`}><input type="hidden" name="state" value="suspended" /><button className="btn btn-alert btn-sm">Disable all sample accounts</button></ActionForm>}
             {demo.active < demo.total && <ActionForm action={setDemoAccounts}><input type="hidden" name="state" value="active" /><button className="btn btn-mint btn-sm">Enable sample accounts</button></ActionForm>}
           </div>
         </Panel>
       )}
-      <Panel title="New staff account" hint="They must change the temporary password the first time they sign in.">
+      <Panel title="New staff account">
         <ActionForm action={createStaff} resetOnOk className="grid gap-3 sm:grid-cols-6">
           <Field label="Full name" className="sm:col-span-2"><input name="displayName" required className="dark-field" /></Field>
           <Field label="Username"><input name="username" required autoComplete="off" className="dark-field" /></Field>
@@ -100,16 +100,16 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                           </div>
                           <div className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
                             <p className="text-xs font-medium text-snow/60">Access</p>
-                            <ActionForm action={resetStaffPassword.bind(null, u.id)} confirm={`Issue a new temporary password for @${u.username}? They are signed out everywhere.`}><button className="btn btn-ghost btn-sm">Reset password</button></ActionForm>
+                            <ActionForm action={resetStaffPassword.bind(null, u.id)} confirm={`Issue a new temporary password for @${u.username}?`}><button className="btn btn-ghost btn-sm">Reset password</button></ActionForm>
                             {u.status === "active" ? (
-                              <ActionForm action={setStaffStatus.bind(null, u.id, "suspended")} confirm={`Suspend @${u.username}? They are signed out at once.`} className="flex gap-2"><input name="reason" placeholder="Reason" className="dark-field !py-1" /><button className="btn btn-alert btn-sm">Suspend</button></ActionForm>
+                              <ActionForm action={setStaffStatus.bind(null, u.id, "suspended")} confirm={`Suspend @${u.username}?`} className="flex gap-2"><input name="reason" placeholder="Reason" className="dark-field !py-1" /><button className="btn btn-alert btn-sm">Suspend</button></ActionForm>
                             ) : (
                               <ActionForm action={setStaffStatus.bind(null, u.id, "active")} className="flex gap-2"><input name="reason" placeholder="Reason" className="dark-field !py-1" /><button className="btn btn-mint btn-sm">Reactivate</button></ActionForm>
                             )}
                             <Reset2faSlot userId={u.id} enabled={!!u.totpEnabledAt} superAdmin={v.isSuperAdmin} />
                           </div>
                         </>
-                      ) : <p className="text-sm text-snow/50 lg:col-span-3">{u.id === v.user.id ? "This is you. Use My account to change your own details." : u.isSuperAdmin ? "The super admin account is managed from the server environment." : "This person also works for another organisation, so only the super admin can change their account."}</p>}
+                      ) : <p className="text-sm text-snow/50 lg:col-span-3">{u.id === v.user.id ? "This is you. Use My account to change your own details." : u.isSuperAdmin ? "Managed from the server environment." : "Works for another organisation; super admin only."}</p>}
                     </div>
                   </details>
                 </li>
@@ -134,7 +134,7 @@ function RolePicker({ options }: { options: { value: string; label: string; tena
 /** Super admin: clear a lost authenticator. */
 function Reset2faSlot({ userId, enabled, superAdmin }: { userId: string; enabled: boolean; superAdmin: boolean }) {
   if (!enabled) return null;
-  if (!superAdmin) return <span className="self-center text-xs text-snow/45">Two-step sign-in on. Only the super admin can reset it.</span>;
+  if (!superAdmin) return <span className="self-center text-xs text-snow/45">Two-step on.</span>;
   return (
     <ActionForm action={resetStaff2fa.bind(null, userId)} confirm="Clear their two-step sign-in and sign them out?" className="flex gap-2">
       <input name="reason" required placeholder="Reason (lost phone…)" className="dark-field !py-1" />

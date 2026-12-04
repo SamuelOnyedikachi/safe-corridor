@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, lt, notLike, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, lt, notLike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { bearing, pointAlong, type LngLat } from "@/lib/geo";
 import { tripCode } from "@/lib/codes";
@@ -233,9 +233,8 @@ export async function removeDemo() {
 }
 
 /**
- * Made-up landmarks and advisories so the "nearest help" panel and the advisory layers have something to show in a demo.
- * They are flagged is_demo (the UI marks them "Simulated"), the source and notes say they are invented, and removeDemo()
- * deletes them. They are not real facilities.
+ * Made-up advisories so the advisory layers have something to show in a demo (flagged is_demo; removeDemo() deletes them).
+ * Landmarks are no longer invented: the "nearest help" panel uses real OpenStreetMap places from the committed snapshot.
  */
 /**
  * Older simulations labelled rows "… (demo)" / "DEMO …". Renames them in place. Only is_demo rows are touched, so real
@@ -251,15 +250,8 @@ export async function renameLegacySimulation() {
 
 export async function addDemoMapData() {
   await renameLegacySimulation();
-  const have = await db.select({ id: schema.landmarks.id }).from(schema.landmarks).where(eq(schema.landmarks.isDemo, true)).limit(1);
-  if (!have.length) {
-    const kinds = [["police", "Police post", 0.012, 0.008], ["hospital", "General hospital", -0.01, 0.014], ["frsc", "FRSC unit", 0.018, -0.011], ["fuel", "Fuel station", -0.006, -0.016]] as const;
-    const towns = ["Lokoja", "Okene", "Abaji", "Benin City", "Ore", "Ibadan", "Kaduna", "Zaria", "Onitsha", "Enugu", "Jos", "Ilorin", "Mokwa", "Kano"].map((n) => TOWNS.find((t) => t.name === n)).filter((t): t is (typeof TOWNS)[number] => !!t);
-    await db.insert(schema.landmarks).values(towns.flatMap((t) => kinds.map(([kind, label, dx, dy]) => ({
-      kind, name: `${label}, ${t.name}`, lat: Number((t.at[1] + dy).toFixed(5)), lon: Number((t.at[0] + dx).toFixed(5)), state: null, phone: null,
-      notes: "Simulated facility. Not a real place.", source: "Simulation (invented)", isDemo: true,
-    }))));
-  }
+  // No invented landmarks any more: real ones come from OpenStreetMap (npm run landmarks:import -- --apply). Old simulated rows go.
+  await db.delete(schema.landmarks).where(and(eq(schema.landmarks.isDemo, true), isNull(schema.landmarks.osmId)));
   const advHave = await db.select({ id: schema.advisories.id }).from(schema.advisories).where(eq(schema.advisories.isDemo, true)).limit(1);
   const lok = town("Lokoja"), oke = town("Okene");
   if (!advHave.length && lok && oke) {

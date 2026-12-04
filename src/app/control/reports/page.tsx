@@ -23,9 +23,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const on = await aiOn("triage");
   const rows = await reportsFor(v, all ? "all" : "new");
   return (
-    <AdminPage v={v} active="/control" icon="Inbox" title="Field reports" subtitle="From the driver and passenger apps. Nothing here raises an alert until you log it."
+    <AdminPage v={v} active="/control" icon="Inbox" title="Field reports"
       actions={<div className="flex gap-2 text-sm"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link><Link href={all ? "/control/reports" : "/control/reports?all=1"} className="btn btn-ghost btn-sm">{all ? "New only" : "Show handled too"}</Link></div>}>
-      {!on && <Panel><p className="text-sm text-snow/60">Report triage is switched off. Existing reports are still listed.</p></Panel>}
+      {!on && <Panel><p className="text-sm text-snow/60">Report triage is off.</p></Panel>}
       <Panel title={all ? "All reports" : "New reports"} hint={`${rows.length}`}>
         {rows.length === 0 && <Empty>No {all ? "" : "new "}reports.</Empty>}
         <ul className="space-y-3">
@@ -47,7 +47,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                     <select name="trigger" defaultValue={MANUAL_TRIGGERS.includes(r.aiTrigger as Trigger) ? r.aiTrigger! : "other"} className="dark-field !w-auto !py-1">{MANUAL_TRIGGERS.map((t) => <option key={t} value={t}>{TRIGGER_LABEL[t]}</option>)}</select>
                     <select name="severity" defaultValue={r.aiSeverity ?? "medium"} className="dark-field !w-auto !py-1"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
                     <button className="btn btn-alert btn-sm" disabled={!r.tripId}>Log as incident</button>
-                    {!r.tripId && <span className="text-xs text-snow/45">No trip linked; log it from the trip instead.</span>}
+                    {!r.tripId && <span className="text-xs text-snow/45">No trip linked.</span>}
                   </ActionForm>
                   <ActionForm action={reviewReportAction.bind(null, r.id)}><input type="hidden" name="do" value="dismiss" /><button className="btn btn-ghost btn-sm">Dismiss</button></ActionForm>
                 </div>

@@ -106,7 +106,7 @@ export async function postComms(v: Viewer, incidentId: string, body: string, can
 }
 
 export async function dispatchesFor(incidentId: string) {
-  return db.select({ d: schema.dispatches, agency: schema.tenants.name }).from(schema.dispatches).innerJoin(schema.tenants, eq(schema.tenants.id, schema.dispatches.agencyTenantId)).where(eq(schema.dispatches.incidentId, incidentId)).orderBy(desc(schema.dispatches.createdAt));
+  return db.select({ d: schema.dispatches, agency: schema.tenants.name }).from(schema.dispatches).innerJoin(schema.tenants, eq(schema.tenants.id, schema.dispatches.agencyTenantId)).where(and(eq(schema.dispatches.incidentId, incidentId), eq(schema.dispatches.kind, "agency"))).orderBy(desc(schema.dispatches.createdAt));
 }
 export async function grantsFor(incidentId: string) {
   return db.select({ g: schema.agencyGrants, agency: schema.tenants.name, kind: schema.tenants.agencyKind }).from(schema.agencyGrants).innerJoin(schema.tenants, eq(schema.tenants.id, schema.agencyGrants.agencyTenantId)).where(eq(schema.agencyGrants.incidentId, incidentId));

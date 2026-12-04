@@ -1,5 +1,6 @@
 /** Pure helpers for the staff assistant overlay (no database): link checks, page matching, titles, overlay geometry. */
 import type { NavItem } from "@/lib/nav";
+import { parseAnalytic } from "./metrics";
 
 export type Link = { href: string; label: string };
 
@@ -37,6 +38,8 @@ const SYN: Record<string, string[]> = {
   "/admin/staff": ["staff", "accounts", "users", "invite"],
   "/admin/corridors": ["risk zones", "advisories", "corridors"],
   "/admin/landmarks": ["landmarks", "hospitals", "police stations"],
+  "/admin/landmarks/review": ["landmark review", "review queue", "pending hospitals"],
+  "/admin/ambulances": ["ambulance providers", "ambulance services", "ambulance applications"],
   "/admin/schedules": ["schedules", "timetable"],
   "/reports": ["reports", "analytics", "charts"],
   "/admin/settings": ["settings", "platform settings", "draw tools"],
@@ -129,10 +132,12 @@ export function placeTab(spot: Spot, w: number, h: number, vw: number, vh: numbe
 }
 
 /* ---------- Tool routing (used by the mock provider and as the fallback when the model is unavailable) ---------- */
-export const TOOL_NAMES = ["count_operators", "delayed_trips", "list_incidents", "list_vehicles", "list_parks", "list_routes", "departures_today", "list_settlements", "list_advisories"] as const;
+export const TOOL_NAMES = ["query_metrics", "count_operators", "delayed_trips", "list_incidents", "list_vehicles", "list_parks", "list_routes", "departures_today", "list_settlements", "list_advisories", "list_private_trips", "landmark_review", "list_ambulance_jobs", "list_ambulance_providers"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 export type Period = "today" | "yesterday" | "week" | "month";
-export type ToolArgs = { region?: string; period?: Period; status?: "open" | "closed" | "all"; limit?: number };
+export type ToolArgs = { region?: string; period?: Period; status?: "open" | "closed" | "all" | "overdue"; limit?: number } & Record<string, unknown>;
+/** Tools that return a short page of records (the model must not total or rank from these). */
+export const LIST_TOOLS: ReadonlySet<string> = new Set(["count_operators", "delayed_trips", "list_incidents", "list_vehicles", "list_parks", "list_routes", "departures_today", "list_settlements", "list_advisories", "list_private_trips", "landmark_review", "list_ambulance_jobs", "list_ambulance_providers"]);
 export type ToolCall = { tool: ToolName; args: ToolArgs };
 
 export function parsePeriod(q: string, dflt: Period = "week"): Period {
@@ -156,9 +161,18 @@ export function regionIn(q: string): string | undefined {
 
 export function routeQuestion(q: string): ToolCall | null {
   const t = q.toLowerCase();
+  // Anything that needs a computed number (how many, which … most, total, average, trend, by X) is aggregated in SQL.
+  const spec = parseAnalytic(q, null, regionIn(q));
+  if (spec) {
+    if (spec.entity === "operators" && !spec.groupBy && spec.measure === "count" && !spec.filters.status) return { tool: "count_operators", args: { region: regionIn(q) } };
+    return { tool: "query_metrics", args: spec as unknown as ToolArgs };
+  }
   if (/\b(where (do|can|is|are|should)|how (do|can|should) (i|we)|how to)\b/.test(t) && !/\bhow many\b/.test(t)) return null;
   const ask = /\b(how many|count|number of|list|show|which|what|any|find|give me|are there|see)\b/.test(t);
   if (!ask) return null;
+  if (/\bambulances?\b/.test(t)) return /\b(providers?|services?|applications?|applied|onboard\w*|verified|pending)\b/.test(t) && !/\b(requests?|jobs?|dispatch\w*|sent)\b/.test(t) ? { tool: "list_ambulance_providers", args: {} } : { tool: "list_ambulance_jobs", args: { period: parsePeriod(q, "week"), status: /\b(open|active|ongoing)\b/.test(t) ? "open" : "all" } };
+  if (/\bprivate (trips?|journeys?|travell?ers?|cars?|travel)\b/.test(t)) return { tool: "list_private_trips", args: { status: /\boverdue\b/.test(t) ? "overdue" : /\b(active|ongoing|now|on the road)\b/.test(t) ? "open" : "all" } };
+  if (/\b(landmark review|review queue|pending (review|landmarks?|hospitals?|health)|landmarks? (to|awaiting|waiting) review)\b/.test(t)) return { tool: "landmark_review", args: {} };
   if (/\b(operators?|transport companies|companies|bus companies|transporters)\b/.test(t)) return { tool: "count_operators", args: { region: regionIn(q) } };
   if (/\b(delayed|late|delays?|behind schedule|overdue)\b/.test(t) && /\b(trips?|buses|departures?|journeys?|vehicles?)\b/.test(t)) return { tool: "delayed_trips", args: { period: parsePeriod(q, "today") } };
   if (/\b(incidents?|sos|panic|alarms?|emergenc\w*|breakdowns?|accidents?|crash\w*)\b/.test(t)) return { tool: "list_incidents", args: { period: parsePeriod(q, "week"), status: /\b(closed|resolved)\b/.test(t) ? "closed" : /\b(open|active|ongoing|unresolved)\b/.test(t) ? "open" : "all" } };

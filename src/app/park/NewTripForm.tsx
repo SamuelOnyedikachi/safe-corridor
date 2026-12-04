@@ -16,7 +16,7 @@ export function NewTripForm({ tenants, routes, vehicles, drivers, parks, default
       <div><label className="label">Boarding park</label><select name="parkId" className="field"><option value="">—</option>{f(parks).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
       <div><label className="label">Destination park</label><select name="destParkId" className="field"><option value="">From the route</option>{f(parks).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
       <div><label className="label">Departure (Lagos time)</label><input type="datetime-local" name="scheduledAt" defaultValue={defaultAt} required className="field" /></div>
-      <div><label className="label">Fare override (₦, optional)</label><input name="fareNaira" className="field" placeholder="Leave blank to use the route fare" /></div>
+      <div><label className="label">Fare override (₦, optional)</label><input name="fareNaira" className="field" placeholder="Route fare" /></div>
       <div className="flex items-end"><button className="btn btn-safe w-full" disabled={pending}>{pending ? "Creating…" : "Open boarding"}</button></div>
       {state.error && <p className="text-sm font-medium text-alert sm:col-span-2">{state.error}</p>}
     </form>

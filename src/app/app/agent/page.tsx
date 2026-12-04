@@ -23,7 +23,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const tab = sp.tab ?? "trips";
   if (tab === "scan") {
-    return <AppShell slug="agent" tab="scan" title="Scan to board"><Card><p className="mb-3 text-sm text-snow/60">Scan the QR code on the passenger&apos;s ticket (online booking or printed ticket) to mark them boarded.</p><Scanner action={scanBoard} label="Scan ticket" /></Card></AppShell>;
+    return <AppShell slug="agent" tab="scan" title="Scan to board"><Card><Scanner action={scanBoard} label="Scan ticket" /></Card></AppShell>;
   }
   if (tab === "me") {
     return (
@@ -60,7 +60,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
     .orderBy(asc(schema.trips.scheduledAt)).limit(40);
   return (
     <AppShell slug="agent" tab="trips" title="Today's trips">
-      {trips.length === 0 && <Empty>No trips boarding. Create one on the park desk or from a schedule.</Empty>}
+      {trips.length === 0 && <Empty>No trips boarding.</Empty>}
       {trips.map(({ t, r, plate, seats, n }) => (
         <Link key={t.id} href={`/app/agent?trip=${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="agent-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "boarding" ? "bg-safe/20 text-safe" : "bg-slate2"}`}>{t.status}</span></div>

@@ -16,6 +16,9 @@ import { agencyGranted, dispatchesFor, grantsFor } from "@/lib/agency";
 import IncidentMap, { type ReplayData } from "./IncidentMap";
 import { replayTrail } from "@/lib/trail";
 import { nearestLandmarks, LANDMARK_KINDS } from "@/lib/advisories";
+import { LandmarkIcon } from "@/components/LandmarkIcon";
+import { AmbulancePanel } from "./AmbulancePanel";
+import { incidentAmbulances, nearestAmbulances, nearestHospitals, STATUS_LABEL, OPEN_DISPATCH, type AmbulanceStatus } from "@/lib/ambulance";
 import { formatDistance } from "@/lib/geo";
 import type { LngLat } from "@/lib/geo";
 import { aiFlags } from "@/lib/ai/config";
@@ -67,7 +70,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const comms = events.filter((e) => e.type === "comms").map((e) => ({ id: e.id, from: String((e.data as { from?: string } | null)?.from ?? ""), who: e.actorUserId ? who.get(e.actorUserId) ?? "" : "System", note: e.note ?? "", at: e.at.toISOString() }));
   const point: LngLat | null = i.lon != null && i.lat != null ? [i.lon, i.lat] : null;
   const near = point ? nearestTown(point) : null;
-  const help = point ? await nearestLandmarks(point, { perKind: 2, maxKm: 120 }) : null;
+  const help = point ? await nearestLandmarks(point, { perKind: 2, maxKm: 120, refKm: 20 }) : null;
+  const [ambs, hosps, ambJobs] = operatorOk ? await Promise.all([point ? nearestAmbulances(point, 5) : [], point ? nearestHospitals(point, 6) : [], incidentAmbulances(i.id)]) : [[], [], []];
   const helpList = help ? Object.entries(help).flatMap(([, ls]) => ls) : [];
   const handedTo = agencies.find((a) => a.id === i.agencyTenantId)?.name ?? null;
   let driverInfo: { name: string; phone: string | null; bloodGroup: string | null; nokName: string; nokPhone: string } | null = null;
@@ -85,7 +89,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     <div className="flex min-h-screen flex-col bg-night text-snow">
       <StaffHeader v={v} active="/control" />
       <div className="grid flex-1 lg:grid-cols-[1fr_440px]">
-        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat }))} nearby={nearby.filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: n.id, name: `${n.plate} (${(n.distanceM / 1000).toFixed(1)} km)`, lon: n.lon!, lat: n.lat! }))} /></section>
+        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat, kind: l.kind }))} nearby={nearby.filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: n.id, name: `${n.plate} (${(n.distanceM / 1000).toFixed(1)} km)`, lon: n.lon!, lat: n.lat! }))} /></section>
         <aside className="space-y-5 overflow-y-auto border-l border-line bg-panel p-5">
           <div>
             <Link href="/control" className="text-xs text-snow/50 hover:text-snow">← Control room</Link>
@@ -108,15 +112,22 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             grants={grants.map((g) => ({ agency: g.agency, kind: g.kind, source: g.g.source, ackAt: g.g.ackAt?.toISOString() ?? null }))}
             dispatches={disp.map((d) => ({ id: d.d.id, agency: d.agency, unit: d.d.unit, status: d.d.status, etaMin: d.d.etaMin, at: d.d.createdAt.toISOString() }))} comms={comms} />
           {operatorOk && <NearbyList rows={nearby} />}
+          {operatorOk && (point || ambJobs.length > 0) && (
+            <AmbulancePanel id={i.id} active={["open", "acknowledged", "confirmed"].includes(i.status)}
+              providers={ambs.map((p) => ({ id: p.id, name: p.orgName, type: p.providerType, distanceKm: p.distanceM / 1000, available: p.available, busy: p.activeJobs >= p.units, phone: p.phones[0] ?? null, is24h: p.is24h }))}
+              hospitals={hosps.map((h) => ({ id: h.id, name: h.name, distanceKm: h.distanceM / 1000, phone: h.phone, verified: h.verified, kind: h.kind }))}
+              jobs={ambJobs.map((d) => ({ id: d.id, unit: d.unit, status: d.status, label: STATUS_LABEL[d.status as AmbulanceStatus] ?? d.status, at: `${t(d.createdAt)} WAT`, hospital: d.hospitalName, lastFix: d.lastFixAt ? `${t(d.lastFixAt)} WAT` : null, open: OPEN_DISPATCH.includes(d.status as AmbulanceStatus) }))} />
+          )}
           {point && (
             <div>
               <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-snow/60">Nearest help</h2>
-              {helpList.length === 0 ? <p className="text-sm text-snow/50">No landmarks within 120 km. Add police, hospitals and FRSC units under Admin → Landmarks.</p> : (
+              {helpList.length === 0 ? <p className="text-sm text-snow/50">No landmarks within 120 km.</p> : (
                 <ul className="space-y-1.5">
                   {Object.entries(help!).filter(([, ls]) => ls.length).map(([k, ls]) => ls.map((l, n) => (
-                    <li key={l.id} className="flex items-center gap-3 rounded-lg bg-night px-3 py-2 text-sm">
-                      <span className="w-16 shrink-0 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 ? LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS] : ""}</span>
-                      <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">Simulated</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : ""}</span></span>
+                    <li key={l.id} className="flex items-center gap-3 rounded-lg bg-night px-3 py-2 text-sm" data-kind={k}>
+                      <span className="flex w-24 shrink-0 items-center gap-1.5 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 ? <><LandmarkIcon kind={k} />{LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS]}</> : ""}</span>
+                      <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">Simulated</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : l.osmId ? " · OpenStreetMap, not yet verified" : ""}</span></span>
+                      <a href={`https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm shrink-0">Route</a>
                       {l.phone && <a href={`tel:${l.phone}`} className="btn btn-ghost btn-sm shrink-0">Call</a>}
                     </li>
                   )))}
@@ -124,7 +135,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
               )}
             </div>
           )}
-          {trip && <Link href={`/trips/${trip.t.id}/manifest?incident=${i.id}`} className="btn btn-ghost w-full">Open passenger manifest (logged)</Link>}
+          {trip && <Link href={`/trips/${trip.t.id}/manifest?incident=${i.id}`} className="btn btn-ghost w-full">Open passenger manifest</Link>}
           <div>
             <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wider text-snow/60">Timeline</h2><span className={`pill ${chainOk ? "bg-safe/20 text-safe" : "bg-alert text-white"}`}>{chainOk ? "Hash chain verified" : "Chain broken"}</span></div>
             <ol className="relative space-y-3 border-l border-line pl-4">

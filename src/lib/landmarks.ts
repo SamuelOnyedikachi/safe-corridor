@@ -7,10 +7,18 @@ const inNg = (lat: number, lon: number) => Number.isFinite(lat) && Number.isFini
 export function kindFrom(v: unknown): LandmarkKind | null {
   const s = String(v ?? "").toLowerCase().trim();
   if (!s) return null;
-  if (/police|division|station.*police/.test(s)) return "police";
-  if (/hospital|clinic|health|medical|phc|doctors/.test(s)) return "hospital";
   if (/frsc|road safety/.test(s)) return "frsc";
+  if (/police|division|station.*police/.test(s)) return "police";
+  if (/^hospital$|teaching hospital|general hospital|specialist|medical centre|^fmc/.test(s)) return "hospital";
+  if (/pharmac|chemist/.test(s)) return "pharmacy";
+  if (/clinic|health|medical|phc|doctors|dispensary|maternity/.test(s)) return "health";
+  if (/hospital/.test(s)) return "hospital";
   if (/fuel|petrol|filling|gas station/.test(s)) return "fuel";
+  if (/bus_station|motor ?park|transport|bus terminal/.test(s)) return "transport";
+  if (/government|townhall|secretariat/.test(s)) return "government";
+  if (/school|college|university/.test(s)) return "school";
+  if (/church|christian|chapel|cathedral/.test(s)) return "church";
+  if (/mosque|muslim|masjid/.test(s)) return "mosque";
   if (s === "other") return "other";
   return null;
 }

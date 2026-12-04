@@ -13,6 +13,7 @@ import { publishLive } from "@/lib/bus";
 import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { runAiTick } from "@/lib/ai/worker";
+import { runPrivateTrips } from "@/lib/privateTrips";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
@@ -28,6 +29,8 @@ async function tick() {
   await step("demo", () => advanceDemo());
   const esc = await step("escalations", () => runEscalations());
   const overdue = await step("overdue", () => runOverdue());
+  const priv = await step("private trips", () => runPrivateTrips());
+  if (priv?.overdue || priv?.prompts) console.log(`[worker] private trips overdue=${priv.overdue} checkin_prompts=${priv.prompts}`);
   const rules = await step("rules", () => runRuleTick());
   const prox = await step("proximity", () => runProximityTick());
   const missing = await step("missing passengers", () => runMissingPassengers());

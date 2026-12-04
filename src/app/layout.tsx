@@ -5,7 +5,7 @@ import { GlobalOverlays } from "@/components/global/GlobalOverlays";
 
 export const metadata: Metadata = {
   title: { default: "Safe Corridor", template: "%s · Safe Corridor" },
-  description: "Road trip tracking and emergency response for Nigerian transport.",
+  description: "Live tracking and emergency response for Nigerian road travel.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icons/icon.svg", apple: "/icons/icon-192.png" },
   robots: { index: false, follow: false },

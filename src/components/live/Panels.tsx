@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/Tooltip";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { Feed, FeedVehicle } from "@/lib/liveMap";
@@ -51,11 +52,12 @@ function Mark() {
 export function ViewerBadge({ feed, compact = false }: { feed: Feed; compact?: boolean }) {
   const m = feed.viewer.mode;
   const live = m !== "delayed";
-  const title = m === "live" ? "You see every vehicle in real time" : m === "mixed" ? `Your fleet is live; other operators are delayed ${feed.viewer.delayMin} min` : `Public view: positions are ${feed.viewer.delayMin} minutes old and rounded to about 2 km`;
+  const title = m === "live" ? "Real time" : `Delayed ${feed.viewer.delayMin} min`;
   return (
     <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ring-1 ${live ? "bg-mint/15 text-mint ring-mint/30" : "bg-amber/15 text-amber ring-amber/30"}`}>
       {live ? <span className="sc-dot" /> : <I n="clock" className="h-3.5 w-3.5" />}
       {live ? (m === "mixed" ? (compact ? "Live*" : "Live · your fleet") : "Live") : compact ? `−${feed.viewer.delayMin}m` : `Delayed ${feed.viewer.delayMin} min`}
+      {m !== "live" && !compact && <InfoTip text={`Positions are ${feed.viewer.delayMin} minutes old and rounded to about 2 km. Signed-in staff see live positions for their own vehicles.`} doc="live-map#public-delay" className="-mr-1 !normal-case" />}
     </span>
   );
 }
@@ -120,7 +122,7 @@ function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => vo
             else if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
           }}
           role="combobox" aria-expanded={open && results.length > 0} aria-controls="sc-search-list" aria-activedescendant={results[i] ? `sc-opt-${i}` : undefined} aria-autocomplete="list"
-          placeholder="Search a vehicle, trip code, operator, route or town" aria-label="Search the map" className="h-full w-full min-w-0 bg-transparent text-sm text-snow placeholder:text-snow/40 focus:outline-none" />
+          placeholder="Search vehicles, trips, towns" aria-label="Search the map" className="h-full w-full min-w-0 bg-transparent text-sm text-snow placeholder:text-snow/40 focus:outline-none" />
         <kbd className="hidden rounded-md border border-fg/15 px-1.5 text-[10px] text-snow/40 md:block">/</kbd>
       </div>
       {open && results.length > 0 && (
@@ -238,7 +240,6 @@ export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: 
                     <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.kind === "zone" ? (a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory") : a.kindLabel} · {a.area}{a.hours ? ` · ${a.hours}` : ""}{a.until ? ` · until ${new Date(a.until).toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}</span></span>
                   </button></li>
                 ))}
-                <li className="px-1.5 pt-1 text-[10.5px] leading-snug text-snow/40">Set by Safe Corridor analysts. Avoid night travel on high-risk stretches.</li>
               </ul>
             ) : <p className="text-[13px] text-snow/50">No active advisories.</p>)}
           </Widget>
@@ -292,8 +293,8 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
           )}
         </div>
         <p className="mt-3 text-[11px] leading-snug text-snow/45">
-          {live ? `Live position as of ${fmt(v.asOf)}${v.estimated ? ", estimated from schedule" : ""}. Passenger details stay in the control room.`
-            : `Public view: position as of ${fmt(v.asOf)}, ${delayMin} min behind and rounded to about 2 km${v.estimated ? ", estimated from schedule" : ""}. Plates are partly hidden and passenger details are never shown.`}
+          {live ? `As of ${fmt(v.asOf)}${v.estimated ? " · estimated" : ""}`
+            : `As of ${fmt(v.asOf)} · ${delayMin} min behind${v.estimated ? " · estimated" : ""}`}
         </p>
       </div>
     </aside>
@@ -359,7 +360,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[10.5px] text-snow/40">Satellite imagery is available to staff in the control room.</p>
+          <p className="mt-2 text-[10.5px] text-snow/40">Satellite: staff only.</p>
         </Pop>
       )}
       {open === "filters" && (
@@ -425,6 +426,7 @@ export function Footer({ offline }: { offline: boolean }) {
       <span>© {new Date().getFullYear()} Safe Corridor</span>
       <Link href="/about" className="hover:text-snow">About</Link>
       <Link href="/about#privacy" className="hover:text-snow">Privacy &amp; NDPA</Link>
+      <Link href="/docs" className="hover:text-snow">Docs</Link>
       <Link href="/login" className="hidden hover:text-snow sm:inline">Staff login</Link>
       <span className="ml-auto inline-flex items-center gap-1.5" title="Service status">
         <span className={`h-1.5 w-1.5 rounded-full ${h === "ok" ? "bg-mint" : h === "degraded" ? "bg-amber" : "bg-[#FF5A5F]"}`} />

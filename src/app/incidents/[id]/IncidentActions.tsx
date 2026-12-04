@@ -14,12 +14,12 @@ export function IncidentActions({ id, status, canOperate, agencies, handedTo }: 
       {active && (
         <div className="flex flex-wrap gap-2">
           {status === "open" && <button disabled={pending} onClick={() => run(() => ackIncident(id))} className="btn btn-alert">Acknowledge</button>}
-          {canOperate && status !== "confirmed" && <button disabled={pending} onClick={() => run(() => confirmIncident(id, text || undefined))} className="btn btn-amber" title="Confirms a real emergency: legal hold, next-of-kin messages">Confirm emergency</button>}
-          {canOperate && status !== "confirmed" && <button disabled={pending || text.trim().length < 4} onClick={() => run(() => falseAlarmIncident(id, text))} className="btn btn-ghost" title="Write the reason in the box first">False alarm</button>}
-          <button disabled={pending || text.trim().length < 4} onClick={() => run(() => closeIncidentAction(id, text))} className="btn btn-ghost" title="Write the outcome in the box first">Close</button>
+          {canOperate && status !== "confirmed" && <button disabled={pending} onClick={() => run(() => confirmIncident(id, text || undefined))} className="btn btn-amber">Confirm emergency</button>}
+          {canOperate && status !== "confirmed" && <button disabled={pending || text.trim().length < 4} onClick={() => run(() => falseAlarmIncident(id, text))} className="btn btn-ghost">False alarm</button>}
+          <button disabled={pending || text.trim().length < 4} onClick={() => run(() => closeIncidentAction(id, text))} className="btn btn-ghost">Close</button>
         </div>
       )}
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Note, reason for false alarm, or outcome when closing. Call log: who you spoke to and what they said." className="dark-field" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Note, reason or outcome" className="dark-field" />
       <div className="flex flex-wrap gap-2">
         <button disabled={pending || !text.trim()} onClick={() => run(() => noteIncident(id, text))} className="btn btn-ghost">Add note</button>
         {canOperate && active && agencies.length > 0 && (

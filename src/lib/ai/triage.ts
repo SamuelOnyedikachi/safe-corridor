@@ -83,7 +83,7 @@ export async function logReportAsIncident(v: Viewer, reportId: string, trigger: 
   if (!r) return { error: "Report not found." };
   if (!(await canReviewReport(v, r))) return { error: "Not allowed." };
   if (r.status !== "new") return { error: "This report was already handled." };
-  if (!r.tripId) return { error: "This report is not linked to a trip. Log the incident from the trip instead." };
+  if (!r.tripId) return { error: "No trip linked." };
   if (!MANUAL_TRIGGERS.includes(trigger)) return { error: "Pick an incident type." };
   const { raiseManual, appendEvent } = await import("@/lib/incidents");
   const text = safeDecrypt(r.textEnc);

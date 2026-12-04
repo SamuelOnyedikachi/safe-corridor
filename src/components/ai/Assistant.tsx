@@ -9,7 +9,7 @@ const STARTERS = ["Where is my bus?", "Motor don reach where?", "Ina motata take
 
 /** Passenger assistant chat (English, Pidgin, Hausa, Yoruba, Igbo). Bus status is the public delayed status for the passenger's own trips only. */
 export function Assistant({ voice }: { voice: boolean }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "bot", text: `Hello! Ask where your bus is, or tell me about a problem. I understand ${Object.values(ASSISTANT_LANGS).join(", ")}.` }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ from: "bot", text: `Ask where your bus is or report a problem.` }]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   async function ask(q: string) {
@@ -18,7 +18,7 @@ export function Assistant({ voice }: { voice: boolean }) {
     setMsgs((x) => [...x, { from: "me", text: m }]); setText(""); setBusy(true);
     const r = await postJson<{ reply?: string; offerReport?: boolean; tripId?: string | null; lang?: string; ai?: boolean }>("/api/ai/assistant", { message: m });
     setBusy(false);
-    setMsgs((x) => [...x, r.ok ? { from: "bot", text: r.reply ?? "", offerReport: r.offerReport, tripId: r.tripId, lang: r.lang, reportText: m } : { from: "bot", text: r.error ?? "I am not available right now. For help call 112, or use the SOS tab." }]);
+    setMsgs((x) => [...x, r.ok ? { from: "bot", text: r.reply ?? "", offerReport: r.offerReport, tripId: r.tripId, lang: r.lang, reportText: m } : { from: "bot", text: r.error ?? "Not available. For help call 112." }]);
   }
   async function report(i: number) {
     const m = msgs[i]!;
@@ -43,7 +43,7 @@ export function Assistant({ voice }: { voice: boolean }) {
         <button className="btn btn-sm btn-ink" disabled={busy}>Send</button>
       </form>
       {voice && <VoiceButton dark onText={(t) => setText(t)} />}
-      <p className="text-xs text-snow/50"><span className="ai-pill mr-1">AI</span>Answers are AI generated. Bus positions are delayed and town level only. Emergency: 112.</p>
+      <p className="text-xs text-snow/50"><span className="ai-pill mr-1">AI</span>AI answers · positions delayed · Emergency: 112</p>
     </div>
   );
 }

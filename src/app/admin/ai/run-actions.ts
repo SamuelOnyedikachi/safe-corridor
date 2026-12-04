@@ -13,5 +13,5 @@ export async function runEmbeddingsAction(_: ActionResult): Promise<ActionResult
   const r = await syncEmbeddings(undefined, 2000);
   await audit(v.user.id, "ai_embed_run", "platform", "ai", `${r.written} written`, await clientIp());
   revalidatePath("/admin/ai");
-  return r.failed ? { error: `Embedding failed after ${r.written} rows. Check the provider and try again.` } : { ok: `${r.written} embedded, ${r.skipped} unchanged.` };
+  return r.failed ? { error: `Embedding failed after ${r.written} rows.` } : { ok: `${r.written} embedded, ${r.skipped} unchanged.` };
 }

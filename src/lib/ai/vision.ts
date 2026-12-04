@@ -82,14 +82,14 @@ export async function readImage<K extends Kind>(kind: K, image: string, actor: A
   }
   if (!out.ok) return out;
   const parsed = SCHEMA[kind].safeParse(extractJson(out.value) ?? {});
-  if (!parsed.success) return { ok: false, code: "invalid_output", error: "The photo could not be read. Try a sharper photo, or fill the form by hand." };
+  if (!parsed.success) return { ok: false, code: "invalid_output", error: "Could not read the photo." };
   const data = parsed.data as z.infer<(typeof SCHEMA)[K]>;
   if (kind === "id") {
     const d = data as IdFields;
     if (!d.nin && d.idType === "nin_slip" && d.idNumber && /^\d{11}$/.test(d.idNumber.replace(/\D/g, ""))) d.nin = d.idNumber.replace(/\D/g, "");
   }
   const empty = Object.values(data as Record<string, unknown>).every((v) => v == null || v === "other");
-  if (empty) return { ok: false, code: "nothing_read", error: "Nothing could be read from that photo. Try again with the whole document in view." };
+  if (empty) return { ok: false, code: "nothing_read", error: "Nothing could be read." };
   return { ok: true, data, model: out.model };
 }
 

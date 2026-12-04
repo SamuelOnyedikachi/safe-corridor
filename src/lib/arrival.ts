@@ -69,7 +69,7 @@ export async function scanTicket(v: Viewer, raw: string, mode: "board" | "disemb
   const parsed = parseTicketScan(raw);
   if (!parsed || !checkTicketToken(parsed.pid, parsed.token)) return { error: "Not a valid Safe Corridor ticket." };
   const [row] = await db.select({ p: schema.passengers, t: schema.trips }).from(schema.passengers).innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).where(eq(schema.passengers.id, parsed.pid));
-  if (!row) return { error: "Ticket not found (it may have been removed by retention)." };
+  if (!row) return { error: "Ticket not found." };
   const { p, t } = row;
   if (mode === "board") {
     if (!isClerkFor(v, t.tenantId)) return { error: "This ticket is for another operator." };

@@ -160,3 +160,10 @@ html[data-theme="light"] .maplibregl-ctrl-group { box-shadow: 0 2px 8px rgba(20,
 @keyframes sc-pop { from { transform: scale(.94) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 .sc-pop { animation: sc-pop .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .sc-slide, .sc-pop { animation: none; } }
+
+/* Sitewide tooltip (InfoTip): a short fade/raise; no motion for people who ask for less. */
+.sc-tip { animation: sc-tip-in .14s ease-out both; }
+@keyframes sc-tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.sc-tip[data-below="true"] { animation-name: sc-tip-in-below; }
+@keyframes sc-tip-in-below { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sc-tip { animation: none !important; } }

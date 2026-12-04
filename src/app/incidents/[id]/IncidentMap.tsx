@@ -1,4 +1,5 @@
 "use client";
+import { LANDMARK_ICON, isLandmarkKind } from "@/lib/landmarkKinds";
 import { useEffect, useMemo, useState } from "react";
 import MapView, { type LngLat, type MapLine } from "@/components/MapView";
 import type { MapClientConfig } from "@/lib/map/config";
@@ -10,7 +11,7 @@ const hhmm = (ms: number) => new Intl.DateTimeFormat("en-NG", { hour: "2-digit",
 /** Incident map with a replay: raw fixes (grey), the cleaned trail snapped to the road (green), deviation stretches (red) and a time scrubber. */
 export default function IncidentMap({ config, route, point, replay, landmarks, raisedAt, nearby = [] }: {
   config: MapClientConfig; route: LngLat[]; point: LngLat | null; replay: ReplayData | null; raisedAt: number;
-  landmarks: { id: string; name: string; lon: number; lat: number }[];
+  landmarks: { id: string; name: string; lon: number; lat: number; kind?: string }[];
   nearby?: { id: string; name: string; lon: number; lat: number }[];
 }) {
   const frames = replay?.frames ?? [];
@@ -36,7 +37,7 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
       <MapView config={config} fitTo={fit} data={{
         routes: route.length ? [{ id: "r", path: route }] : [], lines,
         points: [
-          ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const })),
+          ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const, color: LANDMARK_ICON[isLandmarkKind(l.kind) ? l.kind : "other"].color })),
           ...nearby.map((n) => ({ id: `n-${n.id}`, lon: n.lon, lat: n.lat, label: n.name, kind: "nearby" as const })),
           ...(point ? [{ id: "i", lon: point[0], lat: point[1], label: "Alert", kind: "incident" as const }] : []),
           ...(f ? [{ id: "replay", lon: f.lon, lat: f.lat, label: "Vehicle", kind: "replay" as const }] : []),

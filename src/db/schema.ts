@@ -2,8 +2,8 @@ import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, dou
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
-export const tenantType = pgEnum("tenant_type", ["platform", "company", "park", "fleet", "agency"]);
-export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"]);
+export const tenantType = pgEnum("tenant_type", ["platform", "company", "park", "fleet", "agency", "ambulance"]);
+export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance", "ambulance"]);
 export const tripStatus = pgEnum("trip_status", ["scheduled", "boarding", "departed", "arrived", "cancelled"]);
 export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper", "breakdown", "accident", "missing_passenger", "overdue", "security", "other"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "confirmed", "false_alarm", "closed"]);
@@ -186,6 +186,8 @@ export const vehicles = pgTable("vehicles", {
   /** active | maintenance | decommissioned. Retired vehicles also have active=false. */
   fleetStatus: text("fleet_status").notNull().default("active"),
   active: boolean("active").notNull().default(true),
+  /** Private travellers' own cars: HMAC of the owner's phone (the vehicle sits in the "Private travellers" organisation). */
+  ownerPhoneHash: text("owner_phone_hash"),
 }, (t) => [uniqueIndex("vehicle_plate").on(t.tenantId, t.plate)]);
 
 export const devices = pgTable("devices", {
@@ -254,6 +256,8 @@ export const trips = pgTable("trips", {
   manifestSha256: text("manifest_sha256"),
   arrivedBy: text("arrived_by"),
   missingCheckedAt: timestamp("missing_checked_at", { withTimezone: true }),
+  /** operator (a park/operator departure) | private (a traveller's own car, tracked from the passenger app). */
+  kind: text("kind").notNull().default("operator"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("trips_status").on(t.status), index("trips_scheduled_at").on(t.scheduledAt), uniqueIndex("trips_schedule_day").on(t.scheduleId, t.serviceDate)]);
 
@@ -470,7 +474,29 @@ export const landmarks = pgTable("landmarks", {
   isDemo: boolean("is_demo").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("landmarks_kind").on(t.kind, t.active)]);
+  /** approved (shown on alerts when active) | pending (imported, waiting in the review queue) | rejected (kept so re-imports skip it). */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  /** OpenStreetMap element, e.g. "node/123456" (imports are idempotent on it). */
+  osmId: text("osm_id"),
+  /** Other registries, e.g. "nhfr:24/01/1/1/1/0001" from a Nigeria Health Facility Registry CSV. */
+  externalId: text("external_id"),
+  /** Hospitals: general | teaching | fmc | private | phc | clinic | unknown. */
+  level: text("level"),
+  lga: text("lga"),
+  /** Name exactly as the source had it (the shown name may be a cleaned suggestion). */
+  originalName: text("original_name"),
+  tags: jsonb("tags").$type<Record<string, string>>(),
+  /** Clean-up suggestion (AI or rules): { by, name, level, phones, duplicateOf, notes }. Suggest-only; the admin decides. */
+  suggestion: jsonb("suggestion").$type<FacilitySuggestion>(),
+  highwayDistanceM: integer("highway_distance_m"),
+  highwayName: text("highway_name"),
+  duplicateOf: uuid("duplicate_of"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  rejectReason: text("reject_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("landmarks_kind").on(t.kind, t.active), uniqueIndex("landmarks_osm_id").on(t.osmId), uniqueIndex("landmarks_external_id").on(t.externalId), index("landmarks_review").on(t.reviewStatus, t.kind)]);
+export type FacilitySuggestion = { by: "ai" | "rules"; model?: string | null; name: string; level: string; phones: string[]; duplicateOf?: string | null; notes?: string | null };
 
 
 /** Control-room messages to drivers, and their replies. One row per recipient so each has its own read receipt. */
@@ -554,14 +580,28 @@ export const dispatches = pgTable("dispatches", {
   incidentId: uuid("incident_id").notNull().references(() => incidents.id, { onDelete: "cascade" }),
   agencyTenantId: uuid("agency_tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   unit: text("unit").notNull(),
-  /** dispatched | on_scene | cleared */
+  /** Agencies: dispatched | on_scene | cleared. Ambulances: requested | accepted | declined | en_route | on_scene | transporting | done | cancelled. */
   status: text("status").notNull().default("dispatched"),
   etaMin: integer("eta_min"),
   notes: text("notes"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("dispatches_incident").on(t.incidentId)]);
+  /** agency | ambulance */
+  kind: text("kind").notNull().default("agency"),
+  providerId: uuid("provider_id").references((): AnyPgColumn => ambulanceProviders.id, { onDelete: "set null" }),
+  responderUserId: uuid("responder_user_id").references(() => users.id, { onDelete: "set null" }),
+  hospitalLandmarkId: uuid("hospital_landmark_id").references(() => landmarks.id, { onDelete: "set null" }),
+  hospitalName: text("hospital_name"),
+  distanceM: integer("distance_m"),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  declinedAt: timestamp("declined_at", { withTimezone: true }),
+  declineReason: text("decline_reason"),
+  lastLat: doublePrecision("last_lat"),
+  lastLon: doublePrecision("last_lon"),
+  lastFixAt: timestamp("last_fix_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, (t) => [index("dispatches_incident").on(t.incidentId), index("dispatches_provider").on(t.providerId, t.status)]);
 
 /** Online seat bookings. A held seat blocks the seat until hold_expires_at; payment confirms it and adds the passenger to the manifest. */
 export const bookings = pgTable("bookings", {
@@ -810,8 +850,8 @@ export const aiChatSessions = pgTable("ai_chat_sessions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("ai_chat_sessions_user").on(t.userId, t.updatedAt)]);
 export type CopilotLink = { href: string; label: string };
-export type CopilotResult = { tool: string; title: string; summary: string; total: number; columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: CopilotLink | null };
-export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; steps?: string[]; refused?: boolean };
+export type CopilotResult = { tool: string; title: string; summary: string; total: number; columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: CopilotLink | null; kind?: "metric" | "list" | "error"; partial?: boolean; spec?: unknown; bars?: number[] };
+export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; more?: CopilotResult[]; steps?: string[]; refused?: boolean };
 
 export const aiImages = pgTable("ai_images", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -820,6 +860,105 @@ export const aiImages = pgTable("ai_images", {
   dataEnc: text("data_enc").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ---------------- Highway care (migration 0010): private trips, ambulance providers ---------------- */
+
+/** A private traveller (signed in with a phone code). Keyed by the phone HMAC; every personal field is AES-GCM encrypted. */
+export const privateTravellers = pgTable("private_travellers", {
+  phoneHash: text("phone_hash").primaryKey(),
+  nameEnc: text("name_enc").notNull(),
+  phoneEnc: text("phone_enc").notNull(),
+  ninEnc: text("nin_enc"),
+  ninHash: text("nin_hash"),
+  nokNameEnc: text("nok_name_enc"),
+  nokPhoneEnc: text("nok_phone_enc"),
+  nokRelationship: text("nok_relationship"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** People who usually travel with a private traveller. Copied into the trip's manifest (passengers) when a trip starts. */
+export const privateCompanions = pgTable("private_companions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  phoneHash: text("phone_hash").notNull(),
+  nameEnc: text("name_enc").notNull(),
+  nokNameEnc: text("nok_name_enc"),
+  nokPhoneEnc: text("nok_phone_enc"),
+  relationship: text("relationship"),
+  ageBand: text("age_band").notNull().default("adult"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("private_companions_owner").on(t.phoneHash)]);
+
+/** Extra facts for a private trip (trips.kind = private): where to, when expected, check-ins and the next-of-kin share link. */
+export const privateTrips = pgTable("private_trips", {
+  tripId: uuid("trip_id").primaryKey().references(() => trips.id, { onDelete: "cascade" }),
+  phoneHash: text("phone_hash").notNull(),
+  originState: text("origin_state"),
+  originLga: text("origin_lga"),
+  originLabel: text("origin_label").notNull(),
+  destState: text("dest_state"),
+  destLga: text("dest_lga"),
+  destLabel: text("dest_label").notNull(),
+  destLat: doublePrecision("dest_lat").notNull(),
+  destLon: doublePrecision("dest_lon").notNull(),
+  expectedArrivalAt: timestamp("expected_arrival_at", { withTimezone: true }).notNull(),
+  checkinEveryMin: integer("checkin_every_min").notNull().default(60),
+  lastCheckinAt: timestamp("last_checkin_at", { withTimezone: true }),
+  checkinPromptedAt: timestamp("checkin_prompted_at", { withTimezone: true }),
+  shareTokenHash: text("share_token_hash"),
+  shareExpiresAt: timestamp("share_expires_at", { withTimezone: true }),
+  overdueRaisedAt: timestamp("overdue_raised_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("private_trips_owner").on(t.phoneHash, t.createdAt), uniqueIndex("private_trips_share").on(t.shareTokenHash)]);
+
+export type AmbulanceChecks = Record<string, { at: string; by: string | null; note?: string | null }>;
+/** Ambulance services that onboarded themselves at /ambulance/join. Verified ones get an "ambulance" organisation and role. */
+export const ambulanceProviders = pgTable("ambulance_providers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  orgName: text("org_name").notNull(),
+  /** government | private */
+  providerType: text("provider_type").notNull(),
+  contactName: text("contact_name").notNull(),
+  contactEmail: text("contact_email").notNull(),
+  phones: jsonb("phones").$type<string[]>().notNull().default([]),
+  baseState: text("base_state").notNull(),
+  baseLga: text("base_lga"),
+  baseAddress: text("base_address"),
+  baseLat: doublePrecision("base_lat").notNull(),
+  baseLon: doublePrecision("base_lon").notNull(),
+  routeIds: jsonb("route_ids").$type<string[]>().notNull().default([]),
+  corridorIds: jsonb("corridor_ids").$type<string[]>().notNull().default([]),
+  highways: text("highways"),
+  coverageKm: integer("coverage_km").notNull().default(50),
+  units: integer("units").notNull().default(1),
+  is24h: boolean("is_24h").notNull().default(true),
+  hours: text("hours"),
+  licenceNo: text("licence_no"),
+  /** pending | verified | rejected | suspended */
+  status: text("status").notNull().default("pending"),
+  checks: jsonb("checks").$type<AmbulanceChecks>().notNull().default({}),
+  available: boolean("available").notNull().default(true),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  rejectReason: text("reject_reason"),
+  isDemo: boolean("is_demo").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ambulance_providers_status").on(t.status, t.available), uniqueIndex("ambulance_providers_tenant").on(t.tenantId)]);
+
+/** Licence and supporting documents uploaded with an ambulance application. AES-GCM encrypted; super admin download only. */
+export const ambulanceDocuments = pgTable("ambulance_documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  providerId: uuid("provider_id").notNull().references(() => ambulanceProviders.id, { onDelete: "cascade" }),
+  label: text("label").notNull().default("licence"),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  dataEnc: bytea("data_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ambulance_documents_provider").on(t.providerId)]);
 
 export type Booking = typeof bookings.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
@@ -839,3 +978,6 @@ export type TravelReport = typeof travelReports.$inferSelect;
 export type FieldReport = typeof fieldReports.$inferSelect;
 export type MovementAdvisory = typeof movementAdvisories.$inferSelect;
 export type HotspotSuggestion = typeof hotspotSuggestions.$inferSelect;
+export type AmbulanceProvider = typeof ambulanceProviders.$inferSelect;
+export type PrivateTrip = typeof privateTrips.$inferSelect;
+export type Dispatch = typeof dispatches.$inferSelect;

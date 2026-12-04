@@ -26,7 +26,7 @@ export async function savePark(id: string | null, _: ActionResult, fd: FormData)
   if (op) {
     if (!(isSuper(v) || isCentral(v) || tenantIdsWith(v, ["owner_admin"]).includes(op))) return { error: "Not allowed for that operator." };
     tenantId = op;
-  } else if (!(isSuper(v) || isCentral(v))) return { error: "Operator parks need an operator. Platform-wide parks are added by the platform admin." };
+  } else if (!(isSuper(v) || isCentral(v))) return { error: "Choose an operator." };
   const authRaw = String(fd.get("authorityTenantId") ?? "");
   let authorityTenantId: string | null | undefined = undefined;
   if (isSuper(v) || isCentral(v)) {

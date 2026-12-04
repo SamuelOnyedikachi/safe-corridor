@@ -10,10 +10,10 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
     const pos = await new Promise<GeolocationPosition | null>((res) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 5000 }) : res(null));
     const r = await fetch("/api/ticket/sos", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pid, t, lat: pos?.coords.latitude ?? null, lon: pos?.coords.longitude ?? null }) });
     const j = await r.json();
-    if (r.ok) { setState("sent"); setMsg(`Silent alert sent. Reference ${j.ref}. The control room is checking. Stay calm and keep your phone hidden.`); }
+    if (r.ok) { setState("sent"); setMsg(`Silent alert sent. Reference ${j.ref}.`); }
     else { setState("error"); setMsg(j.error ?? "Could not send. Call 112."); }
   };
-  if (!live) return <p className="text-center text-xs text-snow/50">The SOS button works while the trip is on the road.</p>;
+  if (!live) return <p className="text-center text-xs text-snow/50">SOS works once the trip departs.</p>;
   return (
     <div className="text-center">
       <button

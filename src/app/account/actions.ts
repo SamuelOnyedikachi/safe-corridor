@@ -29,7 +29,7 @@ export async function changePassword(_: ActionResult, fd: FormData): Promise<Act
   const dest = String(fd.get("dest") ?? "");
   const to = safeNext(dest, "");
   if (v.user.mustChangePassword && to && !to.startsWith("/account")) redirect(to);
-  return { ok: "Password changed. Your other sessions were signed out." };
+  return { ok: "Password changed." };
 }
 
 export async function updateProfile(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -68,7 +68,7 @@ export async function startTwoFactor(_: ActionResult, __: FormData): Promise<Act
   if (v.user.totpEnabledAt) return { error: "Two-step sign-in is already on." };
   await db.update(schema.users).set({ totpPendingEnc: encrypt(newTotpSecret()) }).where(eq(schema.users.id, v.user.id));
   revalidatePath("/account");
-  return { ok: "Scan the code with your authenticator app." };
+  return { ok: "Scan the code." };
 }
 
 export async function cancelTwoFactorSetup(_: ActionResult, __: FormData): Promise<ActionResult> {
@@ -86,13 +86,13 @@ export async function confirmTwoFactor(_: ActionResult, fd: FormData): Promise<A
   if (!v.user.totpPendingEnc) return { error: "Start the set-up first." };
   const secret = decrypt(v.user.totpPendingEnc);
   const step = verifyTotp(secret, String(fd.get("code") ?? ""), null);
-  if (step == null) return { error: "That code is not right. Check the phone's clock and try the newest code." };
+  if (step == null) return { error: "Wrong code. Use the newest one." };
   const codes = newRecoveryCodes();
   await db.update(schema.users).set({ totpSecretEnc: v.user.totpPendingEnc, totpPendingEnc: null, totpEnabledAt: new Date(), totpLastStep: step, totpRecovery: codes.map(recoveryHash) }).where(eq(schema.users.id, v.user.id));
   await revokeSessions(v.user.id, (await currentToken()) ?? undefined);
   await audit(v.user.id, "2fa_enable", "user", v.user.id, "other sessions signed out", await clientIp());
   // No revalidate here: the page would re-render into the "on" state and drop the one-time codes before they are read.
-  return { ok: "Two-step sign-in is on.", secret: codes.join("\n"), secretLabel: "Recovery codes. Each works once if you lose your phone. Print them or keep them somewhere safe. They are not shown again." };
+  return { ok: "Two-step sign-in is on.", secret: codes.join("\n"), secretLabel: "Recovery codes, shown once. Keep them safe." };
 }
 
 export async function newRecoveryCodesAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -104,13 +104,13 @@ export async function newRecoveryCodesAction(_: ActionResult, fd: FormData): Pro
   const codes = newRecoveryCodes();
   await db.update(schema.users).set({ totpRecovery: codes.map(recoveryHash), totpLastStep: ok.step }).where(eq(schema.users.id, v.user.id));
   await audit(v.user.id, "2fa_recovery_codes", "user", v.user.id, "new recovery codes", await clientIp());
-  return { ok: "New recovery codes. The old ones no longer work.", secret: codes.join("\n"), secretLabel: "Shown once. Print them or keep them somewhere safe." };
+  return { ok: "New recovery codes issued.", secret: codes.join("\n"), secretLabel: "Shown once. Print them or keep them somewhere safe." };
 }
 
 export async function disableTwoFactor(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const v = await getViewer();
   if (!v || !v.user.totpEnabledAt) return { error: "Two-step sign-in is off." };
-  if ((await getSettings()).require2fa && needs2fa(v)) return { error: "Two-step sign-in is required for your role. To move it to a new phone, set up again after the super admin resets it, or keep using this one." };
+  if ((await getSettings()).require2fa && needs2fa(v)) return { error: "Two-step sign-in is required for your role." };
   if (!allow(`totp-off:${v.user.id}`, 6, 10 * 60_000)) return { error: "Too many attempts. Wait 10 minutes." };
   if (!(await verifyPassword(v.user.passwordHash, String(fd.get("password") ?? "")))) return { error: "Your password is wrong." };
   const ok = await checkSecondFactor(v.user, String(fd.get("code") ?? ""));

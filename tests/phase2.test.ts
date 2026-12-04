@@ -147,7 +147,7 @@ describe("advisory shapes and landmark imports", () => {
   it("parses CSV and GeoJSON landmark files and skips bad rows", () => {
     const csv = 'name,amenity,lat,lon,state\n"Police, Lokoja",police,7.80,6.74,Kogi\nClinic,clinic,7.81,6.75,\nNowhere,police,51.5,-0.1,\nNo type,,7.8,6.7,';
     const r = parseLandmarks(csv);
-    expect(r.rows.map((x) => x.kind)).toEqual(["police", "hospital"]); expect(r.rows[0].name).toBe("Police, Lokoja"); expect(r.skipped).toBe(2);
+    expect(r.rows.map((x) => x.kind)).toEqual(["police", "health"]); expect(r.rows[0].name).toBe("Police, Lokoja"); expect(r.skipped).toBe(2);
     const g = parseLandmarks(JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [6.74, 7.8] }, properties: { name: "Fuel X", amenity: "fuel" } }] }));
     expect(g.rows[0]).toMatchObject({ kind: "fuel", lat: 7.8, lon: 6.74 });
     expect(() => parseLandmarks("a,b\n1,2")).toThrow(/name, lat and lon/);
@@ -160,7 +160,7 @@ describe("advisories and landmarks in the database", () => {
     await migrate(drizzle(sql), { migrationsFolder: "drizzle" });
     await db.execute(rawSql`truncate advisories, landmarks restart identity cascade`);
   });
-  afterAll(async () => { await db.execute(rawSql`truncate advisories, landmarks`); await sql.end(); });
+  afterAll(async () => { await db.execute(rawSql`truncate advisories, landmarks cascade`); await sql.end(); });
 
   it("shows live advisories to the public coarsely, hides staff-only and expired ones", async () => {
     const shapes = cleanShapes({ type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: [[6.73, 7.79], [6.75, 7.81]] }, properties: {} }] })!;

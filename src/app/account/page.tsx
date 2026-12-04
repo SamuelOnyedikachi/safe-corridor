@@ -2,6 +2,7 @@ import { count, eq, and, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getViewer } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { AdminPage, Panel, Field, Badge, ROLE_LABEL, fmtWat } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { cancelTwoFactorSetup, changePassword, disableTwoFactor, newRecoveryCodesAction, signOutOthers, startTwoFactor, updateProfile } from "./actions";
@@ -29,16 +30,16 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const required = (await getSettings()).require2fa && needs2fa(v);
   return (
     <AdminPage v={v} active="/account" title="My account" actions={
-      <form id="sign-out" data-k="Sign out" action={logout}><button className="btn btn-ghost btn-sm" data-testid="sign-out"><LogOut className="h-4 w-4" />Sign out</button></form>
-    } subtitle={<>@{u.username} · {v.isSuperAdmin ? "Super admin" : v.memberships.map((m) => `${ROLE_LABEL[m.role]} at ${m.tenantName}`).join(" · ") || "No roles"}</>}>
+      <div className="flex items-center gap-2"><Link href="/docs" className="btn btn-ghost btn-sm" data-testid="docs-link">Docs</Link><form id="sign-out" data-k="Sign out" action={logout}><button className="btn btn-ghost btn-sm" data-testid="sign-out"><LogOut className="h-4 w-4" />Sign out</button></form></div>
+    }>
       {force === "2fa" && !u.totpEnabledAt && !mustChange && (
-        <div className="rounded-xl bg-amber/15 p-4 text-sm text-amber ring-1 ring-amber/30">Two-step sign-in is required for your role. Set it up below to continue.</div>
+        <div className="rounded-xl bg-amber/15 p-4 text-sm text-amber ring-1 ring-amber/30">Two-step sign-in is required. Set it up below.</div>
       )}
       {(mustChange || force === "password") && (
-        <div className="rounded-xl bg-amber/15 p-4 text-sm text-amber ring-1 ring-amber/30">You are using a temporary password. Choose your own password to continue.</div>
+        <div className="rounded-xl bg-amber/15 p-4 text-sm text-amber ring-1 ring-amber/30">Choose a new password to continue.</div>
       )}
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Change password" hint="At least 10 characters. Other devices are signed out.">
+        <Panel title="Change password">
           <ActionForm action={changePassword} resetOnOk className="grid gap-3">
             <input type="hidden" name="dest" value={next ?? ""} />
             <Field label={mustChange ? "Temporary password" : "Current password"}><input name="current" type="password" autoComplete="current-password" required className="dark-field" /></Field>
@@ -46,7 +47,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <Field label="New password again"><input name="again" type="password" autoComplete="new-password" minLength={10} required className="dark-field" /></Field>
             <div><button className="btn btn-mint btn-sm">Change password</button></div>
           </ActionForm>
-          <p className="mt-3 text-xs text-snow/40">Last changed {fmtWat(u.passwordChangedAt)}{u.passwordChangedAt ? " WAT" : ""}.</p>
+          <p className="mt-3 text-xs text-snow/40">Last changed {fmtWat(u.passwordChangedAt)}</p>
         </Panel>
         {!mustChange && (
           <Panel title="Profile">
@@ -58,13 +59,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </Panel>
         )}
         {!mustChange && (
-          <Panel title="Devices" hint={`${sessions} active session${sessions === 1 ? "" : "s"}, including this one`}>
-            <ActionForm action={signOutOthers} className="flex items-center gap-3"><button className="btn btn-ghost btn-sm">Sign out other devices</button><span className="text-xs text-snow/45">Sessions last 12 hours.</span></ActionForm>
-            <p className="mt-3 text-xs text-snow/45">Last sign-in {fmtWat(u.lastLoginAt)} WAT. {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}</p>
+          <Panel title="Devices" hint={`${sessions} active`}>
+            <ActionForm action={signOutOthers} className="flex items-center gap-3"><button className="btn btn-ghost btn-sm">Sign out other devices</button></ActionForm>
+            <p className="mt-3 text-xs text-snow/45">Last sign-in {fmtWat(u.lastLoginAt)} {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}</p>
           </Panel>
         )}
         {!mustChange && (
-          <Panel title="Appearance" hint="The map style also sets the site theme: Night is dark, Day and OSM are light.">
+          <Panel title="Appearance">
             <Appearance />
           </Panel>
         )}
@@ -80,8 +81,8 @@ async function TwoFactorPanel({ u, account, required, force, next }: { u: typeof
   const qr = pending ? await QRCode.toDataURL(otpauthUrl(pending, account), { margin: 1, width: 200, color: { dark: "#0B1426", light: "#FFFFFF" } }) : null;
   return (
     <Panel title="Two-step sign-in" className={force ? "ring-2 ring-amber/60" : ""} right={u.totpEnabledAt ? <Badge tone="ok">On</Badge> : <Badge tone={required ? "warn" : "mute"}>{required ? "Required" : "Off"}</Badge>}
-      hint={u.totpEnabledAt ? `On since ${fmtWat(u.totpEnabledAt)} WAT. ${u.totpRecovery?.length ?? 0} recovery codes left.` : "After your password, enter a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy)."}>
-      {force && !u.totpEnabledAt && <p className="mb-3 rounded-lg bg-amber/15 px-3 py-2 text-sm text-amber">Your role needs two-step sign-in. Set it up to continue.</p>}
+      hint={u.totpEnabledAt ? `Since ${fmtWat(u.totpEnabledAt)} · ${u.totpRecovery?.length ?? 0} recovery codes left` : undefined}
+      info={{ text: "A 6-digit code from an authenticator app is asked after your password. Keep your recovery codes safe.", doc: "account-security#two-step" }}>
       {u.totpEnabledAt ? (
         <div className="space-y-4">
           <ActionForm action={newRecoveryCodesAction} className="flex flex-wrap items-end gap-2">
@@ -103,9 +104,9 @@ async function TwoFactorPanel({ u, account, required, force, next }: { u: typeof
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr!} alt="QR code for your authenticator app" width={200} height={200} className="rounded-lg" />
           <div className="space-y-3">
-            <p className="text-sm text-snow/70">1. In your authenticator app, add an account and scan this code.</p>
-            <p className="text-xs text-snow/50">Cannot scan? Enter this key: <code className="select-all break-all rounded bg-fg/5 px-1.5 py-0.5 font-mono text-snow">{pending.match(/.{1,4}/g)!.join(" ")}</code></p>
-            <p className="text-sm text-snow/70">2. Enter the 6-digit code it shows.</p>
+            <p className="text-sm text-snow/70">1. Scan this code in your authenticator app.</p>
+            <p className="text-xs text-snow/50">Or enter this key: <code className="select-all break-all rounded bg-fg/5 px-1.5 py-0.5 font-mono text-snow">{pending.match(/.{1,4}/g)!.join(" ")}</code></p>
+            <p className="text-sm text-snow/70">2. Enter the 6-digit code.</p>
             <TwoFactorConfirm next={force ? next : null} />
             <ActionForm action={cancelTwoFactorSetup} compact><button className="text-xs text-snow/50 underline">Cancel set-up</button></ActionForm>
           </div>

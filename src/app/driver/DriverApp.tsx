@@ -87,7 +87,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     if (r.ok) { setPanic("idle"); setPin(""); setPinMsg(j.message); } else setPinMsg(j.error);
   };
 
-  if (!trip) return <div className="p-6 text-center">{alerts.map((a) => <div key={a.id} data-testid="proximity-banner" className="mb-4 rounded-xl bg-alert p-4 text-left text-white"><p className="text-sm font-semibold">{a.body}</p><button onClick={() => ack(a.id)} className="btn mt-2 w-full bg-white text-alert">Acknowledge</button></div>)}<h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-snow/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
+  if (!trip) return <div className="p-6 text-center">{alerts.map((a) => <div key={a.id} data-testid="proximity-banner" className="mb-4 rounded-xl bg-alert p-4 text-left text-white"><p className="text-sm font-semibold">{a.body}</p><button onClick={() => ack(a.id)} className="btn mt-2 w-full bg-white text-alert">Acknowledge</button></div>)}<h1 className="text-xl font-semibold">No trip assigned</h1></div>;
   return (
     <div className="flex flex-1 flex-col">
       {alerts.length > 0 && (
@@ -148,7 +148,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
             <button type="button" className="btn btn-ink btn-sm" disabled={!reply.trim()} onClick={sendReply}>Send</button>
           </div>
         </div>
-        <p className="text-center text-xs text-snow/50">Under threat? Enter your duress PIN on the cancel screen. It looks like a normal cancel.</p>
+        <p className="text-center text-xs text-snow/50">Under threat? Use your duress PIN to cancel.</p>
       </div>
     </div>
   );

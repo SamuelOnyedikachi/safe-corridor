@@ -24,7 +24,7 @@ export function Appearance() {
         ))}
       </div>
       <label className="flex items-center justify-between gap-3 rounded-xl bg-fg/5 px-3 py-2.5 text-sm ring-1 ring-line">
-        <span>Realistic map markers<span className="block text-[11px] text-snow/50">Vehicle and building icons instead of dots and arrows (control room maps).</span></span>
+        <span>Realistic map markers</span>
         <input type="checkbox" checked={p.markers === "realistic"} onChange={(e) => setMarkers(e.target.checked ? "realistic" : "symbol")} className="h-4 w-4 accent-[var(--color-mint)]" />
       </label>
     </div>

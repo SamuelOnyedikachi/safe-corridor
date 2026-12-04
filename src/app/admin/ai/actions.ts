@@ -41,7 +41,7 @@ export async function saveAiSettingsAction(_: ActionResult, fd: FormData): Promi
   const off = AI_FEATURE_KEYS.filter((k) => !next.features[k]);
   await audit(v.user.id, "ai_settings", "platform", "ai", `off: ${off.join(",") || "none"}; keepIdImages=${next.keepIdImages}`, await clientIp());
   revalidatePath("/admin/ai");
-  return { ok: "AI settings saved. Workers pick them up within a minute." };
+  return { ok: "Saved." };
 }
 
 /* ---------------- Control room: field reports ---------------- */
@@ -74,7 +74,7 @@ export async function generateBriefAction(incidentId: string, _: ActionResult): 
   const { generateBrief } = await import("@/lib/ai/brief");
   const r = await generateBrief(incidentId, { userId: v.user.id, key: `u:${v.user.id}`, kind: "staff" });
   revalidatePath(`/incidents/${incidentId}`);
-  return r.ok ? { ok: "Draft ready. Check and edit it before publishing." } : fail(r.error);
+  return r.ok ? { ok: "Draft ready." } : fail(r.error);
 }
 
 export async function publishBriefAction(incidentId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {

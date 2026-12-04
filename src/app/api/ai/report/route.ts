@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const d = c.staff ? await driverContext() : null;
   if (d) {
     const out = await createFieldReport({ source: "driver", via, text, tripId: d.trip?.id ?? null, tenantId: d.trip?.tenantId ?? d.driver?.tenantId ?? null, reporterUserId: d.v.user.id, lang }, c.actor);
-    return NextResponse.json({ ok: true, id: out.id, message: "Sent to the control room. They will call you if needed." });
+    return NextResponse.json({ ok: true, id: out.id, message: "Sent to the control room." });
   }
   if (c.staff) return jsonError("Staff log incidents from the incident form.", 403);
   if (!c.phoneHash) return jsonError("Sign in with your phone first.", 401);

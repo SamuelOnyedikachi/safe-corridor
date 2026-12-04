@@ -11,7 +11,9 @@ export const isCorridorAdmin = (v: Viewer | null) => !!v && (v.isSuperAdmin || v
 export const isOperator = (v: Viewer | null, tenantId?: string) => !!v && (v.isSuperAdmin || v.memberships.some((m) => OPERATOR_ROLES.includes(m.role) && (!tenantId || m.tenantId === tenantId)));
 export const isClerkFor = (v: Viewer | null, tenantId: string) => !!v && (v.isSuperAdmin || v.memberships.some((m) => ["park_clerk", "owner_admin"].includes(m.role) && m.tenantId === tenantId));
 export const agencyIds = (v: Viewer) => tenantIdsWith(v, ["agency_officer"]);
-export const isStaff = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver"));
+/** Staff: any role except drivers and ambulance crews (they only use their own apps, never staff views or data). */
+export const isStaff = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver" && m.role !== "ambulance"));
+export const isAmbulanceCrew = (v: Viewer | null) => !!v && v.memberships.some((m) => m.role === "ambulance");
 
 /**
  * Who may open full passenger details for a trip. Agencies need a grant (incident handoff).
@@ -38,6 +40,7 @@ export function homeFor(v: Viewer): string {
   if (roles.has("park_manager")) return "/app/park";
   if (roles.has("finance")) return "/finance";
   if (roles.has("driver")) return "/driver";
+  if (roles.has("ambulance")) return "/app/ambulance";
   if (roles.has("corridor_admin")) return "/admin/corridors";
   return "/";
 }
@@ -53,7 +56,7 @@ export const isAgency = (v: Viewer | null) => !!v && v.memberships.some((m) => m
 
 /* ---------- Admin scoping (organisations and staff) ---------- */
 
-export type TenantType = "platform" | "company" | "park" | "fleet" | "agency";
+export type TenantType = "platform" | "company" | "park" | "fleet" | "agency" | "ambulance";
 /** Which roles make sense on which kind of organisation. */
 export const ROLES_FOR_TYPE: Record<TenantType, Role[]> = {
   platform: ["central_operator", "corridor_admin", "finance"],
@@ -61,6 +64,7 @@ export const ROLES_FOR_TYPE: Record<TenantType, Role[]> = {
   park: ["owner_admin", "control_operator", "park_clerk", "driver", "park_manager"],
   fleet: ["owner_admin", "control_operator", "park_clerk", "driver"],
   agency: ["agency_officer"],
+  ambulance: ["ambulance"],
 };
 /** Roles an operator's own admin may hand out inside their organisation. Drivers are added on the Fleet page (they need PINs). */
 export const OWNER_ASSIGNABLE: Role[] = ["owner_admin", "control_operator", "park_clerk", "park_manager"];
@@ -98,5 +102,5 @@ export const needs2fa = (v: Viewer) => v.isSuperAdmin || v.memberships.some((m) 
 /** Plain role names (shared by server code; the admin UI has its own copy for display). */
 export const ROLE_LABEL_PLAIN: Record<string, string> = {
   owner_admin: "Operator admin", control_operator: "Control operator", park_clerk: "Park clerk", driver: "Driver",
-  agency_officer: "Agency officer", central_operator: "Central 24/7", corridor_admin: "Corridor admin", park_manager: "Destination park manager", finance: "Finance",
+  agency_officer: "Agency officer", central_operator: "Central 24/7", corridor_admin: "Corridor admin", park_manager: "Destination park manager", finance: "Finance", ambulance: "Ambulance crew",
 };

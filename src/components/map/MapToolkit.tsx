@@ -34,15 +34,15 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: "measure-area", label: "Measure area", key: "A", icon: <><rect x="4" y="4" width="16" height="16" rx="1" strokeDasharray="3 2" /><path d="M9 12h6" /></> },
 ];
 const HINT: Record<Tool, string> = {
-  select: "Click a shape to select it. Drag a white handle to move a point, drag a small handle to add one. Delete removes.",
-  line: "Click to add points. Double-click or Enter to finish, Esc to cancel, Backspace removes the last point.",
-  circle: "Press on the centre and drag out to the radius, then release. Edit later with the centre (move) and edge (radius) handles.",
-  polygon: "Click to add corners. Double-click or Enter to close the shape.",
-  freehand: "Hold the mouse button and draw. Release to finish.",
-  text: "Type the label below, then click the map to place it.",
-  marker: "Pick fence, barricade or pin below, then click the map.",
-  measure: "Click points along the way. Double-click to finish. Esc clears.",
-  "measure-area": "Click the corners of the area. Double-click to finish. Esc clears.",
+  select: "Select a shape, drag its handles. Delete removes.",
+  line: "Click points · Enter to finish · Esc cancels",
+  circle: "Drag from the centre to the radius",
+  polygon: "Click corners · Enter to close",
+  freehand: "Hold and draw",
+  text: "Type a label, then click the map",
+  marker: "Pick a marker, then click the map",
+  measure: "Click points · Double-click to finish",
+  "measure-area": "Click corners · Double-click to finish",
 };
 
 function markerIcon(kind: MarkerKind) {
@@ -83,6 +83,8 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   const [open, setOpen] = useState(initialOpen);
   const [msg, setMsg] = useState<string | null>(null);
   const [q, setQ] = useState(""); const [hits, setHits] = useState<{ id: string; label: string }[]>([]); const [townKm, setTownKm] = useState(5);
+  const [zones, setZones] = useState<{ id: string; name: string; state: string | null }[] | null>(null);
+  const loadZones = () => { if (!zones) { setZones([]); fetch("/api/areas?level=senatorial").then((r) => r.json()).then((j) => setZones(j.results ?? [])).catch(() => setZones(null)); } };
   const fileRef = useRef<HTMLInputElement>(null);
 
   const S = useRef({ h, tool, color, marker, label, selId, draft, measure }); S.current = { h, tool, color, marker, label, selId, draft, measure };
@@ -265,6 +267,8 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   }, [finishDraft, del, tools]);
 
   // ---- mark area, import, export ---------------------------------------------------------------
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) loadZones(); }, [open]);
   useEffect(() => {
     if (q.trim().length < 2) { setHits([]); return; }
     const ctl = new AbortController();
@@ -281,13 +285,13 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const a = await r.json() as { name: string; level: string; ring: LngLat[]; note: string | null };
     const f: TFeature = { id: newId(), kind: "polygon", coords: a.ring, color: S.current.color, text: a.name };
     set([...S.current.h.present, f]); setSelId(f.id); setTool("select"); setHits([]); setQ(""); fit(a.ring);
-    setMsg(`Marked ${a.name} (${a.level === "lga" ? "LGA" : a.level}). ${a.note ?? "Boundary from OCHA COD-AB (CC BY-IGO), simplified."}`);
+    setMsg(`Marked ${a.name} (${a.level === "lga" ? "LGA" : a.level === "senatorial" ? "senatorial district" : a.level}). ${a.note ?? "OCHA COD-AB, CC BY-IGO"}`);
   };
   const importFile = async (file: File) => {
     try {
       if (file.size > 5_000_000) { setMsg("File is larger than 5 MB."); return; }
       const { features: fs, skipped } = fromGeoJSON(JSON.parse(await file.text()), S.current.color);
-      if (!fs.length) { setMsg("No lines, shapes or points found in that file."); return; }
+      if (!fs.length) { setMsg("Nothing found in that file."); return; }
       set([...S.current.h.present, ...fs]); fit(fs.flatMap((f) => f.coords));
       setMsg(`Imported ${fs.length} item${fs.length === 1 ? "" : "s"}${skipped ? `, skipped ${skipped}` : ""}.`);
     } catch { setMsg("That file is not valid GeoJSON."); }
@@ -382,8 +386,15 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
 
           <div className="mt-3">
             <div className="text-[11px] uppercase tracking-wide text-snow/45">Mark an area</div>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="State, LGA or town, e.g. Lokoja" className="dark-field mt-1" aria-label="Search area" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="State, senatorial district, LGA or town, e.g. Abia North" className="dark-field mt-1" aria-label="Search area" />
             {hits.length > 0 && <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg ring-1 ring-line">{hits.map((x) => <li key={x.id}><button onClick={() => markArea(x.id)} className="block w-full px-2.5 py-1.5 text-left text-[12.5px] hover:bg-fg/5">{x.label}</button></li>)}</ul>}
+            <select value="" onPointerDown={loadZones} onFocus={loadZones}
+              onChange={(e) => { if (e.target.value) markArea(e.target.value); }} className="dark-field mt-1" aria-label="Senatorial district" data-testid="senatorial-picker">
+              <option value="">Or pick a senatorial district (109)…</option>
+              {Object.entries((zones ?? []).reduce<Record<string, { id: string; name: string }[]>>((m, z) => { (m[z.state ?? "Other"] ??= []).push(z); return m; }, {})).map(([st, zs]) => (
+                <optgroup key={st} label={st}>{zs.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</optgroup>
+              ))}
+            </select>
             <label className="mt-1 flex items-center gap-2 text-[11px] text-snow/45">Town radius<input type="number" min={1} max={50} value={townKm} onChange={(e) => setTownKm(Math.min(50, Math.max(1, Number(e.target.value) || 5)))} className="dark-field !w-16 !py-0.5" />km</label>
           </div>
 

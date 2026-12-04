@@ -404,7 +404,7 @@ describe("end-to-end flow (DB): proximity, manifest seal, booking, settlement, i
     const b = await seedDemoAccounts(env);
     expect(b.trips.boarding).toBe(a.trips.boarding);
     const demo = await db.select().from(schema.users).where(eq(schema.users.isDemo, true));
-    expect(demo.length).toBe(17);
+    expect(demo.length).toBe(19);
     expect(demo.every((u) => u.email?.endsWith(".sc@collab.name.ng") && !u.mustChangePassword)).toBe(true);
     const { verifyPassword } = await import("@/lib/auth");
     expect(await verifyPassword(demo[0].passwordHash, env.DEMO_ACCOUNT_PASSWORD)).toBe(true);

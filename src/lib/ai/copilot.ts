@@ -1,8 +1,11 @@
 /**
  * Staff assistant (the floating overlay). It explains the platform, links to the right page section, and answers live data
- * questions by choosing ONE fixed read-only tool (copilotTools.ts), run with this user's own permissions. It never acts:
- * every change is made by a person on the linked page. Text is PII-masked before it is sent or stored; every model call and
- * every tool call is recorded in ai_calls (metadata only).
+ * questions like an analyst: counts, rankings, totals, averages, rates and trends are computed in SQL by query_metrics
+ * (metrics.ts / metricsQuery.ts) over every record the user may see, never by the model from a page of rows. The model
+ * plans up to three read-only tool calls (copilotTools.ts, run with this user's own permissions), then writes a short
+ * answer that leads with the name and the number; numbers it writes must appear in the tool results, otherwise the
+ * deterministic answer is used. It never acts: every change is made by a person on the linked page. Text is PII-masked
+ * before it is sent or stored; every model call and every tool call is recorded in ai_calls (metadata only).
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -14,10 +17,13 @@ import { isStaff, ROLE_LABEL_PLAIN } from "@/lib/permissions";
 import { aiOn, aiProviderName } from "./config";
 import { extractJson, logAiCall, runAi, type AiActor } from "./run";
 import { maskPii } from "./mask";
+import { docsFor } from "@/lib/docs";
 import { KNOWLEDGE, knowledgeFor, rankKnowledge, type KHit } from "./knowledge";
 import { retrieveKnowledge } from "./knowledge/embed";
-import { routeQuestion, safeLinks, titleFrom, TOOL_NAMES, type ToolCall, type ToolName } from "./copilotShared";
-import { runTool, TOOLS, toolsFor } from "./copilotTools";
+import { LIST_TOOLS, regionIn, routeQuestion, safeLinks, titleFrom, TOOL_NAMES, type ToolArgs, type ToolCall, type ToolName } from "./copilotShared";
+import { metricsCatalogFor, runTool, TOOLS, toolsFor, type ToolResult } from "./copilotTools";
+import { CATALOG, isAnalyticQuestion, normalizeSpec, numbersGrounded, parseAnalytic, type MetricSpec } from "./metrics";
+import { entitiesFor, operatorMentioned } from "./metricsQuery";
 
 export const canUseCopilot = (v: Viewer | null) => !!v && isStaff(v);
 
@@ -34,6 +40,11 @@ export function suggestionsFor(v: Viewer): string[] {
   const t = new Set(toolsFor(v).map((x) => x.name));
   const pages = new Set(allowedPages(v).map((p) => p.href));
   const out: string[] = [];
+  const e = new Set(entitiesFor(v));
+  if (e.has("vehicles")) out.push("Which operator has the largest fleet?");
+  if (e.has("incidents")) out.push("Incidents by type this month");
+  if (e.has("trips")) out.push("On-time rate by route this month");
+  if (e.has("settlements")) out.push("Total net payout this month");
   if (t.has("count_operators")) out.push("How many operators are in the north?");
   if (t.has("delayed_trips")) out.push("Show delayed trips today");
   if (t.has("list_incidents")) out.push("List open incidents this week");
@@ -41,22 +52,91 @@ export function suggestionsFor(v: Viewer): string[] {
   if (t.has("list_settlements")) out.push("Settlements this week");
   if (pages.has("/park")) out.push("How do I start a departure?");
   out.push("How do I change my password?");
-  return out.slice(0, 5);
+  return out.slice(0, 6);
 }
 
+const Call = z.object({ tool: z.enum(TOOL_NAMES), args: z.record(z.string(), z.unknown()).optional().catch(undefined) });
 const Model = z.object({
   tool: z.enum(TOOL_NAMES).optional().catch(undefined),
   args: z.record(z.string(), z.unknown()).optional().catch(undefined),
+  calls: z.array(z.unknown()).optional().catch(undefined),
   reply: z.string().nullable().optional().catch(null),
+  clarify: z.boolean().optional().catch(undefined),
   links: z.array(z.object({ href: z.string(), label: z.string().optional() })).optional().catch([]),
 });
+const MAX_CALLS = 3;
+
+/** The tool calls a model answer asks for (either {"tool","args"} or {"calls":[…]}), validated, at most three. */
+function callsOf(m: z.infer<typeof Model> | null): ToolCall[] {
+  if (!m) return [];
+  const raw = m.calls?.length ? m.calls : m.tool ? [{ tool: m.tool, args: m.args }] : [];
+  return raw.map((c) => Call.safeParse(c)).filter((c) => c.success).map((c) => ({ tool: c.data!.tool, args: (c.data!.args ?? {}) as ToolArgs })).slice(0, MAX_CALLS);
+}
+
+/** The last computed query in this chat, so "and the lowest?" or "what about last week?" can build on it. */
+function lastSpec(history: CopilotMessage[]): MetricSpec | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const r = history[i]!.result;
+    if (history[i]!.role === "assistant" && r?.kind === "metric" && r.spec) { const n = normalizeSpec(r.spec); return n.ok ? n.spec : null; }
+  }
+  return null;
+}
+
+/** Compact, masked view of tool results for the model's second pass (and the evidence numbers are checked against). */
+function resultsForModel(rs: ToolResult[]) {
+  return rs.map((r) => ({
+    tool: r.tool, kind: r.kind, title: r.title, answer: r.summary, columns: r.columns, rows: r.rows.slice(0, 10),
+    ...(r.kind === "list" ? { note: r.partial ? `PARTIAL: showing ${r.rows.length} of ${r.total} records. Do not total or rank from these rows.` : `All ${r.total} records.` } : { groups: r.total }),
+    link: r.link?.href,
+  }));
+}
+
+function systemPrompt(v: Viewer, allowed: { href: string; label: string }[], tools: { name: string; args: string; describe: string }[], catalog: string): string {
+  const dataTools = tools.filter((t) => t.name !== "query_metrics");
+  return [
+    "You are the Safe Corridor operations analyst and guide for staff of a Nigerian road-transport safety platform. You answer data questions with numbers computed by tools, and you explain where things are in the app.",
+    `This user's roles: ${rolesOf(v).join(", ")}. They can open only these pages: ${allowed.map((p) => `${p.label} (${p.href})`).join("; ")}.`,
+    "Never mention or link pages, data or features outside that list. If asked for something they cannot see or do, say so politely and say who could help.",
+    "You only read. You never change data; a person makes every change on the linked page.",
+    ...(tools.length ? [
+      "DATA RULES:",
+      "- Every number you give must come from a tool result. Never estimate, and never count or add up rows yourself.",
+      "- For questions with: how many, how much, number of, which/who/what … most, least, highest, lowest, largest, biggest, top, bottom, best, worst, busiest; total, sum, average, rate, percentage, share, trend, over time, per day/week/month, by <something>, compare, breakdown: call query_metrics. It computes over ALL matching records in the database.",
+      "- The list tools only return a short page of records (they say \"showing 10 of 130\"). Use them only when the person wants to see individual records, never to answer a count, ranking or total.",
+      "- \"Fleet\" means vehicles; \"operator\" or \"company\" means the transport operator; \"north\" means North-Central, North-East and North-West.",
+      "- Use sensible defaults instead of asking (period: last 30 days; top 5). Ask one short clarifying question only if two readings would give clearly different answers: {\"reply\": \"…?\", \"clarify\": true}.",
+      `- Up to ${MAX_CALLS} tool calls per turn: {"calls": [{"tool": "query_metrics", "args": {…}}, …]}. Use several when the question has several parts.`,
+      ...(catalog ? [
+        `query_metrics args: {"entity", "measure", "groupBy"?, "period"?, "order"?: "desc"|"asc", "limit"?: top-N, "compare"?: true (vs the previous period, without groupBy), "top"?: true (with a time groupBy, lead with the busiest bucket), "filters"?: {operator?, route?, status?, type?, severity?, region?, kind?, vehicle?}}. Entities this user may query:`,
+        catalog,
+        'Examples: "Which operator has the biggest fleet?" → {"calls":[{"tool":"query_metrics","args":{"entity":"vehicles","measure":"count","groupBy":"operator","order":"desc","limit":5}}]}',
+        '"Incidents per day this week" → {"calls":[{"tool":"query_metrics","args":{"entity":"incidents","measure":"count","groupBy":"day","period":"week"}}]}',
+        '"Which route had the worst on-time rate this month?" → {"calls":[{"tool":"query_metrics","args":{"entity":"trips","measure":"on_time_rate","groupBy":"route","order":"asc","period":"month"}}]}',
+        '"Passengers last week vs the week before" → {"calls":[{"tool":"query_metrics","args":{"entity":"trips","measure":"passengers","period":"week","compare":true}}]}',
+        '"How many vehicles does GUO have and how many incidents did they have this month?" → {"calls":[{"tool":"query_metrics","args":{"entity":"vehicles","measure":"count","filters":{"operator":"GUO"}}},{"tool":"query_metrics","args":{"entity":"incidents","measure":"count","period":"month","filters":{"operator":"GUO"}}}]}',
+      ] : []),
+      dataTools.length ? `Other tools (records, not totals): ${dataTools.map((t) => `${t.name} ${t.args}: ${t.describe}`).join(" | ")}.` : "",
+    ] : ["This user has no data tools."]),
+    'For questions about the app, answer {"reply": "1–3 short sentences", "links": [{"href": "/path#anchor", "label": "…"}]} using the site knowledge given. Answer with one JSON object only.',
+  ].filter(Boolean).join("\n");
+}
+
+const ANSWER_SYSTEM = [
+  "You are the Safe Corridor operations analyst. Write the final answer to the staff member's question from the tool results.",
+  "- First sentence: the direct answer, with the name and the number (e.g. \"GUO Transport has the largest fleet: 24 vehicles\").",
+  "- Then at most two short sentences of context: share of the total, the runner-up, the change, and the scope exactly as the result states it (e.g. \"across the operators you can see\", \"in the last 30 days\").",
+  "- Use only numbers that appear in the results. Do not repeat the whole table; the app shows it under your answer.",
+  "- A result marked PARTIAL is only a page of records: never total or rank from it.",
+  "- If the results do not answer the question, say what is missing in one sentence.",
+  'Return one JSON object: {"reply": "…", "links": [{"href": "/path#anchor", "label": "…"}]}. If you need one more computation first, return {"calls": [...]} instead (only once).',
+].join("\n");
 
 export type CopilotAnswer = CopilotMessage & { role: "assistant" };
 
 function knowledgeAnswer(hits: KHit[], allowedHrefs: { href: string; label: string }[], modelReply: string | null, modelLinks: unknown): CopilotAnswer {
   const top = hits[0];
   const links = safeLinks([...(Array.isArray(modelLinks) ? modelLinks : []), ...hits.slice(0, 3).map((h) => ({ href: h.href, label: h.field ? `${h.e.title}: ${h.e.fields?.find((f) => f.name === h.field)?.label ?? h.field}` : h.e.kind === "page" ? h.e.title : `${h.e.page === h.e.title ? "" : h.e.page + " → "}${h.e.title}` }))], allowedHrefs, 3);
-  const text = modelReply?.trim() || (top ? `${top.e.kind === "guide" ? top.e.text.replace(new RegExp(`^${top.e.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`), "") : `This is on ${top.e.page}${top.e.kind === "section" ? `, in the “${top.e.title}” section` : ""}.`}${top.field ? " The link opens the field directly." : ""}` : "");
+  const text = modelReply?.trim() || (top ? `${top.e.kind === "doc" ? top.e.text.slice(0, 420) : top.e.kind === "guide" ? top.e.text.replace(new RegExp(`^${top.e.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`), "") : `This is on ${top.e.page}${top.e.kind === "section" ? `, in the “${top.e.title}” section` : ""}.`}${top.field ? " The link opens the field directly." : ""}` : "");
   return { role: "assistant", text: maskPii(text).slice(0, 900), at: new Date().toISOString(), links, steps: top?.e.steps?.slice(0, 6) };
 }
 
@@ -67,45 +147,97 @@ export async function copilotAnswer(v: Viewer, question: string, history: Copilo
   const q = maskPii(question).replace(/\s+/g, " ").trim().slice(0, 600);
   const allowed = allowedPages(v);
   const tools = toolsFor(v);
-  const mine = knowledgeFor(allowed);
+  const mine = knowledgeFor(allowed, KNOWLEDGE, { isSuper: v.isSuperAdmin, signedIn: true });
+  const linkable = [...allowed, ...docsFor(v).map((d) => ({ href: `/docs/${d.slug}`, label: d.title }))];
   const hits = await retrieveKnowledge(q, mine, actor, 4).catch(() => rankKnowledge(q, mine, 4));
   const hist = history.slice(-6).map((m) => `${m.role}: ${maskPii(m.text).slice(0, 200)}`).join("\n");
-  const system = [
-    "You are the Safe Corridor staff assistant (a Nigerian road-transport safety platform). You help this staff member find pages and understand features, and you can call ONE read-only data tool.",
-    `This user's roles: ${rolesOf(v).join(", ")}. They can open only these pages: ${allowed.map((p) => `${p.label} (${p.href})`).join("; ")}.`,
-    "Never mention or link pages, data or features outside that list. If asked for something they cannot see or do, say so politely and say who could help.",
-    "You only suggest. You never change data; a person makes every change on the linked page. Do not invent numbers: live numbers come only from a tool.",
-    tools.length ? `Tools you may call (answer with {"tool": name, "args": {...}}): ${tools.map((t) => `${t.name} ${t.args}: ${t.describe}`).join(" | ")}. "north" means the North-Central, North-East and North-West zones.` : "This user has no data tools.",
-    `Otherwise answer with {"reply": "1–3 short sentences", "links": [{"href": "/path#anchor", "label": "…"}]} using the site knowledge given. Answer with one JSON object only.`,
-  ].join("\n");
-  const knowledge = hits.map((h) => ({ title: h.e.title, page: h.e.page, href: h.href, who: h.e.who, steps: h.e.steps?.slice(0, 4), fields: h.e.fields?.slice(0, 8).map((f) => f.label) }));
-  const prompt = `<knowledge>${JSON.stringify(knowledge)}</knowledge>\n<history>${hist}</history>\n<input>${q}</input>`;
-  const out = await runAi("copilot", actor, system.length + prompt.length, (p) => p.text({ task: "copilot", system, prompt, maxTokens: 350, temperature: 0.1 }));
+  const prevSpec = lastSpec(history);
+  const catalog = metricsCatalogFor(v);
+  const system = systemPrompt(v, allowed, tools, catalog);
+  const histText = history.slice(-6).map((m) => `${m.role}: ${maskPii(m.text).slice(0, 240)}${m.result?.kind === "metric" && m.result.spec ? ` [computed: ${JSON.stringify(m.result.spec)}]` : ""}`).join("\n");
+  const knowledge = hits.map((h) => ({ title: h.e.title, page: h.e.page, href: h.href, who: h.e.who, excerpt: h.e.kind === "doc" ? h.e.text.slice(0, 320) : undefined, steps: h.e.steps?.slice(0, 4), fields: h.e.fields?.slice(0, 8).map((f) => f.label) }));
+  const prompt = `<knowledge>${JSON.stringify(knowledge)}</knowledge>\n<history>${histText || hist}</history>\n<input>${q}</input>`;
+  const out = await runAi("copilot", actor, system.length + prompt.length, (p) => p.text({ task: "copilot", system, prompt, maxTokens: 500, temperature: 0.1 }));
   if (!out.ok && ["off", "disabled", "rate_limited"].includes(out.code)) return { role: "assistant", text: out.code === "rate_limited" ? "Too many assistant requests in the last hour. Try again a little later." : (await copilotStatus()).reason ?? out.error, at: now(), refused: true };
   const parsed = out.ok ? Model.safeParse(extractJson(out.value) ?? {}) : null;
   const m = parsed?.success ? parsed.data : null;
 
-  // Which tool, if any: the model's choice, else the local router (also used when the model is unavailable).
-  let call: ToolCall | null = m?.tool ? { tool: m.tool, args: (m.args ?? {}) as ToolCall["args"] } : null;
-  if (!call && !m?.reply) call = routeQuestion(q);
-  if (call) {
-    const def = TOOLS[call.tool as ToolName];
-    const t0 = Date.now();
-    if (!def.allowed(v)) {
-      await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: false, latencyMs: 0, error: "denied" });
-      return { role: "assistant", text: `Your account can't see ${def.label.toLowerCase()}, so I can't answer that. If you need it, ask ${def.owner}.`, at: now(), refused: true, ai: out.ok };
+  // Which tools: the model's plan, checked against the local analyst router. A count, ranking, total, average or trend is
+  // always computed (query_metrics), even if the model reached for a list tool or tried to answer from its own head.
+  let calls = callsOf(m);
+  const analytic = isAnalyticQuestion(q);
+  let local: ToolCall | null = null;
+  const spec = parseAnalytic(q, prevSpec, regionIn(q));
+  if (spec) {
+    if (!spec.filters.operator && spec.groupBy !== "operator" && CATALOG[spec.entity].filters.includes("operator") && entitiesFor(v).includes(spec.entity)) { const op = await operatorMentioned(v, q).catch(() => null); if (op) spec.filters.operator = op; }
+    local = spec.entity === "operators" && !spec.groupBy && spec.measure === "count" && !spec.filters.status && !prevSpec ? { tool: "count_operators", args: { region: regionIn(q) } } : { tool: "query_metrics", args: spec as unknown as ToolArgs };
+  } else local = routeQuestion(q);
+  // "How many vehicles does GUO have?": a visible operator named in the question narrows any ungrouped computation.
+  const named = spec?.filters.operator;
+  if (named) for (const c of calls) if (c.tool === "query_metrics" && !(c.args.filters as Record<string, unknown> | undefined)?.operator && c.args.groupBy !== "operator") c.args = { ...c.args, filters: { ...((c.args.filters as object) ?? {}), operator: named } };
+  const onlyLists = calls.length > 0 && calls.every((c) => LIST_TOOLS.has(c.tool));
+  if (local?.tool === "query_metrics" && (analytic || prevSpec) && (onlyLists || (!calls.length && !m?.clarify))) calls = [local];
+  else if (!calls.length && !m?.reply && local) calls = [local];
+  if (!calls.length && m?.clarify && m.reply) return { role: "assistant", text: maskPii(m.reply).slice(0, 400), at: now(), ai: out.ok };
+
+  if (calls.length) {
+    const results: ToolResult[] = [];
+    const denied: string[] = [];
+    const exec = async (list: ToolCall[]) => {
+      for (const call of list) {
+        if (results.length >= MAX_CALLS) break;
+        const def = TOOLS[call.tool as ToolName];
+        const t0 = Date.now();
+        if (!def.allowed(v)) { denied.push(`Your account can't see ${def.label.toLowerCase()}, so I can't answer that. If you need it, ask ${def.owner}.`); await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: false, latencyMs: 0, error: "denied" }); continue; }
+        try {
+          let r = await runTool(v, call.tool, call.args);
+          // A model-written query that does not validate falls back to the local analyst's query for the same question.
+          if (r.kind === "error" && local?.tool === "query_metrics" && call !== local && JSON.stringify(call.args) !== JSON.stringify(local.args)) r = await runTool(v, local.tool, local.args);
+          await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: r.kind !== "error", latencyMs: Date.now() - t0, outputChars: r.rows.length, error: r.kind === "error" ? "bad_query" : null });
+          if (!results.some((x) => x.title === r.title && x.summary === r.summary)) results.push(r);
+        } catch (e) {
+          const no = (e as Error).message === "not_allowed";
+          if (no) denied.push(`Your account can't see that data, so I can't answer it. If you need it, ask ${call.tool === "query_metrics" ? "your operator admin or the super admin" : def.owner}.`);
+          await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: false, latencyMs: Date.now() - t0, error: no ? "denied" : "error" });
+        }
+      }
+    };
+    await exec(calls);
+    if (!results.length) return denied.length ? { role: "assistant", text: denied[0]!, at: now(), refused: true, ai: out.ok } : { role: "assistant", text: "I couldn't read that just now. Try again, or open the page directly.", at: now(), ai: out.ok };
+
+    // Second pass: the model writes the answer from the results (and may ask for one more computation). Its numbers must
+    // all appear in the results; otherwise the computed answer is used as written.
+    let text = results.map((r) => r.summary).join("\n\n");
+    let links: unknown[] = [];
+    if (out.ok) {
+      for (let round = 0; round < 2; round++) {
+        const evidence = JSON.stringify(resultsForModel(results));
+        const p2 = `<question>${q}</question>\n<results>${evidence}</results>`;
+        const fin = await runAi("copilot", actor, ANSWER_SYSTEM.length + p2.length, (p) => p.text({ task: "copilot_answer", system: ANSWER_SYSTEM, prompt: p2, maxTokens: 300, temperature: 0.1 }), { skipRateLimit: true });
+        const f = fin.ok ? Model.safeParse(extractJson(fin.value) ?? {}) : null;
+        const fm = f?.success ? f.data : null;
+        const more = callsOf(fm).filter((c) => !calls.some((x) => JSON.stringify(x) === JSON.stringify(c)));
+        if (round === 0 && more.length && results.length < MAX_CALLS) { await exec(more); continue; }
+        const reply = fm?.reply?.trim();
+        if (reply && reply.length <= 700 && numbersGrounded(reply, `${q} ${evidence} ${results.map((r) => r.summary).join(" ")}`)) {
+          text = reply;
+          links = fm?.links ?? [];
+        }
+        break;
+      }
     }
-    try {
-      const r = await runTool(v, call.tool, call.args);
-      await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: true, latencyMs: Date.now() - t0, outputChars: r.rows.length });
-      return { role: "assistant", text: r.summary, at: now(), result: r, links: r.link ? safeLinks([r.link], allowed, 1) : [], ai: out.ok };
-    } catch (e) {
-      await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: false, latencyMs: Date.now() - t0, error: (e as Error).message === "not_allowed" ? "denied" : "error" });
-      return { role: "assistant", text: "I couldn't read that just now. Try again, or open the page directly.", at: now(), ai: out.ok };
-    }
+    const [primary, ...rest] = results;
+    const linkSet = safeLinks([...results.map((r) => r.link).filter(Boolean), ...links], linkable, 3);
+    return { role: "assistant", text: maskPii(text).slice(0, 900), at: now(), result: primary, ...(rest.length ? { more: rest } : {}), links: linkSet, ai: out.ok };
   }
 
-  if (hits.length && (hits[0]!.score >= 3 || m?.reply)) return { ...knowledgeAnswer(hits, allowed, m?.reply ?? null, m?.links), ai: out.ok };
+  // No tool, but the question needs a number: never let a made-up figure through.
+  if (analytic && m?.reply && !numbersGrounded(m.reply, q)) {
+    const can = tools.map((t) => t.label.toLowerCase());
+    return { role: "assistant", at: now(), ai: out.ok, text: can.length ? `I can compute that from ${can.slice(0, 5).join(", ")}. Try naming what to count and how to group it, for example "vehicles by operator" or "incidents by type this month".` : "Your account has no data tools, so I can't compute that. Ask your organisation's admin if you need it." };
+  }
+
+  if (hits.length && (hits[0]!.score >= 3 || m?.reply)) return { ...knowledgeAnswer(hits, linkable, m?.reply ?? null, m?.links), ai: out.ok };
 
   // Something they can't use? Look in the full site map: if the best match is outside their pages, refuse and say who can help.
   const any = rankKnowledge(q, KNOWLEDGE, 1)[0];
@@ -116,7 +248,7 @@ export async function copilotAnswer(v: Viewer, question: string, history: Copilo
   return {
     role: "assistant", at: now(), ai: out.ok,
     text: maskPii(m?.reply?.trim() || `I can point you to the right page and explain how things work${can.length ? `, and answer questions about ${can.slice(0, 4).join(", ")}` : ""}. Try one of the suggestions.`).slice(0, 900),
-    links: safeLinks(m?.links ?? [], allowed, 3),
+    links: safeLinks(m?.links ?? [], linkable, 3),
   };
 }
 

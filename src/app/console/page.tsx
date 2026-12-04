@@ -24,7 +24,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
   const docAi = await aiOn("docExpiry");
   const all = show === "all";
   const tenant = owned.find((x) => x.id === t) ?? owned[0];
-  if (!tenant) return <AdminPage v={v} active="/console" title="Fleet & routes"><Empty>No operator yet. Create one under Organisations.</Empty></AdminPage>;
+  if (!tenant) return <AdminPage v={v} active="/console" title="Fleet & routes"><Empty>No operator yet.</Empty></AdminPage>;
   const [vehicles, routes, drivers, parks, ps] = await Promise.all([
     db.select({ v: schema.vehicles, d: schema.devices }).from(schema.vehicles).leftJoin(schema.devices, eq(schema.devices.vehicleId, schema.vehicles.id)).where(eq(schema.vehicles.tenantId, tenant.id)).orderBy(desc(schema.vehicles.active), asc(schema.vehicles.plate)),
     db.select().from(schema.routes).where(eq(schema.routes.tenantId, tenant.id)).orderBy(desc(schema.routes.active), asc(schema.routes.name)),
@@ -37,7 +37,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
   const q = (extra: Record<string, string>) => `/console?${new URLSearchParams({ t: tenant.id, ...extra })}`;
   const retired = routes.filter((r) => !r.active).length + vehicles.filter((x) => !x.v.active).length + drivers.filter((x) => x.u.status !== "active").length + parks.filter((x) => !x.active).length;
   return (
-    <AdminPage v={v} active="/console" title={tenant.name} subtitle="Routes, vehicles, drivers and parks. Retiring keeps history; retired items cannot be picked for new trips." wide
+    <AdminPage v={v} active="/console" title={tenant.name} wide
       actions={<div className="flex flex-wrap items-center gap-2">
         {owned.length > 1 && <form><select name="t" defaultValue={tenant.id} className="dark-field !w-56 !py-1">{owned.map((o) => <option key={o.id} value={o.id}>{o.name}{o.isDemo ? " (sample)" : ""}</option>)}</select><button className="btn btn-ghost btn-sm ml-2">Open</button></form>}
         <Link href={q(all ? {} : { show: "all" })} className="btn btn-ghost btn-sm">{all ? "Hide retired" : `Show retired (${retired})`}</Link>
@@ -47,7 +47,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         {[["Acknowledge within", `${Math.round(s.ackSeconds / 6) / 10} min`], ["Long stop alarm", `${s.longStopMin} min`], ["Silence alarm", `${s.signalLossMin} min`], ["Off-route buffer", `${s.deviationM} m`], ["Min. verification", `L${s.minVerification}`]].map(([k, val]) => <div key={k}><p className="text-xs text-snow/50">{k}</p><p className="font-medium">{val}</p></div>)}
       </section>
 
-      <Panel title="Routes" hint="Road geometry is stored here; deviation and replay run on it.">
+      <Panel title="Routes">
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(routes, (r) => r.active).map((r) => (
             <li key={r.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
@@ -119,7 +119,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ActionForm>
       </Panel>
 
-      <Panel title="Drivers" hint="Drivers sign in to the driver app. PINs cancel a panic (cancel PIN) or silently raise one (duress PIN).">
+      <Panel title="Drivers" info={{ text: "The cancel PIN cancels a panic. The duress PIN looks like a cancel but silently raises an alarm. Share PINs in person only.", doc: "fleet-drivers#pins" }}>
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(drivers, (x) => x.u.status === "active").map(({ u, d }) => (
             <li key={u.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
@@ -139,7 +139,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
                 </ActionForm>
                 <ActionForm action={A.resetDriverPins.bind(null, u.id)} resetOnOk className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
-                  <p className="text-xs text-snow/55">Reset PINs (tell the driver in person)</p>
+                  <p className="text-xs text-snow/55">Reset PINs</p>
                   <input name="cancelPin" inputMode="numeric" placeholder="New cancel PIN" className="dark-field" />
                   <input name="duressPin" inputMode="numeric" placeholder="New duress PIN" className="dark-field" />
                   <button className="btn btn-ghost btn-sm justify-self-start">Reset PINs</button>
@@ -166,7 +166,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         </ActionForm>
       </Panel>
 
-      <Panel title="Parks" hint="Long stops inside a park's radius never raise an alarm. The shared national list is under Admin → Motor parks.">
+      <Panel title="Parks">
         <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(parks, (x) => x.active).map((pk) => (
             <li key={pk.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">

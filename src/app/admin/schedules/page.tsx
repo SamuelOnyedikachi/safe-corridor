@@ -50,11 +50,11 @@ export default async function SchedulesPage() {
   </>);
 
   return (
-    <AdminPage v={v} active="/admin/schedules" title="Schedules" subtitle="Recurring departures. Trips for today and tomorrow are created automatically and appear on the departures board.">
-      <Panel title="New schedule" hint="Times are West Africa Time. A departure that has already left today starts tomorrow.">
+    <AdminPage v={v} active="/admin/schedules" title="Schedules">
+      <Panel title="New schedule">
         {routes.length && vehicles.length ? (
           <ActionForm action={createSchedule} resetOnOk className="grid gap-3 sm:grid-cols-6"><Fields /><div className="sm:col-span-6"><button className="btn btn-mint btn-sm">Save schedule</button></div></ActionForm>
-        ) : <Empty>Add a route and a vehicle under Fleet & routes first.</Empty>}
+        ) : <Empty>Add a route and a vehicle first.</Empty>}
       </Panel>
       <Panel title={`${rows.length} schedule${rows.length === 1 ? "" : "s"}`} className="mt-4">
         {rows.length === 0 ? <Empty>No schedules yet.</Empty> : (
@@ -71,7 +71,7 @@ export default async function SchedulesPage() {
                 </summary>
                 <div className="mt-3 space-y-3 pl-1">
                   <ActionForm action={updateSchedule.bind(null, s.id)} className="grid gap-3 sm:grid-cols-6"><Fields s={s} /><div className="sm:col-span-6"><button className="btn btn-mint btn-sm">Save changes</button></div></ActionForm>
-                  <ActionForm action={setScheduleActive.bind(null, s.id, !s.active)} compact confirm={s.active ? "Pause this schedule? Upcoming trips without passengers are removed." : undefined}>
+                  <ActionForm action={setScheduleActive.bind(null, s.id, !s.active)} compact confirm={s.active ? "Pause this schedule? Empty upcoming trips are removed." : undefined}>
                     <button className="btn btn-ghost btn-sm">{s.active ? "Pause schedule" : "Resume schedule"}</button>
                   </ActionForm>
                 </div>

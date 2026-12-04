@@ -46,6 +46,10 @@ export async function processFix(vehicleId: string, fix: Fix, source: string) {
     if (trip.status === "departed") {
       const { checkArrival } = await import("./arrival");
       if (await checkArrival(trip.id, fix.lon, fix.lat)) return { tripId: trip.id, late, raised, arrived: true };
+      if (trip.kind === "private") {
+        const { checkPrivateArrival } = await import("./privateTrips");
+        if (await checkPrivateArrival(trip.id, fix.lon, fix.lat)) return { tripId: trip.id, late, raised, arrived: true };
+      }
     }
   }
   for (const t of r.triggers) {

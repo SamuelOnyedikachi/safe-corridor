@@ -20,7 +20,7 @@ export async function saveCorridor(input: z.infer<typeof C>): Promise<{ error?: 
   const v = await getActiveViewer();
   if (!isCorridorAdmin(v)) return { error: "Only corridor admins can change risk corridors." };
   const p = C.safeParse(input);
-  if (!p.success) return { error: "Name and at least 3 points inside Nigeria are required." };
+  if (!p.success) return { error: "Name and at least 3 points are required." };
   const { id, ...data } = p.data;
   let saved;
   if (id) {
@@ -53,11 +53,11 @@ const A = z.object({
 
 export async function saveAdvisory(input: z.infer<typeof A>): Promise<{ error?: string; id?: string }> {
   const v = await getActiveViewer();
-  if (!canManageAdvisories(v)) return { error: "Only corridor admins and the central control room can post advisories." };
+  if (!canManageAdvisories(v)) return { error: "Not allowed to post advisories." };
   const p = A.safeParse(input);
   if (!p.success) return { error: "Pick a type and give the advisory a title (3–100 characters)." };
   const shapes = cleanShapes(p.data.shapes);
-  if (!shapes) return { error: "Draw at least one line, shape or marker inside Nigeria for this advisory." };
+  if (!shapes) return { error: "Draw at least one line, shape or marker." };
   const { center, area } = describeArea(shapePoints(shapes));
   const data = {
     kind: p.data.kind, title: p.data.title, details: p.data.details || null, severity: p.data.severity, isPublic: p.data.isPublic, shapes,

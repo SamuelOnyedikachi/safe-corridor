@@ -27,7 +27,7 @@ export default async function FinancePage() {
   const ai = await aiFlags("settlementFlags", "assistant");
   const flags = ai.settlementFlags ? await settlementFlags(scope ?? null).catch(() => []) : null;
   return (
-    <AdminPage v={v} active="/finance" title="Finance" subtitle={`Platform fee ${(s.feeBps / 100).toFixed(2)}% per fare · payments via ${providerName()}${scope ? " · your organisation only" : ""}`}
+    <AdminPage v={v} active="/finance" title="Finance"
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
       <div className="grid gap-3 sm:grid-cols-4">
         {([["Fares recorded", String(tot.fares), "Receipt"], ["Gross fares", formatNaira(tot.gross), "Banknote"], ["Platform fees", formatNaira(tot.fee), "Scale"], ["Fees not yet settled", formatNaira(tot.pending), "Hourglass"]] as const).map(([l, n, ic]) => (
@@ -35,10 +35,10 @@ export default async function FinancePage() {
         ))}
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}
-      {canRun && <Panel title="Settlement" hint="Runs automatically after 02:00 WAT for the previous day. Online fares minus all fees are paid out (mock payout in mock mode; Paystack/Monnify payouts are marked for manual transfer)."><RunForm day={addDays(lagosDate(new Date()), -1)} /></Panel>}
+      {canRun && <Panel title="Settlement" info={{ text: "Runs automatically after 02:00 WAT for the previous day: online fares minus fees are paid out.", doc: "finance#settlement" }}><RunForm day={addDays(lagosDate(new Date()), -1)} /></Panel>}
       {flags && (
-        <Panel title="Unusual days" hint="Per origin park, compared with that park's own previous 28 days (last 7 days shown). Aggregates only." right={<span className="ai-pill">AI</span>}>
-          {flags.length === 0 ? <p className="text-sm text-snow/50">Nothing unusual in the last 7 days.</p> : (
+        <Panel title="Unusual days" right={<span className="ai-pill">AI</span>}>
+          {flags.length === 0 ? <p className="text-sm text-snow/50">Nothing unusual.</p> : (
             <ul className="space-y-2 text-sm" data-ai="settlement-flags">
               {flags.slice(0, 20).map((f) => (
                 <li key={`${f.park}-${f.day}-${f.metric}`} className="rounded-lg bg-fg/5 p-2.5">
@@ -48,7 +48,6 @@ export default async function FinancePage() {
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-snow/45">A flag is a prompt to check the park's cash book, not a finding.</p>
         </Panel>
       )}
       <Panel title="Daily statements">
@@ -59,7 +58,7 @@ export default async function FinancePage() {
               {rows.map(({ s: r, operator }) => (
                 <tr key={r.id}><td className="py-2 tabular">{r.serviceDate}</td><td>{operator}</td><td className="text-right tabular">{r.fares}</td><td className="text-right tabular">{formatNaira(r.onlineGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.cashGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.feeKobo)}</td><td className={`text-right tabular ${r.netPayoutKobo < 0 ? "text-amber" : ""}`}>{formatNaira(r.netPayoutKobo)}</td><td className="pl-4"><Badge tone={r.status === "paid" ? "ok" : r.status === "failed" ? "bad" : "mute"}>{r.status}</Badge></td><td className="pl-3 text-xs text-snow/50">{r.payoutRef ?? "—"}</td></tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={9} className="py-6 text-center text-snow/45">No statements yet. They appear after the first settlement run.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={9} className="py-6 text-center text-snow/45">No statements yet.</td></tr>}
             </tbody>
           </table>
         </div>

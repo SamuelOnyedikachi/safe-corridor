@@ -117,7 +117,7 @@ async function afterIncident(id: string, fresh: boolean) {
 export async function notifyNextOfKin(id: string, actorUserId: string | null) {
   const i = await getIncident(id);
   if (!i.tripId) return 0;
-  const [trip] = await db.select({ code: schema.trips.code, tenantName: schema.tenants.name, phone: schema.tenants.phone }).from(schema.trips)
+  const [trip] = await db.select({ code: schema.trips.code, kind: schema.trips.kind, tenantName: schema.tenants.name, phone: schema.tenants.phone }).from(schema.trips)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).where(eq(schema.trips.id, i.tripId));
   const pax = await db.select().from(schema.passengers).where(and(eq(schema.passengers.tripId, i.tripId), notInArray(schema.passengers.boardingStatus, ["no_show"])));
   let n = 0;
@@ -127,7 +127,9 @@ export async function notifyNextOfKin(id: string, actorUserId: string | null) {
     const name = decrypt(p.nameEnc).split(" ")[0] || "your relative";
     await enqueue({
       to: nok, purpose: "nok_emergency", incidentId: id,
-      body: `Safe Corridor: the ${trip?.tenantName ?? "transport"} trip ${trip?.code ?? ""} carrying ${name} has an emergency that responders are handling now. We will update you. Enquiries: ${trip?.phone ?? "the operator"}.`,
+      body: trip?.kind === "private"
+        ? `Safe Corridor: private journey ${trip.code} with ${name} has an emergency. Responders are on it. Emergency: 112.`
+        : `Safe Corridor: ${trip?.tenantName ?? "transport"} trip ${trip?.code ?? ""} with ${name} has an emergency. Responders are on it. Enquiries: ${trip?.phone ?? "the operator"}.`,
     });
     n++;
   }
@@ -148,7 +150,7 @@ export async function handoff(id: string, agencyTenantId: string, userId: string
   await db.update(schema.incidents).set({ agencyTenantId }).where(eq(schema.incidents.id, id));
   const where = i.lat != null && i.lon != null ? nearestTown([i.lon, i.lat]) : null;
   await appendEvent(id, "agency_handoff", userId, note ?? `Handed to ${ag.name}`, { agency: ag.name, near: where ? `${where.name}, ${where.state}` : null });
-  if (ag.phone) await enqueue({ to: ag.phone, purpose: "agency_handoff", incidentId: id, body: `Safe Corridor incident ${id.slice(0, 8)} handed to ${ag.name}${where ? ` near ${where.name}` : ""}. Open the agency room for details.` });
+  if (ag.phone) await enqueue({ to: ag.phone, purpose: "agency_handoff", incidentId: id, body: `Safe Corridor incident ${id.slice(0, 8)} handed to ${ag.name}${where ? ` near ${where.name}` : ""}. Open the agency room.` });
 }
 
 export async function closeIncident(id: string, userId: string, outcome: string) {
@@ -206,8 +208,9 @@ export async function runOverdue(now = new Date()) {
   const { overduePercent } = await getSettings();
   const rows = await db.select({ t: schema.trips, expected: schema.routes.expectedMinutes }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
-    .where(eq(schema.trips.status, "departed"));
+    .where(and(eq(schema.trips.status, "departed"), eq(schema.trips.kind, "operator")));
   let n = 0;
+  // Private trips have their own rule (expected arrival + grace, and no signal): runPrivateTrips in lib/privateTrips.
   for (const { t, expected } of rows) {
     if (!t.departedAt || !expected) continue;
     const due = t.departedAt.getTime() + expected * (overduePercent / 100) * 60_000;

@@ -14,6 +14,10 @@ import { appSignOut } from "../actions";
 import { aiFlags } from "@/lib/ai/config";
 import { Assistant } from "@/components/ai/Assistant";
 import { ReportProblem } from "@/components/ai/ReportProblem";
+import { getSettings } from "@/lib/settings";
+import { PrivateTab } from "./PrivateTab";
+import { PrivateLive } from "./PrivateLive";
+import { activePrivateTrip } from "@/lib/privateTrips";
 
 export const dynamic = "force-dynamic";
 export const metadata = appMetadata("passenger");
@@ -27,7 +31,8 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
   if (!v && !sess) redirect("/app/passenger/login");
   const tab = (await searchParams).tab ?? "tickets";
   const ai = await aiFlags("assistant", "triage", "voice", "ticketSnap");
-  const helpTabs: [string, string][] = ai.assistant || ai.triage ? [["help", "Help"]] : [];
+  const priv = (await getSettings()).privateTripsEnabled;
+  const helpTabs: [string, string][] = [...(priv ? [["drive", "My car"] as [string, string]] : []), ...(ai.assistant || ai.triage ? [["help", "Help"] as [string, string]] : [])];
   const tickets = phoneHash ? await db.select({ p: schema.passengers, t: schema.trips, r: schema.routes, op: schema.tenants.name }).from(schema.passengers)
     .innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
     .where(and(eq(schema.passengers.phoneHash, phoneHash), gt(schema.trips.scheduledAt, new Date(Date.now() - 14 * 86_400_000)))).orderBy(desc(schema.trips.scheduledAt)).limit(20) : [];
@@ -36,7 +41,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
     const trips = (await bookableTrips(20)).filter((t) => t.fareKobo && t.free > 0);
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
-        {trips.length === 0 && <Empty>No departures open for online booking right now.</Empty>}
+        {trips.length === 0 && <Empty>No departures open for booking.</Empty>}
         {trips.map((t) => (
           <Link key={t.id} href={`/book/${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10">
             <div className="flex justify-between"><b>{t.origin} → {t.destination}</b><span className="tabular">{formatNaira(t.fareKobo)}</span></div>
@@ -46,10 +51,19 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       </AppShell>
     );
   }
+  if (tab === "drive" && priv) {
+    return (
+      <AppShell extraTabs={helpTabs} slug="passenger" tab="drive" title="Private trip">
+        {phoneHash ? <PrivateTab phoneHash={phoneHash} /> : <Empty>Add a phone number to your account to travel privately.</Empty>}
+      </AppShell>
+    );
+  }
   if (tab === "sos") {
+    const mine = priv && phoneHash ? await activePrivateTrip(phoneHash) : null;
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="sos" title="Emergency">
-        {live.length === 0 ? <Empty>SOS is available while you are on a trip that has departed. In an emergency call 112.</Empty> : live.map(({ p, t, r }) => (
+        {mine && <Card><p className="mb-3 text-sm text-snow/70">Your car · {mine.p.originLabel} → {mine.p.destLabel}</p><PrivateLive tripId={mine.t.id} code={mine.t.code} dueCheckin={false} shared={!!mine.p.shareTokenHash} hasNok={false} /></Card>}
+        {live.length === 0 && mine ? null : live.length === 0 ? <Empty>SOS works on a trip that has departed. Emergency: 112.</Empty> : live.map(({ p, t, r }) => (
           <Card key={p.id}><p className="mb-3 text-sm text-snow/70">{t.code} · {r.origin} → {r.destination} · seat {p.seatNo}</p><div className="rounded-xl bg-night p-3 text-snow"><Sos pid={p.id} t={ticketToken(p.id)} live /></div></Card>
         ))}
         <Card><p className="text-sm">Emergency <b>112</b> · FRSC <b>122</b></p></Card>
@@ -77,9 +91,9 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
   }
   return (
     <AppShell extraTabs={helpTabs} slug="passenger" tab="tickets" title="My tickets" badge={{ sos: live.length }}>
-      {!phoneHash && <Empty>Your account has no phone number, so tickets cannot be matched. Ask the operator to add it.</Empty>}
-      {ai.ticketSnap && <Link href="/my-travels" className="block rounded-2xl bg-amber/10 p-4 text-sm ring-1 ring-amber/30" data-ai="snap-link"><b>✦ Snap a paper ticket</b><span className="block text-xs text-snow/60">Travelling with a park that did not register you? Photograph the ticket and we fill the form for you to check.</span></Link>}
-      {phoneHash && tickets.length === 0 && <Empty>No tickets in the last two weeks. Book a seat, or ask the clerk to add you with this phone number.</Empty>}
+      {!phoneHash && <Empty>Add a phone number to see tickets.</Empty>}
+      {ai.ticketSnap && <Link href="/my-travels" className="block rounded-2xl bg-amber/10 p-4 text-sm ring-1 ring-amber/30" data-ai="snap-link"><b>✦ Snap a paper ticket</b></Link>}
+      {phoneHash && tickets.length === 0 && <Empty>No tickets in the last two weeks.</Empty>}
       {tickets.map(({ p, t, r, op }) => (
         <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="block overflow-hidden rounded-2xl bg-fg/[0.04] ring-1 ring-fg/10" data-testid="pax-ticket">
           <div className="flex items-center justify-between p-4"><div><p className="text-xs text-snow/50">{op}</p><b className="tabular">{t.code}</b><p className="text-sm">{r.origin} → {r.destination}</p></div><div className="text-right"><p className="text-xs text-snow/50">Seat</p><p className="text-2xl font-semibold tabular">{p.seatNo}</p></div></div>

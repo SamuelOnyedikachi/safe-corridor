@@ -48,7 +48,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
       <AutoRefresh seconds={big ? 20 : 30} />
       <main id="departures-board" data-k="Departures board" className={`mx-auto ${big ? "max-w-none px-8 py-6" : "max-w-6xl px-4 py-6"}`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <PageHeading size={big ? "xl" : "md"} icon="CalendarClock" title="Departures" subtitle={`${new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" }).format(new Date(now))} · updated ${hm(new Date(now))} WAT`} />
+          <PageHeading size={big ? "xl" : "md"} icon="CalendarClock" title="Departures" actions={<span className="text-xs text-snow/50">Updated {hm(new Date(now))}</span>} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <form className="flex gap-2">
               {show !== "upcoming" && <input type="hidden" name="show" value={show} />}{tv && <input type="hidden" name="tv" value={tv} />}
@@ -98,7 +98,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
                                   <select name="vehicleId" defaultValue={r.t.vehicleId} className="dark-field !py-1">{vehicles.filter((x) => x.tenantId === r.t.tenantId).map((x) => <option key={x.id} value={x.id}>{x.plate}</option>)}</select>
                                   <button className="btn btn-ghost btn-sm">Swap</button>
                                 </ActionForm>
-                                <ActionForm action={cancelTrip.bind(null, r.t.id)} confirm="Cancel this departure? Tell booked passengers at the park." className="space-y-2">
+                                <ActionForm action={cancelTrip.bind(null, r.t.id)} confirm="Cancel this departure?" className="space-y-2">
                                   <div className="flex gap-2"><select name="reason" className="dark-field !py-1">{DELAY_REASONS.map((x) => <option key={x}>{x}</option>)}</select><button className="btn btn-ghost btn-sm !text-alert">Cancel trip</button></div>
                                 </ActionForm>
                               </div>

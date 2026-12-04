@@ -9,7 +9,7 @@ import { clientIp, hashPassword, revokeSessions, tempPassword, type Role, type V
 import { canAdminTenant, canAssignRole, canManageUser, isSuper, type TenantType } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { normalizeNgPhone } from "@/lib/phone";
-import { drawRolesOr, LIMITS, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
+import { drawRolesOr, LIMITS, SETTING_SWITCHES, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
 import { ninProviderConfigured } from "@/lib/verification";
 import { switchSimulation } from "@/lib/demo";
 import { invalidateFeed } from "@/lib/liveMap";
@@ -52,7 +52,7 @@ export async function createOrg(_: ActionResult, fd: FormData): Promise<ActionRe
   const [t] = await db.insert(schema.tenants).values({ name: p.data.name, slug, type: p.data.type, state: p.data.state || null, phone: ph.value, controlRoom: p.data.type === "agency" ? "auto" : p.data.controlRoom ?? "auto" }).returning();
   await audit(v.user.id, "org_create", "tenant", t.id, `${t.type}: ${t.name}`, await clientIp());
   revalidatePath("/admin/orgs");
-  return { ok: `${t.name} created. Add its first admin on the Staff accounts page.` };
+  return { ok: `${t.name} created.` };
 }
 
 export async function updateOrg(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -101,7 +101,7 @@ export async function saveTenantRules(id: string, _: ActionResult, fd: FormData)
   await db.update(schema.tenants).set({ settings: { ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
   await audit(v.user.id, "org_rules_update", "tenant", id, JSON.stringify({ ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }), await clientIp());
   revalidatePath(`/admin/orgs/${id}`); revalidatePath("/console");
-  return { ok: "Alarm rules saved. New alarms use them straight away." };
+  return { ok: "Saved." };
 }
 
 /* ---------------- Staff accounts ---------------- */
@@ -144,7 +144,7 @@ export async function createStaff(_: ActionResult, fd: FormData): Promise<Action
     await audit(v.user.id, "staff_create", "user", u.id, `${p.data.role} @ ${t.name}`, await clientIp());
   } catch { return fail("That username is already taken."); }
   revalidatePath("/admin/staff");
-  return { ok: `Account @${p.data.username} created as ${p.data.role.replace(/_/g, " ")} at ${t.name}.`, secret: pw, secretLabel: "Temporary password, shown once. They must change it at first sign-in. Share it in person or by phone, never by SMS or chat." };
+  return { ok: `Account @${p.data.username} created as ${p.data.role.replace(/_/g, " ")} at ${t.name}.`, secret: pw, secretLabel: "Temporary password, shown once. Share in person, not by SMS or chat." };
 }
 
 export async function updateStaff(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -204,7 +204,7 @@ export async function resetStaffPassword(userId: string, _: ActionResult): Promi
   await revokeSessions(userId);
   await audit(v.user.id, "password_reset", "user", userId, "temporary password issued; sessions signed out", await clientIp());
   revalidatePath("/admin/staff");
-  return { ok: `New temporary password for @${u.username}. They are signed out everywhere.`, secret: pw };
+  return { ok: `New temporary password for @${u.username}.`, secret: pw };
 }
 
 /** Super admin only: clear someone's two-step sign-in (lost phone). They are signed out and set it up again. */
@@ -219,7 +219,7 @@ export async function resetStaff2fa(userId: string, _: ActionResult, fd: FormDat
   await revokeSessions(userId);
   await audit(v.user.id, "2fa_reset", "user", userId, reason, await clientIp());
   revalidatePath("/admin/staff");
-  return { ok: `Two-step sign-in cleared for @${u.username}. They are signed out and must set it up again.` };
+  return { ok: `Two-step cleared for @${u.username}.` };
 }
 
 export async function setStaffStatus(userId: string, status: "active" | "suspended", _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -252,12 +252,12 @@ export async function savePlatformSettings(_: ActionResult, fd: FormData): Promi
   const sender = String(fd.get("smsSenderId") ?? "").trim();
   if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return fail("Sender ID: 3–11 letters or digits (an NCC-registered ID).");
   vals.smsSenderId = sender || null;
-  for (const k of ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed"]) vals[k] = fd.get(k) === "on";
+  for (const k of SETTING_SWITCHES) vals[k] = fd.get(k) === "on";
   if (fd.get("liveDrawRolesShown") === "1") vals.liveDrawRoles = drawRolesOr(fd.getAll("liveDrawRoles").map(String), []);
   await saveSettings(vals, v.user.id);
   await audit(v.user.id, "settings_update", "platform_settings", null, JSON.stringify(vals), await clientIp());
   revalidatePath("/admin/settings"); revalidatePath("/about");
-  return { ok: "Settings saved. The web app and worker pick them up within 10 seconds." };
+  return { ok: "Saved." };
 }
 
 /** CisTech manifest read (always | incident_only). Its own form so the change is audited on its own with a reason. */
@@ -290,7 +290,7 @@ export async function saveVerification(_: ActionResult, fd: FormData): Promise<A
   await saveSettings({ verification: next }, v.user.id);
   await audit(v.user.id, "verification_settings_update", "platform_settings", "verification", `${JSON.stringify(before)} -> ${JSON.stringify(next)}`, await clientIp());
   revalidatePath("/admin/settings");
-  return { ok: "Verification settings saved." };
+  return { ok: "Saved." };
 }
 
 /** Switch every demo account on or off in one click (Admin → Staff). */
@@ -333,7 +333,7 @@ export async function setSimulation(_: ActionResult, fd: FormData): Promise<Acti
     if (r.changed) await audit(v.user.id, state === "on" ? "demo_add" : "demo_remove", "demo", null, JSON.stringify(r.result), await clientIp());
     invalidateFeed();
     revalidatePath("/admin/settings");
-    if (!r.changed) return { ok: `The simulation was already ${state === "on" ? "On" : "Off"}.`, at: Date.now() };
+    if (!r.changed) return { ok: `Simulation already ${state === "on" ? "On" : "Off"}.`, at: Date.now() };
     return { ok: state === "on" ? `Simulation is On: ${r.status.tripsOnRoad} simulated trips are now on the road.` : "Simulation is Off: simulated operators, vehicles and trips were removed.", at: Date.now() };
   } catch (e) {
     if (e instanceof Error && /Another simulation/.test(e.message)) return fail("Another simulation change is still running. Try again in a moment.");

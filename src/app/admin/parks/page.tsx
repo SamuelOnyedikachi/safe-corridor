@@ -31,9 +31,9 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
     (grouped.get(k) ?? grouped.set(k, []).get(k)!).push(p);
   }
   return (
-    <AdminPage v={v} active="/admin/parks" title="Motor parks" subtitle={`${parks.filter((p) => p.active).length} active · shared platform list plus operator parks`} wide
+    <AdminPage v={v} active="/admin/parks" title="Motor parks" wide
       actions={<form className="flex gap-2"><select name="zone" defaultValue={zone} className="dark-field !w-40 !py-1"><option value="">All zones</option>{ZONES.map((z) => <option key={z} value={z}>{ZONE_LABEL[z]}</option>)}</select><button className="btn btn-ghost btn-sm">Filter</button></form>}>
-      <Panel title="Import" hint="CSV or Excel. Preview first. Natural key: name + state.">
+      <Panel title="Import">
         <ImportPanel kind="parks" />
       </Panel>
       <Panel title="Add a park">
@@ -84,7 +84,7 @@ function ParkForm({ ops, platform, park, authorities = [] }: { ops: { id: string
       <Field label="Chairman"><input name="chairmanName" defaultValue={d?.chairmanName ?? ""} className="dark-field" /></Field>
       <Field label="Chairman phone"><input name="chairmanPhone" defaultValue={d?.chairmanPhone ?? ""} className="dark-field" /></Field>
       {platform && <Field label="Owner" className="sm:col-span-2"><select name="tenantId" className="dark-field" defaultValue={d?.tenantId ?? ""}><option value="">Platform (shared)</option>{ops.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
-      {platform && <Field label="Park authority (destination scan-out)" className="sm:col-span-2"><select name="authorityTenantId" className="dark-field" defaultValue={d?.authorityTenantId ?? ""}><option value="">None (no destination park manager)</option>{authorities.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
+      {platform && <Field label="Park authority (destination scan-out)" className="sm:col-span-2"><select name="authorityTenantId" className="dark-field" defaultValue={d?.authorityTenantId ?? ""}><option value="">None</option>{authorities.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
       {!platform && ops[0] && <input type="hidden" name="tenantId" value={d?.tenantId ?? ops[0].id} />}
       <Field label="Notes" className="sm:col-span-4"><input name="notes" defaultValue={d?.notes ?? ""} className="dark-field" /></Field>
       <fieldset className="sm:col-span-4"><legend className="mb-1 text-xs text-snow/60">Facilities</legend>

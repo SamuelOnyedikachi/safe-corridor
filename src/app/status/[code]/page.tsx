@@ -16,7 +16,7 @@ export default async function StatusPage({ params }: { params: Promise<{ code: s
     <main className="min-h-screen px-5 py-6">
       <div className="mx-auto max-w-md">
         <Link href="/"><Logo /></Link>
-        {!ok ? <p className="card mt-8 p-6">Too many checks. Try again in a few minutes.</p> : !s ? (
+        {!ok ? <p className="card mt-8 p-6">Too many checks. Try later.</p> : !s ? (
           <div className="card mt-8 p-6">
             <h1 className="text-xl font-semibold">Trip not found</h1>
             <p className="mt-2 text-snow/70">Check the code on the ticket, for example <b>SC-7KQ2M</b>.</p>

@@ -18,11 +18,11 @@ export default async function HotspotsPage() {
   const rows = await db.select().from(schema.hotspotSuggestions).orderBy(desc(schema.hotspotSuggestions.updatedAt)).limit(100);
   const open = rows.filter((r) => r.status === "suggested"), done = rows.filter((r) => r.status !== "suggested");
   return (
-    <AdminPage v={v} active="/admin/corridors" icon="Flame" title="Hotspot suggestions" subtitle={`Statistical clusters of at least ${s.hotspotMinIncidents} incidents in the last ${s.hotspotDays} days (false alarms and signal-only alerts excluded), on a ${s.hotspotCellKm} km grid.`}
+    <AdminPage v={v} active="/admin/corridors" icon="Flame" title="Hotspot suggestions"
       actions={<div className="flex gap-2"><Link href="/admin/corridors" className="btn btn-ghost btn-sm">Risk zones</Link>{on && <ActionForm action={refreshHotspotsAction} compact><button className="btn btn-ghost btn-sm">Recompute now</button></ActionForm>}</div>}>
-      {!on && <Panel><p className="text-sm text-snow/60">Hotspot suggestions are switched off (or AI is off).</p></Panel>}
+      {!on && <Panel><p className="text-sm text-snow/60">Hotspot suggestions are off.</p></Panel>}
       <Panel title="Waiting for a decision" hint={`${open.length}`}>
-        {open.length === 0 ? <Empty>No suggestions. Incidents are either rare or already inside risk zones.</Empty> : (
+        {open.length === 0 ? <Empty>No suggestions.</Empty> : (
           <ul className="space-y-3">
             {open.map((h) => (
               <li key={h.id} className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="hotspot-row">
@@ -30,7 +30,7 @@ export default async function HotspotsPage() {
                 <p className="mt-1 text-snow/70">{h.explanation}</p>
                 <p className="mt-1 text-xs text-snow/45">Centre {h.center[1].toFixed(4)}, {h.center[0].toFixed(4)} · <a className="underline" target="_blank" href={`/?lat=${h.center[1]}&lon=${h.center[0]}&z=10`}>view on map</a></p>
                 <div className="mt-2 flex gap-2">
-                  <ActionForm action={hotspotAction.bind(null, h.id, "approve")} confirm="Create a risk corridor from this suggestion? Its alert rules apply to trips immediately." compact><button className="btn btn-mint btn-sm">Approve as risk zone</button></ActionForm>
+                  <ActionForm action={hotspotAction.bind(null, h.id, "approve")} confirm="Create a risk zone? Its alert rules apply immediately." compact><button className="btn btn-mint btn-sm">Approve as risk zone</button></ActionForm>
                   <ActionForm action={hotspotAction.bind(null, h.id, "dismiss")} compact><button className="btn btn-ghost btn-sm">Dismiss</button></ActionForm>
                 </div>
               </li>

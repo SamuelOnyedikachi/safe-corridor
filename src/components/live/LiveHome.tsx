@@ -125,13 +125,13 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
     const m = new maplibregl.Map({ container: el.current, style: url, bounds: NIGERIA, fitBoundsOptions: { padding: 30 }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
-    const fallback = () => { if (fellBack) return; fellBack = true; setNote("Our map is unreachable, showing public OpenStreetMap."); m.setStyle(config.fallbackStyleUrl); };
+    const fallback = () => { if (fellBack) return; fellBack = true; setNote("Map unreachable. Showing OpenStreetMap."); m.setStyle(config.fallbackStyleUrl); };
     const timer = setTimeout(() => { if (!styled) fallback(); }, 9000);
     m.on("error", (e) => { const msg = String((e as unknown as { error?: { message?: string } }).error?.message ?? ""); if (!styled && /style|fetch|Failed/i.test(msg)) fallback(); });
     m.on("style.load", () => {
       styled = true; clearTimeout(timer);
       const meta = (m.getStyle() as { metadata?: Record<string, string> }).metadata;
-      if (style !== "osm" && meta?.["sc:provider"] === "osm-public") setNote("Our map is unreachable, showing public OpenStreetMap.");
+      if (style !== "osm" && meta?.["sc:provider"] === "osm-public") setNote("Map unreachable. Showing OpenStreetMap.");
       addLayers(m); drawStatic(); drawDynamic(performance.now(), true);
     });
     m.on("click", "sc-veh", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id) { setSelected(String(id)); } });

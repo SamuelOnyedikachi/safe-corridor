@@ -89,7 +89,7 @@ export async function liveSnapshot(v: Viewer) {
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: tenant, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
+        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? "Private traveller" : tenant, private: t.kind === "private", tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),

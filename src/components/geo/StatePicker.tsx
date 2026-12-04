@@ -59,7 +59,7 @@ function Combo({ name, value, options, label, placeholder, disabled, onChange, l
                 <span className="truncate">{labelFor(o)}</span>{o === value && <Check className="h-4 w-4" />}
               </li>
             ))}
-            {list.length === 0 && <li className="px-2.5 py-2 text-sm text-snow/50">No match. Check the spelling.</li>}
+            {list.length === 0 && <li className="px-2.5 py-2 text-sm text-snow/50">No match.</li>}
           </ul>
         </div>
       )}

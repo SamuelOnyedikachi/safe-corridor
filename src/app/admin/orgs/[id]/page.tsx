@@ -7,7 +7,7 @@ import { canAdminTenant, canAdminister } from "@/lib/permissions";
 import { settingsOf } from "@/lib/rules";
 import { getSettings, getVerificationSettings } from "@/lib/settings";
 import { AGENCY_KINDS } from "@/lib/agency";
-import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL, InfoTip } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile } from "../../actions";
 import { StatePicker, StateMultiPicker } from "@/components/geo/StatePicker";
@@ -30,8 +30,13 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
   const s = settingsOf(t.settings, ps.defaultAckSeconds);
   const operator = t.type !== "agency" && t.type !== "platform";
   return (
-    <AdminPage v={v} active="/admin/orgs" title={t.name} subtitle={<>{TYPE_LABEL[t.type]} · {t.state ?? "no state"} · {t.status === "active" ? "active" : "suspended"} <Link href="/admin/orgs" className="ml-2 underline">All organisations</Link></>}
-      actions={operator ? <Link href={`/console?t=${t.id}`} className="btn btn-ghost btn-sm">Fleet, routes and parks →</Link> : undefined}>
+    <AdminPage v={v} active="/admin/orgs" title={t.name}
+      actions={<div className="flex flex-wrap items-center gap-2">
+        <Badge tone="mute">{TYPE_LABEL[t.type]}</Badge>
+        <Badge tone={t.status === "active" ? "ok" : "bad"}>{t.status === "active" ? "Active" : "Suspended"}</Badge>
+        <Link href="/admin/orgs" className="btn btn-ghost btn-sm">All organisations</Link>
+        {operator && <Link href={`/console?t=${t.id}`} className="btn btn-ghost btn-sm">Fleet, routes and parks →</Link>}
+      </div>}>
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Details">
           <ActionForm action={updateOrg.bind(null, t.id)} className="grid gap-3 sm:grid-cols-2">
@@ -51,20 +56,20 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
           </ActionForm>
         </Panel>
         {operator && (
-          <Panel title="Alarm rules" hint={`Platform default ack timer: ${ps.defaultAckSeconds} s. Changes apply to the next alarm.`}>
+          <Panel title="Alarm rules" hint={`Default ${ps.defaultAckSeconds} s`}>
             <ActionForm action={saveTenantRules.bind(null, t.id)} className="grid gap-3 sm:grid-cols-3">
               <Field label="Acknowledge within (s)"><input name="ackSeconds" type="number" defaultValue={s.ackSeconds} className="dark-field" /></Field>
               <Field label="Long stop alarm (min)"><input name="longStopMin" type="number" defaultValue={s.longStopMin} className="dark-field" /></Field>
               <Field label="Silence alarm (min)"><input name="signalLossMin" type="number" defaultValue={s.signalLossMin} className="dark-field" /></Field>
               <Field label="Off-route buffer (m)"><input name="deviationM" type="number" defaultValue={s.deviationM} className="dark-field" /></Field>
-              <Field label="Min. passenger verification"><select name="minVerification" defaultValue={s.minVerification} className="dark-field">{[0, 1, 2, 3].filter((n) => n >= pmin).map((n) => <option key={n} value={n}>L{n}</option>)}</select><span className="mt-1 block text-[11px] text-snow/40">Platform minimum L{pmin}; you can raise it here.</span></Field>
-              <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="blockExpiredDocs" defaultChecked={s.blockExpiredDocs} className="mt-1 accent-[#3DDC97]" /> Block departure and scheduled-trip creation when insurance, roadworthiness or the driver's licence has expired.</label>
+              <Field label="Min. passenger verification"><select name="minVerification" defaultValue={s.minVerification} className="dark-field">{[0, 1, 2, 3].filter((n) => n >= pmin).map((n) => <option key={n} value={n}>L{n}</option>)}</select><span className="mt-1 block text-[11px] text-snow/40">Platform minimum L{pmin}</span></Field>
+              <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="blockExpiredDocs" defaultChecked={s.blockExpiredDocs} className="mt-1 accent-[#3DDC97]" /> Block departure when documents have expired<InfoTip text="Blocks departure and new scheduled trips when insurance, roadworthiness or the driver's licence has expired." doc="fleet-drivers#compliance" /></label>
               <div className="flex items-end"><button className="btn btn-mint btn-sm">Save rules</button></div>
             </ActionForm>
           </Panel>
         )}
         {t.type === "agency" && v.isSuperAdmin && (
-          <Panel title="Agency alert feed" hint="High-severity incidents of the matching kind, in the covered states, are shared with this agency automatically (incident-scoped).">
+          <Panel title="Agency alert feed" info={{ text: "High-severity incidents of the matching kind in the covered states are shared with this agency automatically, for that incident only.", doc: "incidents#agency-sharing" }}>
             <ActionForm action={saveAgencyProfile.bind(null, t.id)} className="grid gap-3 sm:grid-cols-3">
               <Field label="Agency kind"><select name="agencyKind" defaultValue={t.agencyKind ?? ""} className="dark-field"><option value="">Not set (no automatic feed)</option>{Object.entries(AGENCY_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
               <Field label="States covered (blank = national)"><StateMultiPicker name="coverageStates" defaultValue={t.coverageStates ?? []} /></Field>
@@ -81,9 +86,9 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
           </ul>
         </Panel>
         {v.isSuperAdmin && t.type !== "platform" && (
-          <Panel title={t.status === "active" ? "Suspend organisation" : "Reactivate organisation"} hint="Suspension removes its staff's access to it; trips and records are kept.">
+          <Panel title={t.status === "active" ? "Suspend organisation" : "Reactivate organisation"}>
             {t.status === "active" ? (
-              <ActionForm action={setOrgStatus.bind(null, t.id, "suspended")} confirm={`Suspend ${t.name}? Its staff lose access until you reactivate it.`} className="flex flex-wrap gap-2">
+              <ActionForm action={setOrgStatus.bind(null, t.id, "suspended")} confirm={`Suspend ${t.name}? Its staff lose access.`} className="flex flex-wrap gap-2">
                 <input name="reason" placeholder="Reason (kept in the audit log)" className="dark-field !w-auto flex-1" /><button className="btn btn-alert btn-sm">Suspend</button>
               </ActionForm>
             ) : (

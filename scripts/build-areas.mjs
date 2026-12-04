@@ -1,5 +1,5 @@
 // Builds src/lib/areas/nigeria-areas.json from the OCHA COD-AB Nigeria boundaries (HDX, CC BY-IGO).
-// Usage: node scripts/build-areas.mjs [folder with states.geojson, lgas.geojson, settlements.geojson]
+// Usage: node scripts/build-areas.mjs [folder with states.geojson, senatorial-districts.geojson, lgas.geojson, settlements.geojson]
 // Default folder: ../company-map/cistech-map-main/data/boundaries (the same public dataset, already downloaded there).
 // The output is static data shipped in this repo; nothing calls the company map at run time.
 import fs from "node:fs";
@@ -48,10 +48,12 @@ function layer(fc, level, tol) {
 
 const states = layer(read("states.geojson"), "state", 0.004);
 const lgas = layer(read("lgas.geojson"), "lga", 0.0025);
+// The 109 senatorial districts (3 per state, 1 for the FCT), same OCHA COD-AB release the CisTech map uses for "Mark Area".
+const senatorial = layer(read("senatorial-districts.geojson"), "senatorial", 0.003).map((a) => ({ ...a, id: `SD:${a.id}` }));
 const towns = read("settlements.geojson").features.map((f) => ({ name: f.properties.name, lga: f.properties.lga ?? null, state: f.properties.state ?? null, at: f.geometry.coordinates.map(r5) }));
 const out = {
   source: "OCHA Field Information Services Section (FISS), Nigeria - Subnational Administrative Boundaries (COD-AB), Humanitarian Data Exchange, https://data.humdata.org/dataset/cod-ab-nga. Licence: CC BY-IGO 3.0. Simplified for Safe Corridor (largest ring per area, ~250-450 m tolerance).",
-  areas: [...states, ...lgas], towns,
+  areas: [...states, ...senatorial, ...lgas], towns,
 };
 fs.writeFileSync("src/lib/areas/nigeria-areas.json", JSON.stringify(out));
-console.log(`states ${states.length}, lgas ${lgas.length}, towns ${towns.length}, ${(fs.statSync("src/lib/areas/nigeria-areas.json").size / 1024).toFixed(0)} KB`);
+console.log(`states ${states.length}, senatorial ${senatorial.length}, lgas ${lgas.length}, towns ${towns.length}, ${(fs.statSync("src/lib/areas/nigeria-areas.json").size / 1024).toFixed(0)} KB`);

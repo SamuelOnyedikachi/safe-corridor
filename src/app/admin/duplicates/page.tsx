@@ -10,11 +10,6 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Duplicates" };
 
 const TITLE = { vehicle: "Vehicles", driver: "Drivers", passenger: "Passengers (last 30 days)" } as const;
-const HINT = {
-  vehicle: "Merging moves trips, schedules and trackers to the kept vehicle and retires the other. Same organisation only.",
-  driver: "Merging moves trips and schedules to the kept driver and suspends the other account. Same organisation only.",
-  passenger: "Manifests are legal records, so passengers are never merged. Link them as the same person, or mark a double entry on an open manifest as a no-show. Names shown as initials.",
-} as const;
 
 function Row({ p }: { p: DupPair }) {
   const act = duplicateAction.bind(null, p.entity, p.aId, p.bId);
@@ -28,7 +23,7 @@ function Row({ p }: { p: DupPair }) {
       <p className="mt-1 text-xs text-snow/60">{p.reason}{p.context ? ` · ${p.context}` : ""}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {p.canMerge && (
-          <ActionForm action={act} confirm="Merge these records? This is audited and cannot be undone automatically." className="flex flex-wrap items-center gap-2">
+          <ActionForm action={act} confirm="Merge these records? This cannot be undone automatically." className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="do" value="merge" />
             <select name="keep" className="dark-field !w-auto !py-1"><option value={p.aId}>Keep {p.a}</option><option value={p.bId}>Keep {p.b}</option></select>
             <button className="btn btn-alert btn-sm">Merge</button>
@@ -51,12 +46,12 @@ function Row({ p }: { p: DupPair }) {
 /** Likely duplicates found locally (plates, hashes, character similarity). Every decision is made by an admin and audited. */
 export default async function DuplicatesPage() {
   const v = await requireViewer((x) => canAdminister(x), "/admin/duplicates");
-  if (!(await aiOn("duplicates"))) return <AdminPage v={v} active="/admin/duplicates" title="Duplicates"><Panel><p className="text-sm text-snow/60">Duplicate detection is switched off (or AI is off). Ask the super admin to turn it on under AI assistance.</p></Panel></AdminPage>;
+  if (!(await aiOn("duplicates"))) return <AdminPage v={v} active="/admin/duplicates" title="Duplicates"><Panel><p className="text-sm text-snow/60">Duplicate detection is off.</p></Panel></AdminPage>;
   const d = await findDuplicates(v);
   return (
-    <AdminPage v={v} active="/admin/duplicates" title="Possible duplicates" subtitle="Suggestions only, computed on this server (names are not sent to the AI provider). Nothing changes until you decide.">
+    <AdminPage v={v} active="/admin/duplicates" title="Possible duplicates">
       {(["vehicle", "driver", "passenger"] as const).map((k) => (
-        <Panel key={k} title={TITLE[k]} hint={HINT[k]}>
+        <Panel key={k} title={TITLE[k]} info={k === "passenger" ? { text: "Manifests are legal records, so passengers are never merged. Link the same person or mark a double entry as a no-show.", doc: "ai-assistant#duplicates" } : undefined}>
           {d[k].length === 0 ? <Empty>No likely duplicates.</Empty> : <ul className="space-y-2">{d[k].map((p) => <Row key={`${p.aId}-${p.bId}`} p={p} />)}</ul>}
         </Panel>
       ))}

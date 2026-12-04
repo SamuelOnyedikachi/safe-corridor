@@ -21,8 +21,8 @@ export async function requestPaxOtp(_: S, fd: FormData): Promise<S> {
     return { error: "Too many codes. Wait a few minutes and try again." };
   }
   const r = await sendOtp(phone, "passenger_login");
-  if (r.limited) return { error: "Three codes were already sent to this number. Wait, then try again." };
-  return { ok: "We sent a code by SMS.", devCode: r.devCode };
+  if (r.limited) return { error: "Too many codes. Wait, then try again." };
+  return { ok: "Code sent.", devCode: r.devCode };
 }
 
 export async function verifyPaxOtp(_: S, fd: FormData): Promise<S> {

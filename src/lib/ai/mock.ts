@@ -8,6 +8,7 @@ import { heuristicIntent, heuristicSearch, heuristicTriage, localEmbed } from ".
  * Vision answers are fixed fixtures that match the demo seed (a Garrison → Utako ticket, a fictional voter card, an insurance
  * certificate). Text answers come from the local heuristics. Costs are reported as 0.
  */
+import { cleanName, levelOf } from "../facilities";
 export const MOCK_TRANSCRIPT = "The bus don break down after Lokoja, engine smoke dey come out and the driver no dey pick phone.";
 
 const between = (s: string, tag: string) => { const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(s); return m ? m[1]!.trim() : ""; };
@@ -31,6 +32,8 @@ export function mockTextAnswer(task: string, prompt: string): string {
   if (task.startsWith("search:")) return JSON.stringify(heuristicSearch(input, task.slice(7) as "incidents" | "audit"));
   if (task === "assistant") return JSON.stringify({ ...heuristicIntent(input), reply: null });
   if (task === "copilot") return JSON.stringify(routeQuestion(input) ?? { reply: null, links: [] });
+  // Second pass (final wording): the mock leaves it to the computed answer.
+  if (task === "copilot_answer") return JSON.stringify({ reply: null });
   if (task === "brief") {
     const f = JSON.parse(between(prompt, "facts") || "{}") as Record<string, unknown>;
     const lines = [
@@ -41,6 +44,13 @@ export function mockTextAnswer(task: string, prompt: string): string {
       Array.isArray(f.timeline) && f.timeline.length ? `So far: ${(f.timeline as string[]).slice(-4).join("; ")}.` : "",
     ].filter(Boolean);
     return lines.join("\n");
+  }
+  if (task === "facilityClean") {
+    // Deterministic stand-in: the rule-based clean-up, in the model's answer format.
+    const items = between(prompt, "input").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l) as { i: number; kind: string; name: string; phone?: string | null }; } catch { return null; } })
+      .filter((x): x is { i: number; kind: string; name: string; phone?: string | null } => !!x)
+      .map((x) => ({ i: x.i, name: cleanName(x.name), level: levelOf(x.kind, x.name, {}) ?? "", phones: x.phone ? x.phone.split(/;\s*/) : [], note: null }));
+    return JSON.stringify({ items });
   }
   if (task === "settlement") {
     const f = JSON.parse(between(prompt, "facts") || "{}") as Record<string, unknown>;

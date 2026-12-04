@@ -20,7 +20,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const scope = await directoryScope(v);
   if (!canSeeDirectory(scope)) {
-    return <AdminPage v={v} active="/passengers" title="Passengers"><Empty>You do not have access to the passenger directory.</Empty></AdminPage>;
+    return <AdminPage v={v} active="/passengers" title="Passengers"><Empty>No access.</Empty></AdminPage>;
   }
   const ip = await clientIp();
   const result = await searchPassengers(v, { q: sp.q, from: sp.from, to: sp.to }, ip);
@@ -29,18 +29,17 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
   const hinted = pending.map((r) => r.tripId).filter((x): x is string => !!x);
   const tripCodes = new Map(hinted.length ? (await db.select({ id: schema.trips.id, code: schema.trips.code }).from(schema.trips).where(inArray(schema.trips.id, hinted))).map((t) => [t.id, t.code]) : []);
   return (
-    <AdminPage v={v} active="/passengers" title="Passenger directory" subtitle="Searches and profile views are written to the audit log. Names, phones, NIN and next of kin are masked in the list. There is no public list." wide>
-      <Panel title="Search">
+    <AdminPage v={v} active="/passengers" title="Passenger directory" wide>
+      <Panel title="Search" info={{ text: "Searches and profile views are audited. Names, phones and NIN are masked in the list. There is no public list.", doc: "manifests-privacy#masking" }}>
         <form className="flex flex-wrap items-end gap-2">
           <Field label="Name, phone, NIN, plate or trip code"><input name="q" defaultValue={sp.q ?? ""} className="dark-field !w-64" placeholder="At least 2 characters to narrow" /></Field>
           <Field label="From"><input type="date" name="from" defaultValue={result.from} className="dark-field" /></Field>
           <Field label="To"><input type="date" name="to" defaultValue={result.to} className="dark-field" /></Field>
           <button className="btn btn-mint btn-sm">Search</button>
         </form>
-        <p className="mt-2 text-xs text-snow/45">Showing trips from {result.from} to {result.to} in your scope ({scope.kind}).</p>
       </Panel>
       {pending.length > 0 && (
-        <Panel title="Self-reported travels to review" hint="Passengers added these themselves. Confirm only if the park or operator recognises the journey.">
+        <Panel title="Self-reported travels to review">
           <ul className="space-y-3 text-sm">
             {pending.map((r) => {
               let name = "—";
@@ -64,7 +63,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
       )}
       <Panel title="Results" hint={`${"rows" in result ? result.rows.length : 0}`}>
         {"error" in result && result.error && <p className="text-sm text-alert">{result.error}</p>}
-        {"rows" in result && result.rows.length === 0 && <Empty>No passengers in this period. Try a name, phone, plate or a wider date range.</Empty>}
+        {"rows" in result && result.rows.length === 0 && <Empty>No passengers found.</Empty>}
         {"rows" in result && result.rows.length > 0 && (
           <table className="sc-table w-full text-sm">
             <thead><tr><th>Name</th><th>Phone</th><th>Trip</th><th>Seat</th><th>NIN</th><th>Checks</th><th>Fare</th><th></th></tr></thead>
@@ -83,7 +82,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
         )}
       </Panel>
       {profile && "p" in profile && profile.p && (
-        <Panel title="Passenger profile" hint="This view was logged.">
+        <Panel title="Passenger profile" hint="Logged">
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div><dt className="text-xs text-snow/50">Name</dt><dd>{profile.p.name}</dd></div>
             <div><dt className="text-xs text-snow/50">Phone</dt><dd>{profile.p.phone ?? "—"}</dd></div>

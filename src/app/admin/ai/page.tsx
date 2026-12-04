@@ -2,7 +2,7 @@ import Link from "next/link";
 import { desc, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
-import { AdminPage, Panel, Field, Badge, Empty, fmtWat } from "@/components/admin/ui";
+import { AdminPage, Panel, Field, Badge, Empty, fmtWat, InfoTip } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { aiModels, aiProblems, aiProviderName, getAiSettings, AI_LIMITS } from "@/lib/ai/config";
 import { AI_FEATURES, AI_FEATURE_KEYS } from "@/lib/ai/shared";
@@ -36,7 +36,7 @@ export default async function AiAdminPage() {
   ]);
   const totalUsd = stats.reduce((a, r) => a + Number(r.usd), 0);
   return (
-    <AdminPage v={v} active="/admin/ai" title="AI assistance" subtitle="AI only suggests: people confirm anything that changes a manifest, raises an incident or reaches an agency. Manual forms always work."
+    <AdminPage v={v} active="/admin/ai" title="AI assistance"
       actions={<Link href="/admin/settings" className="btn btn-ghost btn-sm">Platform settings</Link>}>
       <Panel title="Provider" right={<Badge tone={provider === "off" ? "mute" : provider === "mock" ? "warn" : "ok"}>{provider === "off" ? "AI off" : provider === "mock" ? "mock (testing)" : "Replicate"}</Badge>}>
         <div className="grid gap-2 text-sm sm:grid-cols-2">
@@ -46,22 +46,22 @@ export default async function AiAdminPage() {
           <p><span className="text-snow/50">Vector search:</span> {emb.pgvector ? "pgvector" : "real[] + in-app cosine (pgvector not installed)"}</p>
         </div>
         {problems.map((p) => <p key={p} className="mt-2 text-sm text-amber">{p}</p>)}
-        {provider === "off" && <p className="mt-2 text-sm text-snow/60">Set <code>AI_PROVIDER=replicate</code> and <code>REPLICATE_API_TOKEN</code> in the server environment (Coolify), redeploy, then run <code>npm run ai:backfill</code>. See docs/ai.md.</p>}
+        {provider === "off" && <p className="mt-2 text-sm text-snow/60">No provider configured. See <Link href="/docs/ai-assistant" className="underline">AI assistant docs</Link>.</p>}
       </Panel>
 
       <ActionForm action={saveAiSettingsAction} className="grid gap-5">
-        <Panel title="Features" hint="Switches take effect within seconds. All are on by default once a provider is set.">
+        <Panel title="Features">
           <div className="grid gap-2 sm:grid-cols-2">
             {AI_FEATURE_KEYS.map((k) => (
               <label key={k} className="flex items-start gap-2 rounded-lg bg-fg/5 p-2.5 text-sm">
                 <input type="checkbox" name={`f_${k}`} defaultChecked={s.features[k]} className="mt-1" />
-                <span><b>{AI_FEATURES[k].label}</b> <span className="text-xs text-snow/45">({KIND[AI_FEATURES[k].kind]})</span><span className="block text-xs text-snow/55">{AI_FEATURES[k].help}</span></span>
+                <span><b>{AI_FEATURES[k].label}</b> <span className="text-xs text-snow/45">({KIND[AI_FEATURES[k].kind]})</span></span>
               </label>
             ))}
           </div>
         </Panel>
-        <Panel title="Guardrails and tuning">
-          <label className="mb-3 flex items-start gap-2 text-sm"><input type="checkbox" name="keepIdImages" defaultChecked={s.keepIdImages} className="mt-1" /><span><b>Keep ID photos</b> (encrypted, deleted after the retention period). Default off: ID photos are used once for extraction and dropped; they are never logged.</span></label>
+        <Panel title="Guardrails and tuning" info={{ text: "AI only suggests; a person confirms. Personal data is masked before anything is sent. ID photos are dropped after reading unless you keep them.", doc: "ai-assistant#guardrails" }}>
+          <label className="mb-3 flex items-start gap-2 text-sm"><input type="checkbox" name="keepIdImages" defaultChecked={s.keepIdImages} className="mt-1" /><span className="flex items-center gap-1"><b>Keep ID photos</b><InfoTip text="Off by default: photos are read once, then dropped. If on, they are stored encrypted and deleted after the retention period." doc="ai-assistant#id-photos" /></span></label>
           <div className="grid gap-3 sm:grid-cols-4">
             {(Object.keys(AI_LIMITS) as (keyof typeof AI_LIMITS)[]).map((k) => (
               <Field key={k} label={`${NUM_LABEL[k]} (${AI_LIMITS[k][0]}–${AI_LIMITS[k][1]})`}><input name={k} defaultValue={s[k]} inputMode="numeric" className="dark-field" /></Field>
@@ -71,8 +71,8 @@ export default async function AiAdminPage() {
         <div><button className="btn btn-mint">Save AI settings</button></div>
       </ActionForm>
 
-      <Panel title="Embeddings" hint="Parks, operators, vehicles and routes. People are never embedded by the provider." right={<ActionForm action={runEmbeddingsAction} compact><button className="btn btn-ghost btn-sm" disabled={provider === "off"}>Embed changed rows now</button></ActionForm>}>
-        {emb.rows.length === 0 ? <Empty>No embeddings yet. Run <code>npm run ai:backfill</code> or press the button.</Empty> : (
+      <Panel title="Embeddings" right={<ActionForm action={runEmbeddingsAction} compact><button className="btn btn-ghost btn-sm" disabled={provider === "off"}>Embed changed rows now</button></ActionForm>}>
+        {emb.rows.length === 0 ? <Empty>No embeddings yet.</Empty> : (
           <table className="sc-table"><thead><tr><th>Entity</th><th>Model</th><th>Rows</th><th>Dimensions</th></tr></thead>
             <tbody>{emb.rows.map((r) => <tr key={`${r.entity}-${r.model}`}><td>{r.entity}</td><td><code>{r.model}</code></td><td className="tabular">{r.n}</td><td className="tabular">{r.dim}</td></tr>)}</tbody></table>
         )}
@@ -85,7 +85,7 @@ export default async function AiAdminPage() {
         )}
       </Panel>
 
-      <Panel title="AI call audit" hint="Metadata only: no prompts, images, answers or personal data are stored.">
+      <Panel title="AI call audit">
         {recent.length === 0 ? <Empty>No calls yet.</Empty> : (
           <div className="overflow-x-auto"><table className="sc-table"><thead><tr><th>When (WAT)</th><th>Feature</th><th>Model</th><th>Who</th><th>Result</th><th>Latency</th><th>Cost</th><th>Sent</th></tr></thead>
             <tbody>{recent.map(({ c, who }) => (

@@ -271,7 +271,7 @@ export async function addTravelReport(phone: string, input: {
     notes: input.notes?.trim().slice(0, 400) || null, status: "self_reported",
     tripId, aiAssisted: !!input.aiAssisted,
   }).returning({ id: schema.travelReports.id });
-  return { ok: "Travel recorded. A park or operator clerk will confirm it.", id: row.id };
+  return { ok: "Recorded. A clerk will confirm it.", id: row.id };
 }
 
 export async function myTravelReports(phoneHash: string) {

@@ -38,7 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const maxTrig = Math.max(1, ...alarms.byTrigger.map((t) => t.n));
   const opName = operator ? operators.find((o) => o.id === operator)?.name : scope === null ? "All operators" : operators.map((o) => o.name).join(", ");
   return (
-    <AdminPage v={v} active="/reports" title="Reports" subtitle={`${opName} · ${p.from} to ${p.to} (${p.days} days, WAT)`} wide
+    <AdminPage v={v} active="/reports" title="Reports" wide
       actions={<div className="flex flex-wrap gap-2">
         <a className="btn btn-ghost btn-sm" href={`/api/reports/trips.csv?${qs}`}>Trips CSV</a>
         <a className="btn btn-ghost btn-sm" href={`/api/reports/alarms.csv?${qs}`}>Alarms CSV</a>
@@ -58,7 +58,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Trips scheduled" value={trips.trips} hint={`${trips.fromSchedules} from recurring schedules`} />
         <Kpi label="Departed" value={trips.departed} hint={`${trips.arrived} arrived`} />
-        <Kpi label="On-time departures" value={pct(trips.onTime, trips.departed)} hint="Left within 15 min of schedule" tone="text-mint" />
+        <Kpi label="On-time departures" value={pct(trips.onTime, trips.departed)} hint="≤15 min late" tone="text-mint" />
         <Kpi label="Average departure delay" value={mins(trips.avgDelayMin)} />
         <Kpi label="Cancelled" value={trips.cancelled} hint={pct(trips.cancelled, trips.trips) + " of trips"} tone={trips.cancelled ? "text-amber" : ""} />
         <Kpi label="Passengers boarded" value={trips.passengers} />
@@ -98,7 +98,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             ))}</ul>
           )}
         </Panel>
-        <Panel title="Hotspots" hint="Alarms grouped by the nearest town.">
+        <Panel title="Hotspots" >
           {alarms.hotspots.length === 0 ? <Empty>No located alarms.</Empty> : (
             <table className="sc-table w-full text-sm"><thead><tr><th>Near</th><th>Alarms</th><th>High</th><th>Main trigger</th></tr></thead>
               <tbody>{alarms.hotspots.map((h) => { const top = Object.entries(h.triggers).sort((a, b) => b[1] - a[1])[0]; return (
@@ -117,7 +117,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </Panel>
       <div className="mt-6"><CardHeader icon="Banknote" title="Revenue by payment method" /></div>
       <Panel>
-        {pay.length === 0 ? <Empty>No fares recorded in this period.</Empty> : (
+        {pay.length === 0 ? <Empty>No fares recorded.</Empty> : (
           <ul className="space-y-1 text-sm">{pay.map((r) => (
             <li key={r.method} className="flex justify-between"><span className="capitalize">{r.method}</span><span className="tabular">{r.n} · {formatNaira(r.revenueKobo)}</span></li>
           ))}</ul>
@@ -139,7 +139,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ))}</ul>
         </Panel>
       )}
-      <p className="mt-4 text-xs text-snow/40">Exports contain no passenger names, phone numbers or coordinates. Revenue CSV has trip totals and payment-method counts only. Every export is written to the audit log.</p>
     </AdminPage>
   );
 }

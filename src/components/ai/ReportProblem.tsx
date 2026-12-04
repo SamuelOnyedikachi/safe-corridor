@@ -24,7 +24,7 @@ export function ReportProblem({ voice, dark = true, tripId }: { voice: boolean; 
       </div>
       {via === "voice" && text && <p className="text-xs opacity-70"><span className="ai-pill mr-1">AI</span>Transcribed by AI, check before sending.</p>}
       {msg && <p className={`text-sm ${msg.ok ? "text-safe" : "text-alert"}`}>{msg.t}</p>}
-      <p className="text-xs opacity-60">In danger? Use SOS or call 112. Reports are read by people, not acted on automatically.</p>
+      <p className="text-xs opacity-60">In danger? Use SOS or call 112.</p>
     </div>
   );
 }

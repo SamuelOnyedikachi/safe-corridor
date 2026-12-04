@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/Tooltip";
 import { useActionState, useState, useTransition } from "react";
 import { AiSnap } from "@/components/ai/AiSnap";
 import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, verifyPassengerNin, markPhotoId, type FormState } from "../../actions";
@@ -30,11 +31,11 @@ export function AddPassenger({ tripId, seats, taken, modes, ai }: { tripId: stri
       <div className="sm:col-span-3"><label className="label">Passenger full name</label><input name="name" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Age</label><select name="ageBand" value={age} onChange={(e) => setAge(e.target.value)} className="field"><option value="adult">Adult</option><option value="child">Child</option><option value="elderly">Elderly</option></select></div>
       <div className="sm:col-span-2"><label className="label">Passenger phone {req(modes.phonePresent)}</label><input name="phone" inputMode="tel" placeholder="0803 000 0000" required={modes.phonePresent === "required"} className="field" /></div>
-      {modes.ninCapture !== "off" && <div className="sm:col-span-2"><label className="label">NIN {req(modes.ninCapture)}</label><input name="nin" inputMode="numeric" maxLength={11} pattern="[0-9]{11}" placeholder="11 digits" required={modes.ninCapture === "required"} className="field" autoComplete="off" /><span className="mt-1 block text-[11px] text-snow/45">Stored encrypted and shown masked. Leave blank if the passenger has none.</span></div>}
+      {modes.ninCapture !== "off" && <div className="sm:col-span-2"><label className="label flex items-center gap-1">NIN {req(modes.ninCapture)}<InfoTip text="Stored encrypted and shown masked. A missing NIN never blocks boarding unless your platform requires it." doc="verification#nin" /></label><input name="nin" inputMode="numeric" maxLength={11} pattern="[0-9]{11}" placeholder="11 digits" required={modes.ninCapture === "required"} className="field" autoComplete="off" /></div>}
       <div className="sm:col-span-2"><label className="label">Next of kin name</label><input name="nokName" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Next of kin phone</label><input name="nokPhone" required inputMode="tel" placeholder="0805 000 0000" className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Relationship</label><input name="nokRelationship" placeholder="Sister, husband…" className="field" /></div>
-      <div className="sm:col-span-2"><label className="label">Fare paid (₦)</label><input name="fareNaira" className="field" placeholder="Uses the trip fare if blank" /></div>
+      <div className="sm:col-span-2"><label className="label">Fare paid (₦)</label><input name="fareNaira" className="field" placeholder="Trip fare" /></div>
       <div className="sm:col-span-2"><label className="label">Payment</label><select name="paymentMethod" className="field"><option value="">—</option><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="card">Card</option></select></div>
       <div className="sm:col-span-2"><label className="label">Receipt / ref</label><input name="paymentRef" className="field" /></div>
       {age === "child" && <div className="sm:col-span-2"><label className="label">Travelling with seat</label><input name="guardianSeat" type="number" min={1} max={seats} required className="field" /></div>}
@@ -74,7 +75,7 @@ export function PaxList({ rows, open, modes }: { rows: PaxRow[]; open: boolean; 
           <span className={`pill ${p.level >= 2 ? "bg-safe/15 text-safe" : p.level === 1 ? "bg-amber/20" : "bg-fg/5 text-snow/60"}`} title={p.levelLabel}>{p.levelCode} {p.levelLabel}</span>
           {open && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {modes.nokCall !== "off" && p.level < 1 && <button disabled={pending} onClick={() => start(() => confirmNok(p.id))} className="btn btn-ghost !border-fg/15 !px-2 !py-1 text-xs" title="You called the next of kin and they confirmed">NOK confirmed</button>}
+              {modes.nokCall !== "off" && p.level < 1 && <button disabled={pending} onClick={() => start(() => confirmNok(p.id))} className="btn btn-ghost !border-fg/15 !px-2 !py-1 text-xs" title="Next of kin confirmed by phone">NOK confirmed</button>}
               {modes.nin !== "off" && p.ninMasked && p.ninStatus !== "verified" && <button disabled={pending} onClick={() => start(async () => say(p.id, await verifyPassengerNin(p.id)))} className="btn btn-ghost !border-fg/15 !px-2 !py-1 text-xs">Check NIN</button>}
               {modes.photoId !== "off" && !p.hasPhotoId && <span className="flex gap-1"><select value={idType[p.id] ?? ""} onChange={(e) => setIdType((m) => ({ ...m, [p.id]: e.target.value }))} className="field !w-auto !py-1 text-xs"><option value="">Photo ID…</option>{ID_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>{idType[p.id] && <button disabled={pending} onClick={() => start(async () => say(p.id, await markPhotoId(p.id, idType[p.id])))} className="btn btn-ghost !border-fg/15 !px-2 !py-1 text-xs">Seen</button>}</span>}
               {modes.phoneOtp !== "off" && p.phone && p.level < 2 && (otp[p.id] === undefined

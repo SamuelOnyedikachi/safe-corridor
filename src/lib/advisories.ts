@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { HELP_KINDS, LANDMARK_KINDS } from "./landmarkKinds";
 import { db, schema } from "@/db";
 import { centroidOf, haversineM, type LngLat } from "./geo";
 import { nearestTown } from "./towns";
@@ -64,16 +65,25 @@ export function publicAdvisory(a: typeof schema.advisories.$inferSelect) {
   return { id: a.id, kind: a.kind, title: a.title, severity: a.severity, center: [Number(q(a.centerLon).toFixed(2)), Number(q(a.centerLat).toFixed(2))] as LngLat, area: a.area ?? "", until: a.expiresAt?.toISOString() ?? null };
 }
 
-export const LANDMARK_KINDS = { police: "Police", hospital: "Hospital", frsc: "FRSC", fuel: "Fuel station", other: "Other" } as const;
-export type LandmarkKind = keyof typeof LANDMARK_KINDS;
+export { LANDMARK_KINDS, LANDMARK_ICON, HELP_KINDS, type LandmarkKind } from "./landmarkKinds";
 
-/** Nearest active landmarks of each kind within `maxKm`, closest first (straight-line distance). */
-export async function nearestLandmarks(p: LngLat, opts: { perKind?: number; maxKm?: number } = {}) {
-  const perKind = opts.perKind ?? 3, maxM = (opts.maxKm ?? 150) * 1000;
-  const dLat = (opts.maxKm ?? 150) / 110, dLon = dLat / Math.max(0.3, Math.cos((p[1] * Math.PI) / 180));
-  const rows = await db.select().from(schema.landmarks).where(and(eq(schema.landmarks.active, true),
-    lte(schema.landmarks.lat, p[1] + dLat), gt(schema.landmarks.lat, p[1] - dLat), lte(schema.landmarks.lon, p[0] + dLon), gt(schema.landmarks.lon, p[0] - dLon)));
-  const withD = rows.map((l) => ({ ...l, distanceM: haversineM(p, [l.lon, l.lat]) })).filter((l) => l.distanceM <= maxM).sort((a, b) => a.distanceM - b.distanceM);
+/**
+ * Nearest approved, active landmarks of each kind, closest first (straight-line distance). Help kinds (police, FRSC, hospitals,
+ * health centres) are searched within `maxKm`; reference kinds (schools, churches, fuel…) within `refKm`. Pending or rejected
+ * imports never show. One query: a bounding box, then the closest `perKind` of each kind by a window function.
+ */
+export async function nearestLandmarks(p: LngLat, opts: { perKind?: number; maxKm?: number; refKm?: number } = {}) {
+  const perKind = opts.perKind ?? 3, maxKm = opts.maxKm ?? 150, refKm = Math.min(opts.refKm ?? 25, maxKm);
+  const dLat = maxKm / 110, dLon = dLat / Math.max(0.3, Math.cos((p[1] * Math.PI) / 180));
+  const kx = 111.32 * Math.cos((p[1] * Math.PI) / 180), help = sql.raw(HELP_KINDS.map((k) => `'${k}'`).join(","));
+  const res = await db.execute(sql`select id from (
+      select id, kind, row_number() over (partition by kind order by power((lon - ${p[0]}) * ${kx}, 2) + power((lat - ${p[1]}) * 110.57, 2)) rn,
+        sqrt(power((lon - ${p[0]}) * ${kx}, 2) + power((lat - ${p[1]}) * 110.57, 2)) km
+      from landmarks where active and review_status = 'approved' and lat between ${p[1] - dLat} and ${p[1] + dLat} and lon between ${p[0] - dLon} and ${p[0] + dLon}
+    ) x where rn <= ${perKind} and (km <= ${maxKm} and (kind in (${help}) or km <= ${refKm}))`);
+  const ids = (res as unknown as { rows?: { id: string }[] }).rows ?? (res as unknown as { id: string }[]);
+  const rows = ids.length ? await db.select().from(schema.landmarks).where(inArray(schema.landmarks.id, ids.map((r) => r.id))) : [];
+  const withD = rows.map((l) => ({ ...l, distanceM: haversineM(p, [l.lon, l.lat]) })).sort((a, b) => a.distanceM - b.distanceM);
   const out: Record<string, typeof withD> = {};
   for (const k of Object.keys(LANDMARK_KINDS)) out[k] = withD.filter((l) => l.kind === k).slice(0, perKind);
   return out;

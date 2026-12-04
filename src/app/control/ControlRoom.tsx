@@ -102,7 +102,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === "alerts" ? (
-            snap.incidents.length === 0 ? <p className="p-6 text-center text-sm text-snow/50">No active alerts. All trips are within their rules.</p> :
+            snap.incidents.length === 0 ? <p className="p-6 text-center text-sm text-snow/50">No active alerts.</p> :
             snap.incidents.map((i) => (
               <div key={i.id} onClick={() => pickInc(i)} className={`cursor-pointer border-b border-line p-3 hover:bg-slate2/40 ${i.status === "open" ? "border-l-4 border-l-alert" : "border-l-4 border-l-amber"}`}>
                 <div className="flex items-start justify-between gap-2">
@@ -128,7 +128,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             ))
           ) : trips.map((t) => (
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
-              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
+              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
               {moveBy.get(t.id) && <p className="mt-1 text-xs text-amber" data-ai="movement-tag"><span className="ai-pill mr-1">AI</span>Unusual movement: {moveBy.get(t.id)!.kind === "stop" ? "unexpected stop" : moveBy.get(t.id)!.kind === "slow" ? "much slower than usual" : "much faster than usual"}</p>}
               <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">
@@ -182,8 +182,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             </dl>
             <div className="mt-3 h-1.5 overflow-hidden rounded bg-slate2"><div className="h-full bg-safe" style={{ width: `${Math.round((selected.progress ?? 0) * 100)}%` }} /></div>
             <p className="mt-1 text-right text-xs text-snow/50">{Math.round((selected.progress ?? 0) * 100)}% of route</p>
-            {aiX.eta[selected.id] && <p className="mt-2 text-xs text-snow/70" data-ai="eta"><span className="ai-pill mr-1">AI</span>Predicted arrival <b className="text-snow">{lagos(aiX.eta[selected.id]!.at)}</b> WAT (likely {lagos(aiX.eta[selected.id]!.from)}–{lagos(aiX.eta[selected.id]!.to)}, from {aiX.eta[selected.id]!.basis}). Staff only.</p>}
-            {moveBy.get(selected.id) && <div className="mt-2 rounded-lg bg-amber/10 p-2 text-xs text-amber ring-1 ring-amber/30" data-ai="movement"><b>Unusual movement (advisory)</b><p className="mt-0.5 text-snow/75">{moveBy.get(selected.id)!.explanation}</p><p className="mt-1 text-snow/45">Not an alert. Call the driver or log an incident if needed.</p></div>}
+            {aiX.eta[selected.id] && <p className="mt-2 text-xs text-snow/70" data-ai="eta"><span className="ai-pill mr-1">AI</span>Predicted arrival <b className="text-snow">{lagos(aiX.eta[selected.id]!.at)}</b> WAT (likely {lagos(aiX.eta[selected.id]!.from)}–{lagos(aiX.eta[selected.id]!.to)}, from {aiX.eta[selected.id]!.basis}). </p>}
+            {moveBy.get(selected.id) && <div className="mt-2 rounded-lg bg-amber/10 p-2 text-xs text-amber ring-1 ring-amber/30" data-ai="movement"><b>Unusual movement (advisory)</b><p className="mt-0.5 text-snow/75">{moveBy.get(selected.id)!.explanation}</p></div>}
             <div className="mt-4 flex gap-2">
               <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>
               {snap.incidents.find((i) => i.tripId === selected.id) && <Link href={`/incidents/${snap.incidents.find((i) => i.tripId === selected.id)!.id}`} className="btn btn-alert flex-1 text-xs">Open alert</Link>}

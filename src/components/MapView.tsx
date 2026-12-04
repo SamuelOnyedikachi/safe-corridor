@@ -15,7 +15,7 @@ export interface MapCorridor { id: string; name: string; severity: "low" | "medi
 export interface MapLine { id: string; path: LngLat[]; color: string; width?: number; dashed?: boolean; opacity?: number }
 export interface MapData {
   vehicles?: MapVehicle[]; routes?: MapRoute[]; corridors?: MapCorridor[]; draft?: LngLat[];
-  points?: { id: string; lon: number; lat: number; label: string; kind: "park" | "incident" | "me" | "landmark" | "replay" | "nearby" }[];
+  points?: { id: string; lon: number; lat: number; label: string; kind: "park" | "incident" | "me" | "landmark" | "replay" | "nearby"; color?: string }[];
   /** Advisory shapes (GeoJSON with a `color` property on each feature). */
   shapes?: GeoJSON.FeatureCollection;
   /** Free lines, e.g. a replayed trail and its deviation segments. */
@@ -51,7 +51,7 @@ function toGeo(d: MapData) {
     ] : []),
     shapes: d.shapes ?? fc([]),
     lines: fc((d.lines ?? []).filter((l) => l.path.length >= 2).map((l) => ({ type: "Feature", geometry: { type: "LineString", coordinates: l.path }, properties: { id: l.id, color: l.color, width: l.width ?? 3, dashed: l.dashed ? 1 : 0, opacity: l.opacity ?? 0.95 } }))),
-    points: fc((d.points ?? []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: p.id, label: p.label, kind: p.kind } }))),
+    points: fc((d.points ?? []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: p.id, label: p.label, kind: p.kind, ...(p.color ? { color: p.color } : {}) } }))),
   };
 }
 
@@ -95,7 +95,7 @@ export default function MapView({
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     const fallback = () => {
       if (fellBack) return; fellBack = true;
-      setProvider("osm-public"); setNote("Company map unreachable. Showing public OpenStreetMap tiles.");
+      setProvider("osm-public"); setNote("Map unreachable. Showing OpenStreetMap.");
       m.setStyle(config.fallbackStyleUrl);
     };
     const timer = setTimeout(() => { if (!styled) fallback(); }, 9000);
@@ -103,7 +103,7 @@ export default function MapView({
     m.on("style.load", () => {
       styled = true; clearTimeout(timer);
       const hdr = (m.getStyle() as { metadata?: Record<string, string> }).metadata;
-      if (hdr?.["sc:provider"] === "osm-public") { setProvider("osm-public"); setNote("Company map unreachable. Showing public OpenStreetMap tiles."); }
+      if (hdr?.["sc:provider"] === "osm-public") { setProvider("osm-public"); setNote("Map unreachable. Showing OpenStreetMap."); }
       for (const s of ["ok", "warn", "alert", "stale"] as VehicleState[]) if (!m.hasImage("chev-" + s)) m.addImage("chev-" + s, chevron(COLORS[s]), { pixelRatio: 2 });
       for (const k of KINDS) for (const c of Object.values(REAL_COLOR)) { const id = `veh-${k}-${c}`; if (!m.hasImage(id)) m.addImage(id, vehicleIcon(k, STATUS_COLOR[c] ?? "#3DDC97"), { pixelRatio: 2 }); }
       if (!m.hasImage("sc-park-bldg")) m.addImage("sc-park-bldg", parkIcon(tone === "dark" ? "#6CB8FF" : "#2563EB", tone === "dark"), { pixelRatio: 2 });
@@ -124,7 +124,7 @@ export default function MapView({
       m.addLayer({ id: "sc-lines-dash", type: "line", source: "sc-lines", filter: ["==", ["get", "dashed"], 1], paint: { "line-color": ["get", "color"], "line-width": ["get", "width"], "line-opacity": ["get", "opacity"], "line-dasharray": [1.5, 1.5] } });
       m.addLayer({ id: "sc-draft-line", type: "line", source: "sc-draft", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#F2A93B", "line-width": 2 } });
       m.addLayer({ id: "sc-draft-pt", type: "circle", source: "sc-draft", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#F2A93B", "circle-stroke-color": "#0B1426", "circle-stroke-width": 2 } });
-      m.addLayer({ id: "sc-points", type: "circle", source: "sc-points", paint: { "circle-radius": ["match", ["get", "kind"], "incident", 9, "replay", 7, "nearby", 7, "landmark", 5, 6], "circle-color": ["match", ["get", "kind"], "incident", "#E5484D", "me", "#3B82F6", "landmark", "#4EA8FF", "replay", "#F5B841", "nearby", "#FF9F43", "park", "#3DDC97", "#F4F6F8"], "circle-stroke-color": "#0B1426", "circle-stroke-width": 2, "circle-opacity": 0.95 } });
+      m.addLayer({ id: "sc-points", type: "circle", source: "sc-points", paint: { "circle-radius": ["match", ["get", "kind"], "incident", 9, "replay", 7, "nearby", 7, "landmark", 6, 6], "circle-color": ["coalesce", ["get", "color"], ["match", ["get", "kind"], "incident", "#E5484D", "me", "#3B82F6", "landmark", "#4EA8FF", "replay", "#F5B841", "nearby", "#FF9F43", "park", "#3DDC97", "#F4F6F8"]], "circle-stroke-color": "#0B1426", "circle-stroke-width": 2, "circle-opacity": 0.95 } });
       m.addLayer({ id: "sc-point-labels", type: "symbol", source: "sc-points", filter: ["in", ["get", "kind"], ["literal", ["landmark", "park", "nearby"]]], minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#CFE3FF", "text-halo-color": "#0B1426", "text-halo-width": 1.4 } });
       m.addLayer({ id: "sc-park-bldg", type: "symbol", source: "sc-points", filter: ["==", ["get", "kind"], "park"], layout: { visibility: real ? "visible" : "none", "icon-image": "sc-park-bldg", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.55, 10, 0.85, 14, 1.1] } });
       m.addLayer({ id: "sc-vehicles", type: "symbol", source: "sc-vehicles", layout: { "icon-image": real ? ["get", "real"] : ["get", "icon"], "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 12, 1.2] } });
@@ -199,7 +199,7 @@ export default function MapView({
             {provider === "osm-public" ? "OSM (fallback)" : "Our map"}
           </button>
           {config.googleKey && (
-            <button onClick={() => setProvider("google")} className={`rounded-md px-2 py-1 ${provider === "google" ? "bg-safe text-white" : ""}`} title="Google satellite and imagery for staff, used only where our map is limited">Google</button>
+            <button onClick={() => setProvider("google")} className={`rounded-md px-2 py-1 ${provider === "google" ? "bg-safe text-white" : ""}`} title="Google satellite (staff)">Google</button>
           )}
         </div>
       )}

@@ -24,9 +24,9 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
   }).from(schema.tenants).where(ids === null ? undefined : inArray(schema.tenants.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"])).orderBy(asc(schema.tenants.type), asc(schema.tenants.name));
   const list = rows.filter(({ t }) => (!type || t.type === type) && (!q || t.name.toLowerCase().includes(q.toLowerCase())));
   return (
-    <AdminPage v={v} active="/admin/orgs" title="Organisations" subtitle={v.isSuperAdmin ? "Transport operators, motor parks, fleets and agencies on Safe Corridor." : "The organisations you administer."}>
+    <AdminPage v={v} active="/admin/orgs" title="Organisations">
       {v.isSuperAdmin && (
-        <Panel title="New organisation" hint="Its first admin is added on Staff accounts.">
+        <Panel title="New organisation">
           <ActionForm action={createOrg} resetOnOk className="grid gap-3 sm:grid-cols-6">
             <Field label="Name" className="sm:col-span-2"><input name="name" required placeholder="e.g. Kogo Express" className="dark-field" /></Field>
             <Field label="Type"><select name="type" className="dark-field" defaultValue="company">{["company", "park", "fleet", "agency"].map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></Field>

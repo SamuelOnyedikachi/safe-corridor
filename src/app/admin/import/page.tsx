@@ -11,7 +11,7 @@ export default async function ImportPage() {
   const v = await requireViewer((x) => canImport(x) || tenantIdsWith(x, ["park_clerk"]).length > 0, "/admin/import");
   const kinds = canImport(v) ? IMPORT_KINDS.filter((k) => k !== "operators" || isSuper(v)) : IMPORT_KINDS.filter((k) => k === "passengers");
   return (
-    <AdminPage v={v} active="/admin/import" title="Import" subtitle="Upload a CSV or Excel file, preview the rows, then commit. Imports are upserted by a natural key and written to the audit log. Do not put passwords in a staff or driver file.">
+    <AdminPage v={v} active="/admin/import" title="Import">
       {kinds.map((k) => (
         <Panel key={k} title={KIND_LABEL[k]}><ImportPanel kind={k} /></Panel>
       ))}

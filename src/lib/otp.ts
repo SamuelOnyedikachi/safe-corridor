@@ -15,7 +15,7 @@ export async function sendOtp(phone: string, purpose: string): Promise<{ devCode
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const phoneHash = hmac(phone, "phone");
   await db.insert(schema.otpCodes).values({ phoneHash, purpose, codeHash: hmac(code, "otp:" + phoneHash), expiresAt: new Date(Date.now() + 10 * 60_000) });
-  await enqueue({ to: phone, body: `Your Safe Corridor code is ${code}. It expires in 10 minutes. Do not share it.`, purpose: "otp" });
+  await enqueue({ to: phone, body: `Safe Corridor code: ${code}. Valid 10 min. Never share it.`, purpose: "otp" });
   // Only the log driver (development) shows the code on screen, so testers can complete the flow without a phone.
   const logOnly = (await getSettings()).smsDriver === "log";
   return { devCode: logOnly && (process.env.NODE_ENV !== "production" || process.env.SHOW_DEV_OTP === "1") ? code : null };
