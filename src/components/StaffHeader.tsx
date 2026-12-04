@@ -6,7 +6,7 @@ import { Logo } from "./Logo";
 
 const ROLE_LABEL: Record<string, string> = {
   owner_admin: "Operator admin", control_operator: "Operator control", park_clerk: "Park clerk", driver: "Driver",
-  agency_officer: "Agency", central_operator: "Central 24/7", corridor_admin: "Corridor admin",
+  agency_officer: "Agency", central_operator: "Central 24/7", corridor_admin: "Corridor admin", park_manager: "Destination park", finance: "Finance",
 };
 
 /** Main links (always visible) and admin links (grouped under "Admin"). */
@@ -20,11 +20,14 @@ export function navFor(v: Viewer) {
   if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) main.push(["/departures", "Departures"]);
   if (all || r.has("park_clerk") || r.has("owner_admin")) main.push(["/park", "Park"]);
   if (r.has("driver")) main.push(["/driver", "Driver"]);
+  if (r.has("agency_officer")) main.push(["/app/agency", "Agency room"]);
+  if (r.has("park_manager")) main.push(["/app/park", "Arrivals"]);
+  if (all || r.has("finance") || r.has("owner_admin")) main.push(["/finance", "Finance"]);
   const admin: [string, string][] = [];
   if (all || r.has("owner_admin")) admin.push(["/console", "Fleet & routes"]);
   if (canManageParks(v)) admin.push(["/admin/parks", "Motor parks"]);
   if (canSeeDirectory(v)) admin.push(["/passengers", "Passengers"]);
-  if (canImport(v)) admin.push(["/admin/import", "Import"]);
+  if (canImport(v) || r.has("park_clerk")) admin.push(["/admin/import", "Import"]);
   if (canAdminister(v)) { admin.push(["/admin/orgs", "Organisations"]); admin.push(["/admin/staff", "Staff accounts"]); }
   if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(["/admin/corridors", "Risk zones & advisories"]);
   if (canManageAdvisories(v)) admin.push(["/admin/landmarks", "Landmarks"]);

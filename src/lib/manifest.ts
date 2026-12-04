@@ -1,0 +1,82 @@
+import { createHash } from "crypto";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { decrypt } from "./crypto";
+import { maskNin } from "./directory";
+import { textPdf, type PdfLine } from "./pdf";
+import { audit } from "./audit";
+import { checksDone, levelInfo } from "./verification";
+import { getSettings } from "./settings";
+import { lagosDate } from "./schedules";
+
+const fmt = (d: Date | null | undefined) => (d ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" }).format(d) + " WAT" : "-");
+const naira = (k: number | null | undefined) => (k == null ? "-" : `N${(k / 100).toLocaleString("en-NG")}`);
+export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+
+/** Builds the sealed manifest PDF for a trip. NINs are masked in the PDF (last digits only). */
+export async function buildManifestPdf(tripId: string, closedAt: Date, closedByName: string | null) {
+  const [row] = await db.select({ t: schema.trips, r: schema.routes, plate: schema.vehicles.plate, model: schema.vehicles.model, tenant: schema.tenants.name, driver: schema.users.displayName })
+    .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).leftJoin(schema.users, eq(schema.users.id, schema.trips.driverUserId)).where(eq(schema.trips.id, tripId));
+  if (!row) throw new Error("Trip not found");
+  const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, tripId)).orderBy(asc(schema.passengers.seatNo));
+  const L: PdfLine[] = [
+    { text: "Safe Corridor - sealed passenger manifest", size: 15, bold: true },
+    { text: `${row.t.code}  ${row.r.origin} -> ${row.r.destination}`, size: 11, bold: true, gap: 4 },
+    { text: `Operator: ${row.tenant}   Vehicle: ${row.plate}${row.model ? ` (${row.model})` : ""}   Driver: ${row.driver ?? "not assigned"}` },
+    { text: `Scheduled: ${fmt(row.t.scheduledAt)}   Departed: ${fmt(row.t.departedAt ?? closedAt)}   Closed: ${fmt(closedAt)} by ${closedByName ?? "system"}` },
+    { text: `Passengers: ${pax.filter((p) => p.boardingStatus !== "no_show").length} (no-shows ${pax.filter((p) => p.boardingStatus === "no_show").length})`, gap: 2 },
+    { text: "Seat  Name / phone / NIN                          Next of kin                       Fare        Level  Checks", bold: true, gap: 8 },
+  ];
+  for (const p of pax) {
+    const nin = p.ninEnc ? maskNin(decrypt(p.ninEnc)) : "-";
+    const phone = decrypt(p.phoneEnc) || "-";
+    L.push({ text: `${String(p.seatNo).padEnd(5)} ${decrypt(p.nameEnc).slice(0, 30).padEnd(30)}  NOK ${decrypt(p.nokNameEnc).slice(0, 22)} ${decrypt(p.nokPhoneEnc)}  ${naira(p.farePaidKobo)}  ${levelInfo(p.verificationLevel).code}  ${p.boardingStatus}`, gap: 3 });
+    L.push({ text: `      phone ${phone}  NIN ${nin}  ${p.nokRelationship ?? ""}  ${checksDone(p.checks ?? {}, !!p.ninEnc).join(", ")}${p.paymentMethod ? `  paid ${p.paymentMethod}` : ""}`, size: 8 });
+  }
+  L.push({ text: "This PDF is the record of the manifest at departure. Its SHA-256 is stored by the platform; recompute it to check the file is unaltered.", size: 8, gap: 12 });
+  return textPdf(L, { title: `Manifest ${row.t.code}` });
+}
+
+/** Closes the manifest: timestamp, PDF snapshot, SHA-256, revenue shares, audit. Idempotent. */
+export async function closeManifest(tripId: string, userId: string | null, ip?: string | null) {
+  const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
+  if (!t) throw new Error("Trip not found");
+  if (t.manifestClosedAt) return { closedAt: t.manifestClosedAt, sha256: t.manifestSha256, already: true };
+  const closedAt = new Date();
+  const [u] = userId ? await db.select({ n: schema.users.displayName }).from(schema.users).where(eq(schema.users.id, userId)) : [];
+  const pdf = await buildManifestPdf(tripId, closedAt, u?.n ?? null);
+  const hash = sha256(pdf);
+  const r = await db.update(schema.trips).set({ manifestClosedAt: closedAt, manifestClosedBy: userId, manifestPdf: pdf, manifestSha256: hash })
+    .where(and(eq(schema.trips.id, tripId), isNull(schema.trips.manifestClosedAt))).returning({ id: schema.trips.id });
+  if (!r.length) { const [again] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId)); return { closedAt: again.manifestClosedAt, sha256: again.manifestSha256, already: true }; }
+  await recordRevenueShares(tripId);
+  await audit(userId, "manifest_close", "trip", tripId, `sha256=${hash}`, ip);
+  return { closedAt, sha256: hash, already: false };
+}
+
+/** One revenue-share row per paid, boarded fare at manifest close. The fee rate (bps) is captured on the row. */
+export async function recordRevenueShares(tripId: string) {
+  const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
+  const { feeBps } = await getSettings();
+  const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, tripId));
+  const day = lagosDate(t.departedAt ?? t.manifestClosedAt ?? new Date());
+  let n = 0;
+  for (const p of pax) {
+    if (p.boardingStatus === "no_show" || !p.farePaidKobo || p.farePaidKobo <= 0) continue;
+    const fee = Math.round((p.farePaidKobo * feeBps) / 10_000);
+    const ins = await db.insert(schema.revenueShares).values({
+      tenantId: t.tenantId, tripId, passengerId: p.id, serviceDate: day, channel: p.bookingId || p.paymentMethod === "online" ? "online" : "cash",
+      grossKobo: p.farePaidKobo, feeBps, feeKobo: fee, operatorKobo: p.farePaidKobo - fee,
+    }).onConflictDoNothing().returning({ id: schema.revenueShares.id });
+    n += ins.length;
+  }
+  return n;
+}
+
+export async function verifyManifestPdf(tripId: string) {
+  const [t] = await db.select({ pdf: schema.trips.manifestPdf, hash: schema.trips.manifestSha256 }).from(schema.trips).where(eq(schema.trips.id, tripId));
+  if (!t?.pdf || !t.hash) return null;
+  return sha256(t.pdf) === t.hash;
+}
+

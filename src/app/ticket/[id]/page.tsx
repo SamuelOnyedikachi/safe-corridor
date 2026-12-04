@@ -19,6 +19,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
   if (!row) notFound();
   const statusUrl = `${process.env.APP_URL ?? ""}/status/${row.trip.code}`;
   const qr = await QRCode.toDataURL(statusUrl, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
+  const boardQr = await QRCode.toDataURL(`${process.env.APP_URL ?? ""}/ticket/${id}?t=${t}`, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
   return (
     <main className="min-h-screen px-4 py-6">
       <div className="mx-auto max-w-sm">
@@ -32,6 +33,12 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
           <div className="grid grid-cols-3 border-b border-dashed border-black/15 text-center text-sm">
             <div className="p-3"><p className="label">Seat</p><b className="text-xl tabular">{row.p.seatNo}</b></div>
             <div className="col-span-2 p-3"><p className="label">Departs</p><b>{fmt(row.trip.scheduledAt)}</b></div>
+          </div>
+          <div className="border-b border-black/5 p-5 text-center" data-testid="boarding-qr">
+            <p className="label">Boarding pass: show to the clerk</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={boardQr} alt="Boarding QR code" className="mx-auto mt-2 h-44 w-44" />
+            <p className="mt-1 text-xs text-ink/50">{row.p.boardedAt ? "Boarded" : "Not boarded yet"}{row.p.disembarkedAt ? " · arrived and scanned out" : ""} · <a className="underline" href={`/ticket/${id}/print?t=${t}`}>Print</a></p>
           </div>
           <div className="p-5 text-center">
             <p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p>

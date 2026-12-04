@@ -32,12 +32,13 @@ export async function verifyPaxOtp(_: S, fd: FormData): Promise<S> {
   if (!allow(`pax-otp-try:${await ip()}`, 20, 10 * 60_000)) return { error: "Too many tries. Wait a few minutes." };
   if (!(await checkOtp(phone, "passenger_login", code))) return { error: "Wrong or expired code." };
   await createPassengerSession(phone);
-  redirect("/my-travels");
+  const next = String(fd.get("next") ?? "");
+  redirect(next === "/app/passenger" ? next : "/my-travels");
 }
 
-export async function logoutPax() {
+export async function logoutPax(next?: string) {
   await destroyPassengerSession();
-  redirect("/my-travels");
+  redirect(next === "/app/passenger" ? next : "/my-travels");
 }
 
 export async function submitTravel(_: S, fd: FormData): Promise<S> {

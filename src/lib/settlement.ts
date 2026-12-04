@@ -1,0 +1,67 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { paymentProvider } from "./payments";
+import { audit } from "./audit";
+import { addDays, lagosDate } from "./schedules";
+
+/**
+ * Daily settlement (client doc step 11): for the service day, every pending revenue share is grouped per operator.
+ * Online fares are held by the platform: the operator is owed online gross − fee. Cash fares are already with the operator, so their fee
+ * is netted against the online payout. A negative net is carried forward (the operator owes the platform). Payout is mock unless a real
+ * provider's payout is wired (Paystack/Monnify payouts are stubs that return "manual").
+ */
+export async function runSettlement(day: string, actorUserId: string | null = null) {
+  const rows = await db.select({
+    tenantId: schema.revenueShares.tenantId,
+    fares: sql<number>`count(*)::int`,
+    online: sql<number>`coalesce(sum(case when ${schema.revenueShares.channel} = 'online' then ${schema.revenueShares.grossKobo} end), 0)::int`,
+    cash: sql<number>`coalesce(sum(case when ${schema.revenueShares.channel} = 'cash' then ${schema.revenueShares.grossKobo} end), 0)::int`,
+    fee: sql<number>`coalesce(sum(${schema.revenueShares.feeKobo}), 0)::int`,
+  }).from(schema.revenueShares).where(and(eq(schema.revenueShares.serviceDate, day), eq(schema.revenueShares.status, "pending"))).groupBy(schema.revenueShares.tenantId);
+  const p = paymentProvider();
+  const out = [];
+  for (const r of rows) {
+    const net = r.online - r.fee;
+    const [existing] = await db.select().from(schema.settlements).where(and(eq(schema.settlements.tenantId, r.tenantId), eq(schema.settlements.serviceDate, day)));
+    const vals = { fares: (existing?.fares ?? 0) + r.fares, onlineGrossKobo: (existing?.onlineGrossKobo ?? 0) + r.online, cashGrossKobo: (existing?.cashGrossKobo ?? 0) + r.cash, feeKobo: (existing?.feeKobo ?? 0) + r.fee, netPayoutKobo: (existing?.netPayoutKobo ?? 0) + net };
+    const [s] = existing
+      ? await db.update(schema.settlements).set(vals).where(eq(schema.settlements.id, existing.id)).returning()
+      : await db.insert(schema.settlements).values({ tenantId: r.tenantId, serviceDate: day, ...vals }).returning();
+    await db.update(schema.revenueShares).set({ status: "settled", settlementId: s.id }).where(and(eq(schema.revenueShares.tenantId, r.tenantId), eq(schema.revenueShares.serviceDate, day), eq(schema.revenueShares.status, "pending")));
+    let status = "carried", ref: string | null = null;
+    // Pay only this run's net (a re-run for the same day adds late fares without paying the earlier part twice).
+    if (net > 0) {
+      const po = await p.payout({ tenantId: r.tenantId, amountKobo: net, reference: `STL-${day}-${s.id.slice(0, 8)}` }).catch(() => ({ status: "failed" as const, reference: null }));
+      status = po.status === "paid" ? "paid" : po.status === "manual" ? "pending" : "failed"; ref = po.reference;
+    }
+    await db.update(schema.settlements).set({ status, payoutRef: ref, paidAt: status === "paid" ? new Date() : null }).where(eq(schema.settlements.id, s.id));
+    out.push({ ...s, status, payoutRef: ref });
+  }
+  await audit(actorUserId, "settlement_run", "settlement", day, `${out.length} operator(s) via ${p.name}`, null);
+  return out;
+}
+
+/** Worker: settle yesterday once a day after 02:00 WAT. */
+let lastRunDay = "";
+export async function runDailySettlement(now = new Date()) {
+  const lagosHour = (now.getUTCHours() + 1) % 24;
+  const today = lagosDate(now);
+  if (lagosHour < 2 || lastRunDay === today) return null;
+  lastRunDay = today;
+  return runSettlement(addDays(today, -1));
+}
+
+export async function statements(tenantIds: string[] | null, limit = 60) {
+  return db.select({ s: schema.settlements, operator: schema.tenants.name }).from(schema.settlements).innerJoin(schema.tenants, eq(schema.tenants.id, schema.settlements.tenantId))
+    .where(tenantIds ? inArray(schema.settlements.tenantId, tenantIds.length ? tenantIds : ["00000000-0000-0000-0000-000000000000"]) : undefined)
+    .orderBy(desc(schema.settlements.serviceDate)).limit(limit);
+}
+
+export async function ledgerTotals(tenantIds: string[] | null) {
+  const where = tenantIds ? inArray(schema.revenueShares.tenantId, tenantIds.length ? tenantIds : ["00000000-0000-0000-0000-000000000000"]) : undefined;
+  const [r] = await db.select({
+    fares: sql<number>`count(*)::int`, gross: sql<number>`coalesce(sum(${schema.revenueShares.grossKobo}),0)::int`, fee: sql<number>`coalesce(sum(${schema.revenueShares.feeKobo}),0)::int`,
+    pending: sql<number>`coalesce(sum(case when ${schema.revenueShares.status}='pending' then ${schema.revenueShares.feeKobo} end),0)::int`,
+  }).from(schema.revenueShares).where(where);
+  return r;
+}

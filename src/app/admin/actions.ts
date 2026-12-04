@@ -8,10 +8,11 @@ import { clientIp, hashPassword, revokeSessions, tempPassword, type Role, type V
 import { canAdminTenant, canAssignRole, canManageUser, isSuper, type TenantType } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { normalizeNgPhone } from "@/lib/phone";
-import { LIMITS, saveSettings } from "@/lib/settings";
+import { LIMITS, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
+import { ninProviderConfigured } from "@/lib/verification";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
-const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin"] as const;
+const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
 const TYPES = ["company", "park", "fleet", "agency"] as const;
 
 async function viewer(): Promise<Viewer> {
@@ -88,6 +89,8 @@ export async function saveTenantRules(id: string, _: ActionResult, fd: FormData)
   raw.blockExpiredDocs = fd.get("blockExpiredDocs") === "on" ? "on" : "";
   const p = Rules.safeParse(raw);
   if (!p.success) return fail("Check the values: ack 30–1800 s, stops and silence 3–240 min, buffer 200–20000 m, verification 0–3.");
+  const platformMin = (await getVerificationSettings()).minLevel;
+  if (p.data.minVerification < platformMin) return fail(`The platform minimum is L${platformMin}. Operators can raise it, not lower it.`);
   await db.update(schema.tenants).set({ settings: { ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
   await audit(v.user.id, "org_rules_update", "tenant", id, JSON.stringify({ ...p.data, blockExpiredDocs: fd.get("blockExpiredDocs") === "on" }), await clientIp());
   revalidatePath(`/admin/orgs/${id}`); revalidatePath("/console");
@@ -242,9 +245,68 @@ export async function savePlatformSettings(_: ActionResult, fd: FormData): Promi
   const sender = String(fd.get("smsSenderId") ?? "").trim();
   if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return fail("Sender ID: 3–11 letters or digits (an NCC-registered ID).");
   vals.smsSenderId = sender || null;
-  for (const k of ["escalateToCentral", "pageManagers", "require2fa"]) vals[k] = fd.get(k) === "on";
+  for (const k of ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed"]) vals[k] = fd.get(k) === "on";
   await saveSettings(vals, v.user.id);
   await audit(v.user.id, "settings_update", "platform_settings", null, JSON.stringify(vals), await clientIp());
   revalidatePath("/admin/settings"); revalidatePath("/about");
   return { ok: "Settings saved. The web app and worker pick them up within 10 seconds." };
+}
+
+/** CisTech manifest read (always | incident_only). Its own form so the change is audited on its own with a reason. */
+export async function saveCistechRead(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change this.");
+  const mode = String(fd.get("cistechManifestRead") ?? "");
+  if (mode !== "always" && mode !== "incident_only") return fail("Pick a mode.");
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 300);
+  if (reason.length < 5) return fail("Give a short reason; it goes in the audit log.");
+  const before = (await getSettings()).cistechManifestRead;
+  if (before === mode) return { ok: "No change." };
+  await saveSettings({ cistechManifestRead: mode }, v.user.id);
+  await audit(v.user.id, "cistech_manifest_read_change", "platform_settings", "cistechManifestRead", `${before} -> ${mode}: ${reason}`, await clientIp());
+  revalidatePath("/admin/settings");
+  return { ok: mode === "always" ? "CisTech can now read manifests at any time. Every view is still logged." : "CisTech reads manifests only during an active incident." };
+}
+
+/** Verification steps (off | optional | required) and the platform minimum level. */
+export async function saveVerification(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change verification settings.");
+  const raw: Record<string, unknown> = { minLevel: Number(fd.get("minLevel") ?? 0) };
+  for (const k of VERIFICATION_STEPS) { const m = String(fd.get(k) ?? "optional") as StepMode; if (!STEP_MODES.includes(m)) return fail(`${k}: pick off, optional or required.`); raw[k] = m; }
+  const next = parseVerification(raw);
+  if (next.nin === "required" && !ninProviderConfigured()) return fail("No NIN provider is configured (NIN_PROVIDER=none), so requiring a NIN check would block every departure. Set NIN_PROVIDER first.");
+  if (next.minLevel >= 3 && next.nin !== "required" && !ninProviderConfigured()) return fail("L3 needs a NIN provider. Set NIN_PROVIDER, or choose L0–L2.");
+  if (next.minLevel >= 1 && next.nokCall === "off" && next.phoneOtp === "off" && next.nin === "off") return fail("A minimum level above L0 needs at least one of the L1–L3 steps switched on.");
+  const before = await getVerificationSettings();
+  await saveSettings({ verification: next }, v.user.id);
+  await audit(v.user.id, "verification_settings_update", "platform_settings", "verification", `${JSON.stringify(before)} -> ${JSON.stringify(next)}`, await clientIp());
+  revalidatePath("/admin/settings");
+  return { ok: "Verification settings saved." };
+}
+
+/** Switch every demo account on or off in one click (Admin → Staff). */
+export async function setDemoAccounts(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can do this.");
+  const on = String(fd.get("state")) === "active";
+  const rows = await db.update(schema.users).set({ status: on ? "active" : "suspended" }).where(and(eq(schema.users.isDemo, true), sql`${schema.users.id} <> ${v.user.id}`)).returning({ id: schema.users.id });
+  if (!on) for (const r of rows) await revokeSessions(r.id);
+  await audit(v.user.id, on ? "demo_accounts_enable" : "demo_accounts_disable", "user", null, `${rows.length} accounts`, await clientIp());
+  revalidatePath("/admin/staff");
+  return { ok: `${rows.length} demo account(s) ${on ? "enabled" : "disabled and signed out"}.` };
+}
+
+export async function saveAgencyProfile(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change agency feeds.");
+  const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
+  if (!t || t.type !== "agency") return fail("Not an agency.");
+  const kind = String(fd.get("agencyKind") ?? "");
+  if (kind && !["nscdc", "police", "frsc", "nema", "other"].includes(kind)) return fail("Pick an agency kind.");
+  const states = String(fd.get("coverageStates") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+  await db.update(schema.tenants).set({ agencyKind: kind || null, coverageStates: states, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
+  await audit(v.user.id, "agency_feed_update", "tenant", id, `${kind || "none"} [${states.join(", ")}]`, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: "Saved." };
 }

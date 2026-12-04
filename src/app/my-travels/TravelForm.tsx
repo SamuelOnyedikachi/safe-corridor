@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import { requestPaxOtp, verifyPaxOtp, logoutPax, submitTravel, type S } from "./actions";
 
-export function PaxAuth() {
+export function PaxAuth({ next }: { next?: string } = {}) {
   const [sent, send, sending] = useActionState(requestPaxOtp, {} as S);
   const [v, verify, verifying] = useActionState(verifyPaxOtp, {} as S);
   return (
@@ -14,6 +14,7 @@ export function PaxAuth() {
         {sent.ok && <p className="text-sm text-safe">{sent.ok}{sent.devCode ? ` Dev code: ${sent.devCode}` : ""}</p>}
       </form>
       <form action={verify} className="grid gap-2">
+        {next && <input type="hidden" name="next" value={next} />}
         <label className="label">Phone (same as above)<input name="phone" required className="field" placeholder="0803…" /></label>
         <label className="label">6-digit code<input name="code" required inputMode="numeric" className="field" maxLength={6} /></label>
         <button className="btn btn-ink" disabled={verifying}>{verifying ? "Checking…" : "Sign in"}</button>
@@ -24,7 +25,7 @@ export function PaxAuth() {
 }
 
 export function PaxLogout() {
-  return <form action={logoutPax}><button className="btn btn-ghost btn-sm">Sign out</button></form>;
+  return <form action={() => logoutPax()}><button className="btn btn-ghost btn-sm">Sign out</button></form>;
 }
 
 export function TravelForm({ parks, operators }: { parks: { id: string; name: string; state: string | null }[]; operators: { id: string; name: string }[] }) {

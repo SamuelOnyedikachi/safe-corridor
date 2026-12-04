@@ -13,12 +13,19 @@ export const isClerkFor = (v: Viewer | null, tenantId: string) => !!v && (v.isSu
 export const agencyIds = (v: Viewer) => tenantIdsWith(v, ["agency_officer"]);
 export const isStaff = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver"));
 
-/** Who may open full passenger details for a trip. Central needs an active incident; agencies need a grant. */
-export function canViewManifest(v: Viewer | null, trip: { tenantId: string }, ctx: { activeIncident: boolean; agencyGranted: boolean }) {
+/**
+ * Who may open full passenger details for a trip. Agencies need a grant (incident handoff).
+ * CisTech (super admin and the central room) follows the super admin's "CisTech manifest read" setting:
+ * incident_only (default) = only while an incident on the trip is active; always = any time. Every view is audited in both modes.
+ */
+export function canViewManifest(v: Viewer | null, trip: { tenantId: string; destParkTenantIds?: string[] }, ctx: { activeIncident: boolean; agencyGranted: boolean; cistechRead?: "always" | "incident_only" }) {
   if (!v) return false;
-  if (v.isSuperAdmin) return ctx.activeIncident; // break-glass only during an incident
+  const cistech = ctx.cistechRead === "always" || ctx.activeIncident;
+  if (v.isSuperAdmin) return cistech;
   if (v.memberships.some((m) => ["owner_admin", "control_operator", "park_clerk"].includes(m.role) && m.tenantId === trip.tenantId)) return true;
-  if (isCentral(v) && ctx.activeIncident) return true;
+  // Destination park manager: the trip is coming to their park (they scan passengers out).
+  if (trip.destParkTenantIds?.length && v.memberships.some((m) => m.role === "park_manager" && trip.destParkTenantIds!.includes(m.tenantId))) return true;
+  if (isCentral(v) && cistech) return true;
   if (v.memberships.some((m) => m.role === "agency_officer") && ctx.agencyGranted) return true;
   return false;
 }
@@ -28,6 +35,8 @@ export function homeFor(v: Viewer): string {
   if (v.isSuperAdmin || roles.has("central_operator") || roles.has("owner_admin")) return "/dashboard";
   if (roles.has("control_operator") || roles.has("agency_officer")) return "/control";
   if (roles.has("park_clerk")) return "/park";
+  if (roles.has("park_manager")) return "/app/park";
+  if (roles.has("finance")) return "/finance";
   if (roles.has("driver")) return "/driver";
   if (roles.has("corridor_admin")) return "/admin/corridors";
   return "/";
@@ -37,21 +46,24 @@ export function homeFor(v: Viewer): string {
 export const canSeeDashboard = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role === "central_operator" || m.role === "owner_admin"));
 export const canManageParks = (v: Viewer | null) => !!v && (v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, ["owner_admin"]).length > 0);
 export const canImport = canManageParks;
-export const canSeeDirectory = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => ["central_operator", "owner_admin", "control_operator", "park_clerk", "agency_officer"].includes(m.role)));
+export const canSeeDirectory = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => ["central_operator", "owner_admin", "control_operator", "park_clerk", "agency_officer", "park_manager"].includes(m.role)));
+export const isParkManager = (v: Viewer | null) => !!v && v.memberships.some((m) => m.role === "park_manager");
+export const isFinance = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role === "finance"));
+export const isAgency = (v: Viewer | null) => !!v && v.memberships.some((m) => m.role === "agency_officer");
 
 /* ---------- Admin scoping (organisations and staff) ---------- */
 
 export type TenantType = "platform" | "company" | "park" | "fleet" | "agency";
 /** Which roles make sense on which kind of organisation. */
 export const ROLES_FOR_TYPE: Record<TenantType, Role[]> = {
-  platform: ["central_operator", "corridor_admin"],
+  platform: ["central_operator", "corridor_admin", "finance"],
   company: ["owner_admin", "control_operator", "park_clerk", "driver"],
-  park: ["owner_admin", "control_operator", "park_clerk", "driver"],
+  park: ["owner_admin", "control_operator", "park_clerk", "driver", "park_manager"],
   fleet: ["owner_admin", "control_operator", "park_clerk", "driver"],
   agency: ["agency_officer"],
 };
 /** Roles an operator's own admin may hand out inside their organisation. Drivers are added on the Fleet page (they need PINs). */
-export const OWNER_ASSIGNABLE: Role[] = ["owner_admin", "control_operator", "park_clerk"];
+export const OWNER_ASSIGNABLE: Role[] = ["owner_admin", "control_operator", "park_clerk", "park_manager"];
 
 export const isSuper = (v: Viewer | null) => !!v?.isSuperAdmin;
 /** null = every organisation (super admin); otherwise the organisations this viewer administers. */

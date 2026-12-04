@@ -22,6 +22,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
     .where(platform ? undefined : or(isNull(schema.parks.tenantId), mine.length ? inArray(schema.parks.tenantId, mine) : isNull(schema.parks.tenantId)))
     .orderBy(asc(schema.parks.zone), asc(schema.parks.name));
   const list = parks.filter((p) => (!zone || p.zone === zone) && (show === "all" || p.active));
+  const authorities = platform ? await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.type, "park")) : [];
   const ops = platform ? await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants) : await db.select({ id: schema.tenants.id, name: schema.tenants.name }).from(schema.tenants).where(inArray(schema.tenants.id, mine.length ? mine : ["00000000-0000-0000-0000-000000000000"]));
   const grouped = new Map<string, typeof list>();
   for (const p of list) {
@@ -35,7 +36,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
         <ImportPanel kind="parks" />
       </Panel>
       <Panel title="Add a park">
-        <ParkForm ops={ops} platform={platform} />
+        <ParkForm ops={ops} platform={platform} authorities={authorities} />
       </Panel>
       {[...grouped.entries()].map(([z, items]) => (
         <Panel key={z} title={z in ZONE_LABEL ? ZONE_LABEL[z as keyof typeof ZONE_LABEL] : "Unzoned"} hint={`${items.length}`}>
@@ -51,7 +52,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
                     {!p.active && <Badge>closed</Badge>}
                     <span className="ml-auto text-xs text-snow/40 tabular">{p.lat.toFixed(3)}, {p.lon.toFixed(3)}</span>
                   </summary>
-                  <div className="mt-3"><ParkForm ops={ops} platform={platform} park={p} /></div>
+                  <div className="mt-3"><ParkForm ops={ops} platform={platform} park={p} authorities={authorities} /></div>
                 </details>
               </li>
             ))}
@@ -63,7 +64,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function ParkForm({ ops, platform, park }: { ops: { id: string; name: string }[]; platform: boolean; park?: typeof schema.parks.$inferSelect }) {
+function ParkForm({ ops, platform, park, authorities = [] }: { ops: { id: string; name: string }[]; platform: boolean; park?: typeof schema.parks.$inferSelect; authorities?: { id: string; name: string }[] }) {
   const d = park;
   return (
     <ActionForm action={savePark.bind(null, park?.id ?? null)} className="grid gap-2 sm:grid-cols-4">
@@ -82,6 +83,7 @@ function ParkForm({ ops, platform, park }: { ops: { id: string; name: string }[]
       <Field label="Chairman"><input name="chairmanName" defaultValue={d?.chairmanName ?? ""} className="dark-field" /></Field>
       <Field label="Chairman phone"><input name="chairmanPhone" defaultValue={d?.chairmanPhone ?? ""} className="dark-field" /></Field>
       {platform && <Field label="Owner" className="sm:col-span-2"><select name="tenantId" className="dark-field" defaultValue={d?.tenantId ?? ""}><option value="">Platform (shared)</option>{ops.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
+      {platform && <Field label="Park authority (destination scan-out)" className="sm:col-span-2"><select name="authorityTenantId" className="dark-field" defaultValue={d?.authorityTenantId ?? ""}><option value="">None (no destination park manager)</option>{authorities.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
       {!platform && ops[0] && <input type="hidden" name="tenantId" value={d?.tenantId ?? ops[0].id} />}
       <Field label="Notes" className="sm:col-span-4"><input name="notes" defaultValue={d?.notes ?? ""} className="dark-field" /></Field>
       <fieldset className="sm:col-span-4"><legend className="mb-1 text-xs text-snow/60">Facilities</legend>

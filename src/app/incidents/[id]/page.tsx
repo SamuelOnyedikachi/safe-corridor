@@ -10,6 +10,9 @@ import { mapClientConfig } from "@/lib/map/config";
 import { nearestTown } from "@/lib/towns";
 import { StaffHeader } from "@/components/StaffHeader";
 import { IncidentActions } from "./IncidentActions";
+import { AgencyPanel, NearbyList } from "./AgencyPanel";
+import { proximityFor } from "@/lib/proximity";
+import { agencyGranted, dispatchesFor, grantsFor } from "@/lib/agency";
 import IncidentMap, { type ReplayData } from "./IncidentMap";
 import { replayTrail } from "@/lib/trail";
 import { nearestLandmarks, LANDMARK_KINDS } from "@/lib/advisories";
@@ -28,7 +31,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   if (!row) notFound();
   const { i } = row;
   const operatorOk = v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, OPERATOR_ROLES).includes(i.tenantId);
-  const agencyOk = !!i.agencyTenantId && agencyIds(v).includes(i.agencyTenantId);
+  const agencyOk = await agencyGranted(v, i.id);
   if (!operatorOk && !agencyOk) redirect("/forbidden");
   const [events, chainOk, trip, agencies, users] = await Promise.all([
     db.select().from(schema.incidentEvents).where(eq(schema.incidentEvents.incidentId, id)).orderBy(asc(schema.incidentEvents.id)),
@@ -53,6 +56,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     };
   }
   const who = new Map(users.map((u) => [u.id, u.name]));
+  const [nearby, grants, disp] = await Promise.all([operatorOk ? proximityFor([i.id]) : Promise.resolve([]), grantsFor(i.id), dispatchesFor(i.id)]);
+  const myAgencies = agencyIds(v);
+  const myAck = grants.some((g) => myAgencies.includes(g.g.agencyTenantId) && !!g.g.ackAt);
+  const comms = events.filter((e) => e.type === "comms").map((e) => ({ id: e.id, from: String((e.data as { from?: string } | null)?.from ?? ""), who: e.actorUserId ? who.get(e.actorUserId) ?? "" : "System", note: e.note ?? "", at: e.at.toISOString() }));
   const point: LngLat | null = i.lon != null && i.lat != null ? [i.lon, i.lat] : null;
   const near = point ? nearestTown(point) : null;
   const help = point ? await nearestLandmarks(point, { perKind: 2, maxKm: 120 }) : null;
@@ -71,7 +78,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     <div className="flex min-h-screen flex-col bg-night text-snow">
       <StaffHeader v={v} active="/control" />
       <div className="grid flex-1 lg:grid-cols-[1fr_440px]">
-        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat }))} /></section>
+        <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat }))} nearby={nearby.filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: n.id, name: `${n.plate} (${(n.distanceM / 1000).toFixed(1)} km)`, lon: n.lon!, lat: n.lat! }))} /></section>
         <aside className="space-y-5 overflow-y-auto border-l border-line bg-panel p-5">
           <div>
             <Link href="/control" className="text-xs text-snow/50 hover:text-snow">← Control room</Link>
@@ -88,6 +95,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </div>
           {row.tenant.phone && <a href={`tel:${row.tenant.phone}`} className="btn btn-ghost w-full">Call operator duty line {row.tenant.phone}</a>}
           <IncidentActions id={i.id} status={i.status} canOperate={operatorOk} agencies={agencies} handedTo={handedTo} />
+          <AgencyPanel id={i.id} active={["open", "acknowledged", "confirmed"].includes(i.status)} isAgency={agencyOk && !operatorOk} myAck={myAck}
+            grants={grants.map((g) => ({ agency: g.agency, kind: g.kind, source: g.g.source, ackAt: g.g.ackAt?.toISOString() ?? null }))}
+            dispatches={disp.map((d) => ({ id: d.d.id, agency: d.agency, unit: d.d.unit, status: d.d.status, etaMin: d.d.etaMin, at: d.d.createdAt.toISOString() }))} comms={comms} />
+          {operatorOk && <NearbyList rows={nearby} />}
           {point && (
             <div>
               <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-snow/60">Nearest help</h2>

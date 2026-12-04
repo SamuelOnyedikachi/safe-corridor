@@ -53,7 +53,7 @@ export function Empty({ children }: { children: ReactNode }) { return <p classNa
 
 export const ROLE_LABEL: Record<string, string> = {
   owner_admin: "Operator admin", control_operator: "Control operator", park_clerk: "Park clerk", driver: "Driver",
-  agency_officer: "Agency officer", central_operator: "Central 24/7", corridor_admin: "Corridor admin",
+  agency_officer: "Agency officer", central_operator: "Central 24/7", corridor_admin: "Corridor admin", park_manager: "Destination park manager", finance: "Finance",
 };
 export const TYPE_LABEL: Record<string, string> = { platform: "Platform", company: "Transport operator", park: "Motor park", fleet: "Fleet", agency: "Agency" };
 export const fmtWat = (d: Date | null | undefined, withDay = true) => !d ? "—" : new Intl.DateTimeFormat("en-NG", { ...(withDay ? { day: "numeric", month: "short" } : {}), hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);

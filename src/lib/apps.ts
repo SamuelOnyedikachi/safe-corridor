@@ -1,0 +1,55 @@
+import type { Viewer } from "./auth";
+
+/** Installable role apps at their own URL (not linked from the homepage). Each has its own manifest, icon, scope and sign-in. */
+export const APPS = {
+  driver: { name: "Safe Corridor Driver", short: "SC Driver", color: "#1FA45B", roles: ["driver"], who: "Drivers", tabs: [["trip", "Trip"], ["messages", "Messages"], ["me", "Me"]] },
+  agent: { name: "Safe Corridor Boarding", short: "SC Boarding", color: "#3B82F6", roles: ["park_clerk", "owner_admin"], who: "Boarding agents and park clerks", tabs: [["trips", "Trips"], ["scan", "Scan"], ["me", "Me"]] },
+  passenger: { name: "Safe Corridor Passenger", short: "SC Passenger", color: "#F5B841", roles: [], who: "Passengers", tabs: [["tickets", "Tickets"], ["book", "Book"], ["sos", "SOS"], ["me", "Me"]] },
+  agency: { name: "Safe Corridor Agency", short: "SC Agency", color: "#E5484D", roles: ["agency_officer"], who: "NSCDC, Police, FRSC and NEMA officers", tabs: [["alerts", "Alerts"], ["me", "Me"]] },
+  park: { name: "Safe Corridor Park", short: "SC Park", color: "#8B5CF6", roles: ["park_manager", "park_clerk", "owner_admin"], who: "Destination park managers", tabs: [["arrivals", "Arrivals"], ["scan", "Scan out"], ["me", "Me"]] },
+} as const;
+export type AppSlug = keyof typeof APPS;
+export const APP_SLUGS = Object.keys(APPS) as AppSlug[];
+export const isAppSlug = (s: string): s is AppSlug => s in APPS;
+
+/** Passenger app: any active account (passenger accounts have accountType "passenger"); others need one of the app's roles. */
+export function canUseApp(v: Viewer | null, slug: AppSlug) {
+  if (!v) return false;
+  if (slug === "passenger") return true;
+  if (v.isSuperAdmin && slug !== "driver") return true;
+  const roles = APPS[slug].roles as readonly string[];
+  return v.memberships.some((m) => roles.includes(m.role));
+}
+
+export function appManifest(slug: AppSlug) {
+  const a = APPS[slug];
+  return {
+    id: `/app/${slug}/`, name: a.name, short_name: a.short, description: `${a.name}: for ${a.who.toLowerCase()}.`,
+    start_url: `/app/${slug}`, scope: `/app/${slug}`, display: "standalone", orientation: "portrait",
+    background_color: "#0B1426", theme_color: "#0B1426",
+    icons: [
+      { src: `/icons/apps/${slug}-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: `/icons/apps/${slug}-512.png`, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: `/icons/apps/${slug}-512.png`, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+/** Per-app service worker: caches the app shell only (never API responses, manifests or personal data). */
+export function appServiceWorker(slug: AppSlug) {
+  return `// Safe Corridor ${slug} app service worker (scope /app/${slug})
+const CACHE = "sc-app-${slug}-v1";
+const SHELL = ["/app/${slug}", "/icons/apps/${slug}-192.png"];
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
+self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("sc-app-${slug}") && k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
+  if (e.request.mode === "navigate" && u.pathname === "/app/${slug}") {
+    e.respondWith(fetch(e.request).then((r) => { if (r.ok && !r.redirected) { const c = r.clone(); caches.open(CACHE).then((x) => x.put("/app/${slug}", c)); } return r; }).catch(() => caches.match("/app/${slug}")));
+  } else if (u.pathname.startsWith("/_next/static/") || u.pathname.startsWith("/icons/")) {
+    e.respondWith(caches.match(e.request).then((m) => m || fetch(e.request).then((r) => { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return r; })));
+  }
+});
+`;
+}

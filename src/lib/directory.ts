@@ -8,6 +8,8 @@ import { decrypt, hmac } from "./crypto";
 import { audit } from "./audit";
 import { normalizeNgPhone, maskPhone } from "./phone";
 import { addDays, lagosDate, validDate } from "./schedules";
+import { checksDone } from "./verification";
+import type { PassengerChecks } from "@/db/schema";
 
 export const PAX_COOKIE = "sc_pax";
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -32,17 +34,32 @@ export type DirectoryScope =
   | { kind: "operator"; tenantIds: string[] }
   | { kind: "parks"; tenantIds: string[]; parkIds: string[] }
   | { kind: "agency"; incidentIds: string[] }
+  /** CisTech in incident_only mode: passengers on trips with an active incident (plus self-report review). */
+  | { kind: "incidents"; incidentIds: string[] }
   | { kind: "none" };
 
+async function activeIncidentIds() {
+  const rows = await db.select({ id: schema.incidents.id }).from(schema.incidents).where(inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"]));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Who may open the passenger directory, and how far. Super admin and central follow the "CisTech manifest read" setting
+ * (always = every passenger; incident_only = default, only passengers on trips with an active incident).
+ */
 export async function directoryScope(v: Viewer): Promise<DirectoryScope> {
-  if (v.isSuperAdmin || isCentral(v)) return { kind: "all" };
+  if (v.isSuperAdmin || isCentral(v)) {
+    const { getSettings } = await import("./settings");
+    if ((await getSettings()).cistechManifestRead === "always") return { kind: "all" };
+    return { kind: "incidents", incidentIds: await activeIncidentIds() };
+  }
   const operatorIds = tenantIdsWith(v, ["owner_admin", "control_operator"]);
-  const clerkIds = tenantIdsWith(v, ["park_clerk"]);
+  const clerkIds = tenantIdsWith(v, ["park_clerk", "park_manager"]);
   const clerksOnly = clerkIds.filter((id) => !operatorIds.includes(id));
   if (operatorIds.length) return { kind: "operator", tenantIds: operatorIds };
   if (clerksOnly.length) {
     const parks = await db.select({ id: schema.parks.id }).from(schema.parks)
-      .where(inArray(schema.parks.tenantId, clerksOnly));
+      .where(or(inArray(schema.parks.tenantId, clerksOnly), inArray(schema.parks.authorityTenantId, clerksOnly)));
     return { kind: "parks", tenantIds: clerksOnly, parkIds: parks.map((p) => p.id) };
   }
   const ag = agencyIds(v);
@@ -70,7 +87,7 @@ export async function canViewPassenger(v: Viewer, pax: { tripId: string }): Prom
   if (scope.kind === "parks") {
     return scope.tenantIds.includes(trip.tenantId) || (!!trip.parkId && scope.parkIds.includes(trip.parkId)) || (!!trip.destParkId && scope.parkIds.includes(trip.destParkId));
   }
-  if (scope.kind === "agency") {
+  if (scope.kind === "agency" || scope.kind === "incidents") {
     if (!scope.incidentIds.length) return false;
     const inc = await db.select({ id: schema.incidents.id }).from(schema.incidents)
       .where(and(eq(schema.incidents.tripId, trip.id), inArray(schema.incidents.id, scope.incidentIds)));
@@ -81,7 +98,7 @@ export async function canViewPassenger(v: Viewer, pax: { tripId: string }): Prom
 
 export async function canReviewTravelReport(v: Viewer, r: { tenantId: string | null; parkId: string | null }) {
   const scope = await directoryScope(v);
-  if (scope.kind === "all") return true;
+  if (scope.kind === "all" || scope.kind === "incidents") return true; // CisTech reviews self-reports for parks without their own clerks
   if (scope.kind === "operator" && r.tenantId && scope.tenantIds.includes(r.tenantId)) return true;
   if (scope.kind === "parks") {
     if (r.tenantId && scope.tenantIds.includes(r.tenantId)) return true;
@@ -110,12 +127,15 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
     const tenList = sql.join(scope.tenantIds.map((id) => sql`${id}::uuid`), sql`, `);
     conds.push(sql`(t.tenant_id in (${tenList}) or t.park_id in (${parkList}) or t.dest_park_id in (${parkList}))`);
   }
-  if (scope.kind === "agency") {
-    if (!scope.incidentIds.length) return { rows: [], scope };
+  if (scope.kind === "agency" || scope.kind === "incidents") {
+    if (!scope.incidentIds.length) { await audit(v.user.id, "directory_search", "passenger", null, `q=${term || "—"} scope=${scope.kind} n=0`, ip); return { rows: [], scope, from, to }; }
     conds.push(sql`t.id in (select i.trip_id from incidents i where i.id in (${sql.join(scope.incidentIds.map((id) => sql`${id}::uuid`), sql`, `)}) and i.trip_id is not null)`);
   }
+  // NIN search: exact 11 digits, matched by HMAC (no decryption needed).
+  const ninTerm = /^\d{11}$/.test(term) ? hmac(term, "nin") : null;
+  if (ninTerm) conds.push(sql`p.nin_hash = ${ninTerm}`);
   const rows = await db.execute<Record<string, unknown>>(sql`
-    select p.id, p.seat_no, p.name_enc, p.phone_enc, p.phone_hash, p.nin_verified, p.boarding_status, p.fare_paid_kobo, p.payment_method,
+    select p.id, p.seat_no, p.name_enc, p.phone_enc, p.phone_hash, p.nin_verified, p.nin_enc, p.checks, p.verification_level, p.boarding_status, p.fare_paid_kobo, p.payment_method,
            t.id as trip_id, t.code, t.scheduled_at, t.park_id, t.dest_park_id, t.tenant_id,
            r.origin, r.destination, te.name as operator, v.plate
     from passengers p
@@ -130,7 +150,7 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
   // Phone search uses the hash. Name search is post-filter on this page of results (period-scoped).
   const phoneHash = term && normalizeNgPhone(term) ? hmac(normalizeNgPhone(term)!, "phone") : null;
   const filtered = rows.filter((r) => {
-    if (!term) return true;
+    if (!term || ninTerm) return true;
     if (phoneHash && r.phone_hash === phoneHash) return true;
     if (String(r.code).toLowerCase().includes(term.toLowerCase())) return true;
     if (String(r.plate).toLowerCase().includes(term.toLowerCase())) return true;
@@ -139,7 +159,7 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
       return name.toLowerCase().includes(term.toLowerCase());
     } catch { return false; }
   }).slice(0, q.limit ?? 50);
-  await audit(v.user.id, "directory_search", "passenger", null, `q=${term || "—"} ${from}..${to} n=${filtered.length}`, ip);
+  await audit(v.user.id, "directory_search", "passenger", null, `q=${ninTerm ? "nin:•••" : term || "—"} ${from}..${to} scope=${scope.kind} n=${filtered.length}`, ip);
   return {
     scope, from, to,
     rows: filtered.map((r) => {
@@ -151,6 +171,8 @@ export async function searchPassengers(v: Viewer, q: DirectoryQuery, ip?: string
         origin: String(r.origin), destination: String(r.destination), plate: String(r.plate),
         seat: Number(r.seat_no), name: maskName(name), phone: phone ? maskPhone(phone) : "—",
         ninVerified: !!r.nin_verified, boarding: String(r.boarding_status),
+        nin: r.nin_enc ? (() => { try { return maskNin(decrypt(String(r.nin_enc))); } catch { return "•••"; } })() : null,
+        checks: checksDone((r.checks ?? {}) as PassengerChecks, !!r.nin_enc), level: Number(r.verification_level ?? 0),
         fareKobo: r.fare_paid_kobo == null ? null : Number(r.fare_paid_kobo),
         paymentMethod: r.payment_method ? String(r.payment_method) : null,
         scheduledAt: String(r.scheduled_at),
@@ -168,8 +190,10 @@ export async function passengerProfile(v: Viewer, id: string, ip?: string | null
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
     .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .where(eq(schema.trips.id, p.tripId));
-  await audit(v.user.id, "directory_view", "passenger", id, trip ? trip.t.code : null, ip);
+  const scope = await directoryScope(v);
+  await audit(v.user.id, "directory_view", "passenger", id, `${trip ? trip.t.code : "—"} scope=${scope.kind}`, ip);
   const name = decrypt(p.nameEnc), phone = decrypt(p.phoneEnc), nokName = decrypt(p.nokNameEnc), nokPhone = decrypt(p.nokPhoneEnc);
+  const nin = p.ninEnc ? decrypt(p.ninEnc) : "";
   return {
     p: {
       id: p.id, seat: p.seatNo, name, phone: phone || null, phoneMasked: phone ? maskPhone(phone) : "—",
@@ -177,6 +201,8 @@ export async function passengerProfile(v: Viewer, id: string, ip?: string | null
       nokRelationship: p.nokRelationship, ninVerified: p.ninVerified, level: p.verificationLevel,
       boarding: p.boardingStatus, fareKobo: p.farePaidKobo, paymentMethod: p.paymentMethod, paymentRef: p.paymentRef,
       ageBand: p.ageBand, source: p.source,
+      ninMasked: nin ? maskNin(nin) : null, checks: checksDone(p.checks ?? {}, !!nin), photoIdType: p.photoIdType,
+      disembarkedAt: p.disembarkedAt, boardedAt: p.boardedAt,
     },
     trip: trip ? { id: trip.t.id, code: trip.t.code, operator: trip.te.name, origin: trip.r.origin, destination: trip.r.destination, plate: trip.plate, scheduledAt: trip.t.scheduledAt, status: trip.t.status } : null,
   };
@@ -232,6 +258,7 @@ export async function addTravelReport(phone: string, input: {
     phoneHash: hmac(phone, "phone"),
     nameEnc: encrypt(name), phoneEnc: encrypt(phone),
     ninEnc: nin ? encrypt(nin) : null,
+    ninHash: nin ? hmac(nin, "nin") : null,
     nokNameEnc: input.nokName?.trim() ? encrypt(input.nokName.trim()) : null,
     nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null,
     parkId: input.parkId || null, tenantId: input.tenantId || null,

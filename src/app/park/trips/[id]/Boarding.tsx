@@ -1,19 +1,29 @@
 "use client";
 import { useActionState, useState, useTransition } from "react";
-import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, type FormState } from "../../actions";
+import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, verifyPassengerNin, markPhotoId, type FormState } from "../../actions";
 
-export type PaxRow = { id: string; seatNo: number; name: string; phone: string | null; nokName: string; nokPhone: string; level: number; levelCode: string; levelLabel: string; boarding: string; ageBand: string | null; ticketUrl: string };
+export type StepModes = { nokCall: string; phoneOtp: string; nin: string; ninCapture: string; photoId: string; phonePresent: string; minLevel: number };
+const ID_TYPES: [string, string][] = [["voter_card", "Voter card"], ["drivers_licence", "Driver licence"], ["passport", "International passport"], ["nin_slip", "NIN slip / card"], ["other", "Other photo ID"]];
+const req = (m: string) => (m === "required" ? <span className="normal-case text-alert">(required)</span> : <span className="normal-case text-ink/40">(optional)</span>);
 
-export function AddPassenger({ tripId, seats, taken }: { tripId: string; seats: number; taken: number[] }) {
+export type PaxRow = { id: string; seatNo: number; name: string; phone: string | null; nokName: string; nokPhone: string; level: number; levelCode: string; levelLabel: string; boarding: string; ageBand: string | null; ticketUrl: string; ninMasked: string | null; checks: string[]; hasPhotoId: boolean; ninStatus: string | null };
+
+export function AddPassenger({ tripId, seats, taken, modes }: { tripId: string; seats: number; taken: number[]; modes: StepModes }) {
+  const [idSeen, setIdSeen] = useState(false);
   const [state, action, pending] = useActionState<FormState, FormData>(addPassenger.bind(null, tripId), {});
   const [age, setAge] = useState("adult");
+  // The form remounts after each successful add (key below); reset the client-side bits too, so a ticked "photo ID seen"
+  // with a now-empty required ID type does not block the next passenger.
+  const [lastOk, setLastOk] = useState(state.ok);
+  if (state.ok !== lastOk) { setLastOk(state.ok); setIdSeen(false); setAge("adult"); }
   const free = Array.from({ length: seats }, (_, i) => i + 1).filter((s) => !taken.includes(s));
   return (
     <form action={action} key={state.ok ?? "f"} className="grid gap-3 sm:grid-cols-6">
       <div className="sm:col-span-1"><label className="label">Seat</label><select name="seatNo" className="field">{free.map((s) => <option key={s}>{s}</option>)}</select></div>
       <div className="sm:col-span-3"><label className="label">Passenger full name</label><input name="name" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Age</label><select name="ageBand" value={age} onChange={(e) => setAge(e.target.value)} className="field"><option value="adult">Adult</option><option value="child">Child</option><option value="elderly">Elderly</option></select></div>
-      <div className="sm:col-span-2"><label className="label">Passenger phone <span className="normal-case text-ink/40">(optional)</span></label><input name="phone" inputMode="tel" placeholder="0803 000 0000" className="field" /></div>
+      <div className="sm:col-span-2"><label className="label">Passenger phone {req(modes.phonePresent)}</label><input name="phone" inputMode="tel" placeholder="0803 000 0000" required={modes.phonePresent === "required"} className="field" /></div>
+      {modes.ninCapture !== "off" && <div className="sm:col-span-2"><label className="label">NIN {req(modes.ninCapture)}</label><input name="nin" inputMode="numeric" maxLength={11} pattern="[0-9]{11}" placeholder="11 digits" required={modes.ninCapture === "required"} className="field" autoComplete="off" /><span className="mt-1 block text-[11px] text-ink/45">Stored encrypted and shown masked. Leave blank if the passenger has none.</span></div>}
       <div className="sm:col-span-2"><label className="label">Next of kin name</label><input name="nokName" required className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Next of kin phone</label><input name="nokPhone" required inputMode="tel" placeholder="0805 000 0000" className="field" /></div>
       <div className="sm:col-span-2"><label className="label">Relationship</label><input name="nokRelationship" placeholder="Sister, husband…" className="field" /></div>
@@ -21,6 +31,12 @@ export function AddPassenger({ tripId, seats, taken }: { tripId: string; seats: 
       <div className="sm:col-span-2"><label className="label">Payment</label><select name="paymentMethod" className="field"><option value="">—</option><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="card">Card</option></select></div>
       <div className="sm:col-span-2"><label className="label">Receipt / ref</label><input name="paymentRef" className="field" /></div>
       {age === "child" && <div className="sm:col-span-2"><label className="label">Travelling with seat</label><input name="guardianSeat" type="number" min={1} max={seats} required className="field" /></div>}
+      {modes.photoId !== "off" && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-black/[.03] p-3 text-sm sm:col-span-6">
+          <label className="flex items-center gap-2"><input type="checkbox" name="photoIdSeen" checked={idSeen} onChange={(e) => setIdSeen(e.target.checked)} required={modes.photoId === "required"} /> I saw the passenger&apos;s photo ID {req(modes.photoId)}</label>
+          {idSeen && <select name="photoIdType" required className="field !w-auto !py-1">{<option value="">ID type…</option>}{ID_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        </div>
+      )}
       <label className="flex items-start gap-2 text-sm sm:col-span-6"><input type="checkbox" name="consent" required className="mt-1" /><span>I read the privacy notice to the passenger. Their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them.</span></label>
       <div className="flex items-center gap-3 sm:col-span-6">
         <button className="btn btn-ink" disabled={pending}>{pending ? "Saving…" : "Add to manifest"}</button>
@@ -31,7 +47,8 @@ export function AddPassenger({ tripId, seats, taken }: { tripId: string; seats: 
   );
 }
 
-export function PaxList({ rows, open }: { rows: PaxRow[]; open: boolean }) {
+export function PaxList({ rows, open, modes }: { rows: PaxRow[]; open: boolean; modes: StepModes }) {
+  const [idType, setIdType] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Record<string, string>>({});
   const [otp, setOtp] = useState<Record<string, string>>({});
@@ -43,14 +60,17 @@ export function PaxList({ rows, open }: { rows: PaxRow[]; open: boolean }) {
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink text-sm font-semibold text-white tabular">{p.seatNo}</span>
           <div className="min-w-[180px] flex-1">
             <div className="font-semibold">{p.name} {p.ageBand && p.ageBand !== "adult" && <span className="pill bg-black/5 capitalize">{p.ageBand}</span>}</div>
-            <div className="text-xs text-ink/60">{p.phone ?? "No phone"} · NOK {p.nokName} {p.nokPhone}</div>
+            <div className="text-xs text-ink/60">{p.phone ?? "No phone"} · NOK {p.nokName} {p.nokPhone}{p.ninMasked ? ` · NIN ${p.ninMasked}` : ""}</div>
+            <div className="mt-1 flex flex-wrap gap-1" data-testid="checks">{p.checks.length ? p.checks.map((c) => <span key={c} className="pill bg-safe/10 text-[11px] text-safe">✓ {c}</span>) : <span className="text-[11px] text-ink/40">No checks done</span>}</div>
             {msg[p.id] && <div className="mt-1 text-xs font-medium text-safe">{msg[p.id]}</div>}
           </div>
           <span className={`pill ${p.level >= 2 ? "bg-safe/15 text-safe" : p.level === 1 ? "bg-amber/20" : "bg-black/5 text-ink/60"}`} title={p.levelLabel}>{p.levelCode} {p.levelLabel}</span>
           {open && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {p.level < 1 && <button disabled={pending} onClick={() => start(() => confirmNok(p.id))} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs" title="You called the next of kin and they confirmed">NOK confirmed</button>}
-              {p.phone && p.level < 2 && (otp[p.id] === undefined
+              {modes.nokCall !== "off" && p.level < 1 && <button disabled={pending} onClick={() => start(() => confirmNok(p.id))} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs" title="You called the next of kin and they confirmed">NOK confirmed</button>}
+              {modes.nin !== "off" && p.ninMasked && p.ninStatus !== "verified" && <button disabled={pending} onClick={() => start(async () => say(p.id, await verifyPassengerNin(p.id)))} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs">Check NIN</button>}
+              {modes.photoId !== "off" && !p.hasPhotoId && <span className="flex gap-1"><select value={idType[p.id] ?? ""} onChange={(e) => setIdType((m) => ({ ...m, [p.id]: e.target.value }))} className="field !w-auto !py-1 text-xs"><option value="">Photo ID…</option>{ID_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>{idType[p.id] && <button disabled={pending} onClick={() => start(async () => say(p.id, await markPhotoId(p.id, idType[p.id])))} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs">Seen</button>}</span>}
+              {modes.phoneOtp !== "off" && p.phone && p.level < 2 && (otp[p.id] === undefined
                 ? <button disabled={pending} onClick={() => start(async () => { say(p.id, await sendPassengerOtp(p.id)); setOtp((o) => ({ ...o, [p.id]: "" })); })} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs">Send OTP</button>
                 : <span className="flex gap-1"><input value={otp[p.id]} onChange={(e) => setOtp((o) => ({ ...o, [p.id]: e.target.value }))} placeholder="Code" className="field !w-20 !py-1 text-xs" /><button disabled={pending} onClick={() => start(async () => say(p.id, await verifyPassengerOtp(p.id, otp[p.id])))} className="btn btn-safe !px-2 !py-1 text-xs">Verify</button></span>)}
               {!p.phone && <button disabled={pending} onClick={() => start(async () => say(p.id, await smsTicketToNok(p.id)))} className="btn btn-ghost !border-black/15 !px-2 !py-1 text-xs">SMS ticket to NOK</button>}

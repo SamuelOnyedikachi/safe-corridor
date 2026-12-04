@@ -78,6 +78,7 @@ export async function raiseIncident(a: { tripId: string | null; vehicleId: strin
     silent, owningRoom, ackDeadline: new Date(Date.now() + s.ackSeconds * 1000), lat: a.lat ?? null, lon: a.lon ?? null,
   }).returning();
   await appendEvent(inc.id, "raised", a.actorUserId ?? null, TRIGGER_LABEL[a.trigger], { ...a.data, owningRoom, lat: a.lat, lon: a.lon });
+  await afterIncident(inc.id, true);
   return { incident: inc, created: true };
 }
 
@@ -101,7 +102,15 @@ export async function confirm(id: string, userId: string, note?: string) {
   await db.update(schema.incidents).set({ status: "confirmed", confirmedAt: new Date(), ackAt: i.ackAt ?? new Date(), assignedUserId: i.assignedUserId ?? userId, legalHold: true }).where(eq(schema.incidents.id, id));
   await appendEvent(id, "confirmed", userId, note ?? null);
   await notifyNextOfKin(id, userId);
+  await afterIncident(id, false);
   return getIncident(id);
+}
+
+/** Follow-ups that must never break raising an alarm: live push, proximity warnings, automatic agency feed. */
+async function afterIncident(id: string, fresh: boolean) {
+  try { const { publishLive } = await import("./bus"); await publishLive("incident", { incidentId: id }); } catch (e) { console.error("[incident] live push failed", e); }
+  try { const { runProximity } = await import("./proximity"); await runProximity(id, { force: true }); } catch (e) { console.error("[incident] proximity failed", e); }
+  if (fresh) { try { const { autoFeedAgencies } = await import("./agency"); await autoFeedAgencies(id); } catch (e) { console.error("[incident] agency feed failed", e); } }
 }
 
 /** Next of kin are contacted only for a confirmed emergency, with a calm message and no live location. */

@@ -1,7 +1,9 @@
-import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, bigserial, pgEnum, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, bigserial, pgEnum, uniqueIndex, index, primaryKey, customType } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const tenantType = pgEnum("tenant_type", ["platform", "company", "park", "fleet", "agency"]);
-export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin"]);
+export const roleEnum = pgEnum("role", ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"]);
 export const tripStatus = pgEnum("trip_status", ["scheduled", "boarding", "departed", "arrived", "cancelled"]);
 export const triggerEnum = pgEnum("alert_trigger", ["panic", "duress", "passenger_panic", "crash", "deviation", "long_stop", "signal_loss", "tamper", "breakdown", "accident", "missing_passenger", "overdue", "security", "other"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "confirmed", "false_alarm", "closed"]);
@@ -25,6 +27,10 @@ export const tenants = pgTable("tenants", {
   status: text("status").notNull().default("active"),
   /** own: alarms go to the operator's room; central: straight to the central 24/7 room; auto: own room if it has control operators. */
   controlRoom: text("control_room").notNull().default("auto"),
+  /** Agencies only: nscdc | police | frsc | nema | other. Drives the automatic agency alert feed. */
+  agencyKind: text("agency_kind"),
+  /** Agencies only: states this command covers (empty = national). */
+  coverageStates: jsonb("coverage_states").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
@@ -47,6 +53,12 @@ export const users = pgTable("users", {
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
   totpLastStep: integer("totp_last_step"),
   totpRecovery: jsonb("totp_recovery").$type<string[]>(),
+  /** Optional sign-in email (lower case). Demo accounts use shortname.sc@collab.name.ng. */
+  email: text("email").unique(),
+  /** Demo accounts can be switched off together from Admin → Staff. */
+  isDemo: boolean("is_demo").notNull().default(false),
+  /** staff | passenger. Passenger accounts sign in to /app/passenger only. */
+  accountType: text("account_type").notNull().default("staff"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -89,6 +101,8 @@ export const parks = pgTable("parks", {
   facilities: jsonb("facilities").$type<string[]>().notNull().default([]),
   notes: text("notes"),
   active: boolean("active").notNull().default(true),
+  /** Park authority organisation (type park). Its park_manager members run arrivals and scan-out here. */
+  authorityTenantId: uuid("authority_tenant_id").references((): AnyPgColumn => tenants.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("parks_zone").on(t.zone, t.active)]);
 
@@ -182,6 +196,7 @@ export const drivers = pgTable("drivers", {
   licenseNo: text("license_no"),
   licenseExpires: text("license_expires"),
   ninEnc: text("nin_enc"),
+  ninHash: text("nin_hash"),
   ninVerified: boolean("nin_verified").notNull().default(false),
   bloodGroup: text("blood_group"),
   nokNameEnc: text("nok_name_enc"),
@@ -221,6 +236,14 @@ export const trips = pgTable("trips", {
   delayReason: text("delay_reason"),
   cancelReason: text("cancel_reason"),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  /** Manifest close: set at departure. After this no passenger can be added or changed. */
+  manifestClosedAt: timestamp("manifest_closed_at", { withTimezone: true }),
+  manifestClosedBy: uuid("manifest_closed_by").references(() => users.id, { onDelete: "set null" }),
+  /** PDF snapshot of the closed manifest and its SHA-256 (hex). The PDF is dropped by retention; the hash is kept. */
+  manifestPdf: bytea("manifest_pdf"),
+  manifestSha256: text("manifest_sha256"),
+  arrivedBy: text("arrived_by"),
+  missingCheckedAt: timestamp("missing_checked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("trips_status").on(t.status), index("trips_scheduled_at").on(t.scheduledAt), uniqueIndex("trips_schedule_day").on(t.scheduleId, t.serviceDate)]);
 
@@ -267,9 +290,26 @@ export const passengers = pgTable("passengers", {
   boardingStatus: text("boarding_status").notNull().default("booked"),
   source: text("source").notNull().default("staff"),
   consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Optional NIN: AES-GCM encrypted, plus an HMAC so staff can look a passenger up by NIN without decrypting every row. */
+  ninEnc: text("nin_enc"),
+  ninHash: text("nin_hash"),
+  /** Which verification checks were done, e.g. { nokCall: {at,by}, phoneOtp: {at}, photoId: {type,at,by}, phonePresent: true, nin: {status} }. */
+  checks: jsonb("checks").$type<PassengerChecks>().notNull().default({}),
+  photoIdType: text("photo_id_type"),
+  bookingId: uuid("booking_id"),
+  boardedAt: timestamp("boarded_at", { withTimezone: true }),
+  disembarkedAt: timestamp("disembarked_at", { withTimezone: true }),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("passenger_seat").on(t.tripId, t.seatNo)]);
+}, (t) => [uniqueIndex("passenger_seat").on(t.tripId, t.seatNo), index("passengers_nin_hash").on(t.ninHash)]);
+
+export type PassengerChecks = {
+  nokCall?: { at: string; by?: string | null };
+  phoneOtp?: { at: string };
+  photoId?: { type: string; at: string; by?: string | null };
+  phonePresent?: boolean;
+  nin?: { status: "verified" | "mismatch" | "not_found" | "unavailable"; at: string; provider: string };
+};
 
 export const otpCodes = pgTable("otp_codes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -366,6 +406,10 @@ export const agencyGrants = pgTable("agency_grants", {
   agencyTenantId: uuid("agency_tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   grantedBy: uuid("granted_by").references(() => users.id),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** manual (handoff) or auto (agency alert feed). */
+  source: text("source").notNull().default("manual"),
+  ackAt: timestamp("ack_at", { withTimezone: true }),
+  ackBy: uuid("ack_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.incidentId, t.agencyTenantId] })]);
 
@@ -434,6 +478,9 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   readAt: timestamp("read_at", { withTimezone: true }),
   smsAt: timestamp("sms_at", { withTimezone: true }),
+  /** Alerts (proximity) stay as a banner on the driver app until the driver taps Acknowledge. */
+  ackRequired: boolean("ack_required").notNull().default(false),
+  ackedAt: timestamp("acked_at", { withTimezone: true }),
 }, (t) => [index("messages_to").on(t.toUserId, t.createdAt), index("messages_thread").on(t.threadId), index("messages_tenant").on(t.tenantId, t.createdAt)]);
 
 /** Self-reported travels from a passenger account, for parks that do not register a manifest with us. */
@@ -443,6 +490,7 @@ export const travelReports = pgTable("travel_reports", {
   nameEnc: text("name_enc").notNull(),
   phoneEnc: text("phone_enc").notNull(),
   ninEnc: text("nin_enc"),
+  ninHash: text("nin_hash"),
   nokNameEnc: text("nok_name_enc"),
   nokPhoneEnc: text("nok_phone_enc"),
   parkId: uuid("park_id").references(() => parks.id, { onDelete: "set null" }),
@@ -468,6 +516,121 @@ export const passengerSessions = pgTable("passenger_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (t) => [index("pax_sessions_phone").on(t.phoneHash)]);
 
+/** Other active trips warned about a major incident near them or ahead on their corridor. One row per incident and trip (deduplicated). */
+export const proximityAlerts = pgTable("proximity_alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  incidentId: uuid("incident_id").notNull().references(() => incidents.id, { onDelete: "cascade" }),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  driverUserId: uuid("driver_user_id").references(() => users.id, { onDelete: "set null" }),
+  /** radius | ahead */
+  reason: text("reason").notNull(),
+  distanceM: integer("distance_m").notNull(),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  /** suppressed when the driver's per-10-minute alert limit was reached (still listed for the control room). */
+  status: text("status").notNull().default("sent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("proximity_incident_trip").on(t.incidentId, t.tripId), index("proximity_incident").on(t.incidentId)]);
+
+/** Agency units dispatched to an incident. */
+export const dispatches = pgTable("dispatches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  incidentId: uuid("incident_id").notNull().references(() => incidents.id, { onDelete: "cascade" }),
+  agencyTenantId: uuid("agency_tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  unit: text("unit").notNull(),
+  /** dispatched | on_scene | cleared */
+  status: text("status").notNull().default("dispatched"),
+  etaMin: integer("eta_min"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("dispatches_incident").on(t.incidentId)]);
+
+/** Online seat bookings. A held seat blocks the seat until hold_expires_at; payment confirms it and adds the passenger to the manifest. */
+export const bookings = pgTable("bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  seatNo: integer("seat_no").notNull(),
+  reference: text("reference").notNull().unique(),
+  nameEnc: text("name_enc").notNull(),
+  phoneEnc: text("phone_enc").notNull(),
+  phoneHash: text("phone_hash").notNull(),
+  ninEnc: text("nin_enc"),
+  ninHash: text("nin_hash"),
+  nokNameEnc: text("nok_name_enc").notNull(),
+  nokPhoneEnc: text("nok_phone_enc").notNull(),
+  nokRelationship: text("nok_relationship"),
+  amountKobo: integer("amount_kobo").notNull(),
+  /** held | paid | expired | cancelled */
+  status: text("status").notNull().default("held"),
+  holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }).notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  passengerId: uuid("passenger_id"),
+  channel: text("channel").notNull().default("web"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("bookings_trip").on(t.tripId, t.status), index("bookings_phone").on(t.phoneHash)]);
+
+/** Payment gateway events (Paystack-shaped). Idempotent on reference + event. */
+export const payments = pgTable("payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "set null" }),
+  reference: text("reference").notNull(),
+  provider: text("provider").notNull(),
+  event: text("event").notNull(),
+  amountKobo: integer("amount_kobo").notNull(),
+  status: text("status").notNull(),
+  raw: jsonb("raw"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("payments_ref_event").on(t.reference, t.event)]);
+
+/** Revenue share per paid fare, written at manifest close. Fee basis points are captured per row. */
+export const revenueShares = pgTable("revenue_shares", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  passengerId: uuid("passenger_id"),
+  serviceDate: text("service_date").notNull(),
+  /** online (platform holds the money) | cash (operator holds it) */
+  channel: text("channel").notNull(),
+  grossKobo: integer("gross_kobo").notNull(),
+  feeBps: integer("fee_bps").notNull(),
+  feeKobo: integer("fee_kobo").notNull(),
+  operatorKobo: integer("operator_kobo").notNull(),
+  /** pending | settled */
+  status: text("status").notNull().default("pending"),
+  settlementId: uuid("settlement_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("revenue_share_passenger").on(t.passengerId), index("revenue_shares_tenant_day").on(t.tenantId, t.serviceDate)]);
+
+/** Daily settlement statement per operator (mock payout). */
+export const settlements = pgTable("settlements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  serviceDate: text("service_date").notNull(),
+  fares: integer("fares").notNull(),
+  onlineGrossKobo: integer("online_gross_kobo").notNull(),
+  cashGrossKobo: integer("cash_gross_kobo").notNull(),
+  feeKobo: integer("fee_kobo").notNull(),
+  /** online gross − all fees. Negative means the operator owes the platform (cash fees exceed online takings). */
+  netPayoutKobo: integer("net_payout_kobo").notNull(),
+  /** pending | paid | carried */
+  status: text("status").notNull().default("pending"),
+  payoutRef: text("payout_ref"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("settlement_tenant_day").on(t.tenantId, t.serviceDate)]);
+
+/** Bearer device tokens for the mobile app are ordinary sessions; this records which device asked for one. */
+export const deviceTokens = pgTable("device_tokens", {
+  sessionId: text("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  deviceName: text("device_name"),
+  app: text("app"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Booking = typeof bookings.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Trip = typeof trips.$inferSelect;

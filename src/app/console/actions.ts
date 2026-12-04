@@ -9,7 +9,7 @@ import { tenantIdsWith } from "@/lib/permissions";
 import { route } from "@/lib/map/company";
 import { TOWNS } from "@/lib/towns";
 import { audit } from "@/lib/audit";
-import { encrypt } from "@/lib/crypto";
+import { hmac, encrypt } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
@@ -110,7 +110,7 @@ export async function addDriver(_: S, fd: FormData): Promise<S> {
     await db.insert(schema.memberships).values({ userId: u.id, tenantId, role: "driver" });
     const nin = (p.data.nin ?? "").replace(/\D/g, "");
     const nokPhone = p.data.nokPhone ? normalizeNgPhone(p.data.nokPhone) : null;
-    await db.insert(schema.drivers).values({ userId: u.id, tenantId, licenseNo: p.data.licenseNo || null, licenseExpires: p.data.licenseExpires || null, bloodGroup: p.data.bloodGroup || null, ninEnc: nin.length === 11 ? encrypt(nin) : null, nokNameEnc: p.data.nokName ? encrypt(p.data.nokName) : null, nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null, cancelPinHash: await hashPassword(p.data.cancelPin), duressPinHash: await hashPassword(p.data.duressPin) });
+    await db.insert(schema.drivers).values({ userId: u.id, tenantId, licenseNo: p.data.licenseNo || null, licenseExpires: p.data.licenseExpires || null, bloodGroup: p.data.bloodGroup || null, ninEnc: nin.length === 11 ? encrypt(nin) : null, ninHash: nin.length === 11 ? hmac(nin, "nin") : null, nokNameEnc: p.data.nokName ? encrypt(p.data.nokName) : null, nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null, cancelPinHash: await hashPassword(p.data.cancelPin), duressPinHash: await hashPassword(p.data.duressPin) });
     await audit(v.user.id, "driver_create", "user", u.id, null, await ip());
   } catch { return { error: "Username already taken." }; }
   revalidatePath("/console");
@@ -134,6 +134,7 @@ export async function updateDriver(userId: string, _: S, fd: FormData): Promise<
     licenseExpires: String(fd.get("licenseExpires") ?? "").trim() || null,
     bloodGroup: String(fd.get("bloodGroup") ?? "").trim() || null,
     ninEnc: nin.length === 11 ? encrypt(nin) : undefined,
+    ninHash: nin.length === 11 ? hmac(nin, "nin") : undefined,
     nokNameEnc: String(fd.get("nokName") ?? "").trim() ? encrypt(String(fd.get("nokName")).trim()) : undefined,
     nokPhoneEnc: nokPhone ? encrypt(nokPhone) : undefined,
   }).where(eq(schema.drivers.userId, userId));

@@ -5,10 +5,11 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canAdminTenant, canAdminister } from "@/lib/permissions";
 import { settingsOf } from "@/lib/rules";
-import { getSettings } from "@/lib/settings";
+import { getSettings, getVerificationSettings } from "@/lib/settings";
+import { AGENCY_KINDS } from "@/lib/agency";
 import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { saveTenantRules, setOrgStatus, updateOrg } from "../../actions";
+import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile } from "../../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisation" };
@@ -18,6 +19,7 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const v = await requireViewer(canAdminister, `/admin/orgs/${id}`);
   if (!canAdminTenant(v, id)) notFound();
+  const pmin = (await getVerificationSettings()).minLevel;
   const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
   if (!t) notFound();
   const [staff, ps] = await Promise.all([
@@ -54,9 +56,18 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
               <Field label="Long stop alarm (min)"><input name="longStopMin" type="number" defaultValue={s.longStopMin} className="dark-field" /></Field>
               <Field label="Silence alarm (min)"><input name="signalLossMin" type="number" defaultValue={s.signalLossMin} className="dark-field" /></Field>
               <Field label="Off-route buffer (m)"><input name="deviationM" type="number" defaultValue={s.deviationM} className="dark-field" /></Field>
-              <Field label="Min. passenger verification"><select name="minVerification" defaultValue={s.minVerification} className="dark-field">{[0, 1, 2, 3].map((n) => <option key={n} value={n}>L{n}</option>)}</select></Field>
+              <Field label="Min. passenger verification"><select name="minVerification" defaultValue={s.minVerification} className="dark-field">{[0, 1, 2, 3].filter((n) => n >= pmin).map((n) => <option key={n} value={n}>L{n}</option>)}</select><span className="mt-1 block text-[11px] text-snow/40">Platform minimum L{pmin}; you can raise it here.</span></Field>
               <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="blockExpiredDocs" defaultChecked={s.blockExpiredDocs} className="mt-1 accent-[#3DDC97]" /> Block departure and scheduled-trip creation when insurance, roadworthiness or the driver's licence has expired.</label>
               <div className="flex items-end"><button className="btn btn-mint btn-sm">Save rules</button></div>
+            </ActionForm>
+          </Panel>
+        )}
+        {t.type === "agency" && v.isSuperAdmin && (
+          <Panel title="Agency alert feed" hint="High-severity incidents of the matching kind, in the covered states, are shared with this agency automatically (incident-scoped).">
+            <ActionForm action={saveAgencyProfile.bind(null, t.id)} className="grid gap-3 sm:grid-cols-3">
+              <Field label="Agency kind"><select name="agencyKind" defaultValue={t.agencyKind ?? ""} className="dark-field"><option value="">Not set (no automatic feed)</option>{Object.entries(AGENCY_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+              <Field label="States covered (comma-separated, blank = national)"><input name="coverageStates" defaultValue={(t.coverageStates ?? []).join(", ")} className="dark-field" placeholder="FCT, Kogi, Niger" /></Field>
+              <div className="flex items-end"><button className="btn btn-mint btn-sm">Save</button></div>
             </ActionForm>
           </Panel>
         )}

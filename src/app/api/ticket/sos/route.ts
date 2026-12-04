@@ -4,14 +4,14 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { checkTicketToken } from "@/lib/crypto";
 import { raiseIncident } from "@/lib/incidents";
-import { allow } from "@/lib/rateLimit";
+import { allowShared } from "@/lib/rateLimit";
 import { requestIp } from "@/lib/net";
 
 const Body = z.object({ pid: z.string().uuid(), t: z.string().min(10).max(64), lat: z.number().min(-90).max(90).nullable().optional(), lon: z.number().min(-180).max(180).nullable().optional() });
 
 export async function POST(req: Request) {
   // Ticket SOS is public (token in the ticket link); cap repeats per address so it cannot flood the control room.
-  if (!allow(`sos:${requestIp(req)}`, 10, 10 * 60_000)) return NextResponse.json({ error: "Too many requests. If you are in danger, call 112." }, { status: 429 });
+  if (!(await allowShared(`sos:${requestIp(req)}`, 10, 10 * 60_000))) return NextResponse.json({ error: "Too many requests. If you are in danger, call 112." }, { status: 429 });
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success || !checkTicketToken(b.data.pid, b.data.t)) return NextResponse.json({ error: "Invalid ticket" }, { status: 401 });
   const [row] = await db.select({ p: schema.passengers, trip: schema.trips }).from(schema.passengers).innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).where(eq(schema.passengers.id, b.data.pid));

@@ -8,9 +8,10 @@ export interface ReplayData { raw: LngLat[]; clean: LngLat[]; segments: { from: 
 const hhmm = (ms: number) => new Intl.DateTimeFormat("en-NG", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(ms));
 
 /** Incident map with a replay: raw fixes (grey), the cleaned trail snapped to the road (green), deviation stretches (red) and a time scrubber. */
-export default function IncidentMap({ config, route, point, replay, landmarks, raisedAt }: {
+export default function IncidentMap({ config, route, point, replay, landmarks, raisedAt, nearby = [] }: {
   config: MapClientConfig; route: LngLat[]; point: LngLat | null; replay: ReplayData | null; raisedAt: number;
   landmarks: { id: string; name: string; lon: number; lat: number }[];
+  nearby?: { id: string; name: string; lon: number; lat: number }[];
 }) {
   const frames = replay?.frames ?? [];
   const startAt = useMemo(() => { const i = frames.findIndex((f) => f.t >= raisedAt); return i < 0 ? frames.length - 1 : i; }, [frames, raisedAt]);
@@ -23,7 +24,7 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
     return () => clearInterval(t);
   }, [playing, frames.length]);
   const f = frames[i];
-  const [fit] = useState<LngLat[]>(() => (replay?.clean.length ? replay.clean : point ? [point] : route));
+  const [fit] = useState<LngLat[]>(() => (replay?.clean.length ? replay.clean : point ? [point, ...nearby.map((n) => [n.lon, n.lat] as LngLat)] : route));
   const lines: MapLine[] = [];
   if (replay) {
     if (showRaw) lines.push({ id: "raw", path: replay.raw, color: "#9AA8BC", width: 1.5, dashed: true, opacity: 0.7 });
@@ -36,6 +37,7 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
         routes: route.length ? [{ id: "r", path: route }] : [], lines,
         points: [
           ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const })),
+          ...nearby.map((n) => ({ id: `n-${n.id}`, lon: n.lon, lat: n.lat, label: n.name, kind: "nearby" as const })),
           ...(point ? [{ id: "i", lon: point[0], lat: point[1], label: "Alert", kind: "incident" as const }] : []),
           ...(f ? [{ id: "replay", lon: f.lon, lat: f.lat, label: "Vehicle", kind: "replay" as const }] : []),
         ],

@@ -3,13 +3,16 @@ import { getActiveViewer } from "@/lib/guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { clientIp } from "@/lib/auth";
 import { isClerkFor } from "@/lib/permissions";
 import { encrypt, hmac, ticketToken } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
-import { computeLevel } from "@/lib/verification";
+import { levelFromChecks, captureProblems, departureProblem, isIdType, cleanNin, ninProvider } from "@/lib/verification";
+import { getVerificationSettings } from "@/lib/settings";
+import { closeManifest } from "@/lib/manifest";
+import type { PassengerChecks } from "@/db/schema";
 import { tripCode } from "@/lib/codes";
 import { audit } from "@/lib/audit";
 import { sendOtp, checkOtp } from "@/lib/otp";
@@ -60,11 +63,12 @@ const Pax = z.object({
   nokName: z.string().trim().min(2).max(80), nokPhone: z.string().min(7), nokRelationship: z.string().max(30).optional(),
   ageBand: z.string().max(10).optional(), guardianSeat: z.coerce.number().int().optional().or(z.literal("")), consent: z.literal("on"),
   fareNaira: z.string().optional(), paymentMethod: z.string().optional(), paymentRef: z.string().max(40).optional(),
+  nin: z.string().max(20).optional(), photoIdSeen: z.string().optional(), photoIdType: z.string().optional(),
 });
 
 export async function addPassenger(tripId: string, _: FormState, fd: FormData): Promise<FormState> {
   const { v, t } = await tripFor(tripId);
-  if (!["scheduled", "boarding"].includes(t.status)) return { error: "Trip has departed. Manifest is closed." };
+  if (!["scheduled", "boarding"].includes(t.status) || t.manifestClosedAt) return { error: "Trip has departed. Manifest is closed." };
   const p = Pax.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: p.error.issues[0]?.path[0] === "consent" ? "The passenger must agree to the privacy notice." : "Check seat, name and next of kin." };
   const phone = p.data.phone ? normalizeNgPhone(p.data.phone) : null;
@@ -72,20 +76,33 @@ export async function addPassenger(tripId: string, _: FormState, fd: FormData): 
   const nok = normalizeNgPhone(p.data.nokPhone);
   if (!nok) return { error: "Next-of-kin phone is not a valid Nigerian number." };
   if (phone && phone === nok) return { error: "Next of kin must be a different phone from the passenger." };
+  const nin = cleanNin(p.data.nin);
+  if (p.data.nin?.trim() && nin.length !== 11) return { error: "NIN must be 11 digits, or leave it blank (it is optional)." };
+  const vs = await getVerificationSettings();
+  const photo = vs.photoId !== "off" && p.data.photoIdSeen === "on";
+  if (photo && !isIdType(p.data.photoIdType)) return { error: "Pick the type of photo ID you saw." };
+  const capture = captureProblems(vs, { phone: !!phone, nin: !!nin, photoId: photo });
+  if (capture) return { error: capture };
   const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, t.vehicleId));
   if (p.data.seatNo > veh.seats) return { error: `This vehicle has ${veh.seats} seats.` };
+  const held = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(and(eq(schema.bookings.tripId, tripId), eq(schema.bookings.seatNo, p.data.seatNo), inArray(schema.bookings.status, ["held", "paid"]), sql`(${schema.bookings.status} = 'paid' or ${schema.bookings.holdExpiresAt} > now())`));
+  if (held.length) return { error: `Seat ${p.data.seatNo} is held by an online booking.` };
   const minor = p.data.ageBand === "child";
   if (minor && !p.data.guardianSeat) return { error: "A child needs the seat number of the accompanying adult." };
+  const now = new Date().toISOString();
+  const checks: PassengerChecks = { ...(phone ? { phonePresent: true } : {}), ...(photo ? { photoId: { type: String(p.data.photoIdType), at: now, by: v.user.id } } : {}) };
   try {
+    const { parseFareNaira, parsePaymentMethod } = await import("@/lib/money");
     const [row] = await db.insert(schema.passengers).values({
       tripId, seatNo: p.data.seatNo, nameEnc: encrypt(p.data.name), phoneEnc: phone ? encrypt(phone) : null, phoneHash: phone ? hmac(phone, "phone") : null,
       nokNameEnc: encrypt(p.data.nokName), nokPhoneEnc: encrypt(nok), nokRelationship: p.data.nokRelationship || null, ageBand: p.data.ageBand || "adult",
       guardianSeat: p.data.guardianSeat ? Number(p.data.guardianSeat) : null, verificationLevel: 0, source: "staff", createdBy: v.user.id,
-      farePaidKobo: (await import("@/lib/money")).parseFareNaira(p.data.fareNaira ?? "") ?? t.fareKobo ?? (await db.select().from(schema.routes).where(eq(schema.routes.id, t.routeId)).then((r) => r[0]?.fareKobo ?? null)),
-      paymentMethod: (await import("@/lib/money")).parsePaymentMethod(p.data.paymentMethod ?? "") ?? null,
+      ninEnc: nin ? encrypt(nin) : null, ninHash: nin ? hmac(nin, "nin") : null, checks, photoIdType: photo ? String(p.data.photoIdType) : null,
+      farePaidKobo: parseFareNaira(p.data.fareNaira ?? "") ?? t.fareKobo ?? (await db.select().from(schema.routes).where(eq(schema.routes.id, t.routeId)).then((r) => r[0]?.fareKobo ?? null)),
+      paymentMethod: parsePaymentMethod(p.data.paymentMethod ?? "") ?? null,
       paymentRef: p.data.paymentRef?.trim() || null,
     }).returning({ id: schema.passengers.id });
-    await audit(v.user.id, "passenger_add", "passenger", row.id, null, await clientIp());
+    await audit(v.user.id, "passenger_add", "passenger", row.id, [nin ? "nin" : null, photo ? `photo_id:${p.data.photoIdType}` : null].filter(Boolean).join(" ") || null, await clientIp());
   } catch { return { error: `Seat ${p.data.seatNo} is already taken.` }; }
   revalidatePath(`/park/trips/${tripId}`);
   return { ok: `Seat ${p.data.seatNo} added.` };
@@ -98,14 +115,18 @@ async function passengerFor(pid: string) {
   return { ...ctx, p };
 }
 
-async function relevel(pid: string, f: { otp?: boolean; nok?: boolean }) {
+async function addCheck(pid: string, patch: PassengerChecks) {
   const [p] = await db.select().from(schema.passengers).where(eq(schema.passengers.id, pid));
-  const lvl = Math.max(p.verificationLevel, computeLevel({ passengerPhoneOtp: f.otp, nokConfirmed: f.nok, ninVerified: p.ninVerified }));
-  await db.update(schema.passengers).set({ verificationLevel: lvl }).where(eq(schema.passengers.id, pid));
+  const checks = { ...(p.checks ?? {}), ...patch };
+  const lvl = Math.max(p.verificationLevel, levelFromChecks(checks));
+  await db.update(schema.passengers).set({ checks, verificationLevel: lvl, ninVerified: checks.nin?.status === "verified" || p.ninVerified }).where(eq(schema.passengers.id, pid));
 }
+const openFor = (t: { status: string; manifestClosedAt: Date | null }) => ["scheduled", "boarding"].includes(t.status) && !t.manifestClosedAt;
 
 export async function sendPassengerOtp(pid: string): Promise<FormState> {
-  const { p } = await passengerFor(pid);
+  const { p, t } = await passengerFor(pid);
+  if (!openFor(t)) return { error: "Manifest is closed." };
+  if ((await getVerificationSettings()).phoneOtp === "off") return { error: "Phone OTP is switched off in the platform settings." };
   const { decrypt } = await import("@/lib/crypto");
   const phone = decrypt(p.phoneEnc);
   if (!phone) return { error: "No passenger phone." };
@@ -118,21 +139,48 @@ export async function verifyPassengerOtp(pid: string, code: string): Promise<For
   const { p, t } = await passengerFor(pid);
   const { decrypt } = await import("@/lib/crypto");
   if (!(await checkOtp(decrypt(p.phoneEnc), "passenger:" + pid, code))) return { error: "Wrong or expired code." };
-  await relevel(pid, { otp: true });
+  await addCheck(pid, { phoneOtp: { at: new Date().toISOString() } });
   revalidatePath(`/park/trips/${t.id}`);
   return { ok: "Phone verified (L2)." };
 }
 
 export async function confirmNok(pid: string) {
   const { v, t } = await passengerFor(pid);
-  await relevel(pid, { nok: true });
+  if (!openFor(t) || (await getVerificationSettings()).nokCall === "off") return;
+  await addCheck(pid, { nokCall: { at: new Date().toISOString(), by: v.user.id } });
   await audit(v.user.id, "nok_confirmed_by_call", "passenger", pid, null, await clientIp());
   revalidatePath(`/park/trips/${t.id}`);
 }
 
+/** L3: checks the stored NIN with the configured provider. With NIN_PROVIDER=none it records "unavailable" and boarding carries on. */
+export async function verifyPassengerNin(pid: string): Promise<FormState> {
+  const { v, p, t } = await passengerFor(pid);
+  if (!openFor(t)) return { error: "Manifest is closed." };
+  if ((await getVerificationSettings()).nin === "off") return { error: "NIN checks are switched off in the platform settings." };
+  if (!p.ninEnc) return { error: "No NIN recorded for this passenger." };
+  const { decrypt } = await import("@/lib/crypto");
+  const r = await ninProvider().verify(decrypt(p.ninEnc), decrypt(p.nameEnc));
+  await addCheck(pid, { nin: { status: r.status, at: new Date().toISOString(), provider: r.provider } });
+  await audit(v.user.id, "nin_check", "passenger", pid, `${r.provider}:${r.status}`, await clientIp());
+  revalidatePath(`/park/trips/${t.id}`);
+  return r.status === "verified" ? { ok: "NIN verified (L3)." } : r.status === "unavailable" ? { ok: "NIN service unavailable. Boarding carries on; the NIN stays recorded." } : { error: `NIN ${r.status.replace("_", " ")}. Ask the passenger to recheck, or record a photo ID instead.` };
+}
+
+/** Clerk saw a photo ID after the passenger was added. */
+export async function markPhotoId(pid: string, type: string): Promise<FormState> {
+  const { v, t } = await passengerFor(pid);
+  if (!openFor(t)) return { error: "Manifest is closed." };
+  if (!isIdType(type)) return { error: "Pick an ID type." };
+  await addCheck(pid, { photoId: { type, at: new Date().toISOString(), by: v.user.id } });
+  await db.update(schema.passengers).set({ photoIdType: type }).where(eq(schema.passengers.id, pid));
+  revalidatePath(`/park/trips/${t.id}`);
+  return { ok: "Photo ID recorded." };
+}
+
 export async function setBoarding(pid: string, status: "booked" | "boarded" | "no_show") {
   const { t } = await passengerFor(pid);
-  await db.update(schema.passengers).set({ boardingStatus: status }).where(eq(schema.passengers.id, pid));
+  if (!openFor(t)) return;
+  await db.update(schema.passengers).set({ boardingStatus: status, boardedAt: status === "boarded" ? new Date() : null }).where(eq(schema.passengers.id, pid));
   revalidatePath(`/park/trips/${t.id}`);
 }
 
@@ -151,9 +199,9 @@ export async function departTrip(tripId: string): Promise<FormState> {
   const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, tripId));
   if (!pax.length) return { error: "Add passengers before departure." };
   const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, t.tenantId));
-  const min = tenant.settings?.minVerification ?? 0;
-  const low = pax.filter((p) => p.boardingStatus !== "no_show" && p.verificationLevel < min);
-  if (low.length) return { error: `${low.length} passenger(s) below the operator's minimum verification (L${min}).` };
+  const vs = await getVerificationSettings();
+  const low = pax.filter((p) => p.boardingStatus !== "no_show").map((p) => ({ p, why: departureProblem(vs, tenant.settings?.minVerification, { checks: p.checks ?? {}, level: p.verificationLevel, hasNin: !!p.ninEnc, hasPhone: !!p.phoneEnc }) })).filter((x) => x.why);
+  if (low.length) return { error: `${low.length} passenger(s) not ready: seat ${low[0].p.seatNo} ${low[0].why}${low.length > 1 ? ", …" : ""}.` };
   const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, t.vehicleId));
   let driverDocs = null;
   if (t.driverUserId) {
@@ -164,14 +212,19 @@ export async function departTrip(tripId: string): Promise<FormState> {
   const blocked = departureBlock(tenant.settings, veh, driverDocs);
   if (blocked) return { error: blocked };
   await db.update(schema.trips).set({ status: "departed", departedAt: new Date() }).where(eq(schema.trips.id, tripId));
-  await audit(v.user.id, "trip_depart", "trip", tripId, `${pax.length} pax`, await clientIp());
+  const ip = await clientIp();
+  const closed = await closeManifest(tripId, v.user.id, ip);
+  await audit(v.user.id, "trip_depart", "trip", tripId, `${pax.length} pax`, ip);
+  const { publishLive } = await import("@/lib/bus");
+  await publishLive("trip", { tripId });
   revalidatePath("/park"); revalidatePath(`/park/trips/${tripId}`);
-  return { ok: "Trip departed. Control room is now watching." };
+  return { ok: `Trip departed. Manifest closed and sealed (SHA-256 ${String(closed.sha256).slice(0, 12)}…). Control room is now watching.` };
 }
 
 export async function arriveTrip(tripId: string) {
   const { v, t } = await tripFor(tripId);
-  await db.update(schema.trips).set({ status: "arrived", arrivedAt: new Date() }).where(eq(schema.trips.id, tripId));
+  if (t.status !== "departed") return;
+  await db.update(schema.trips).set({ status: "arrived", arrivedAt: new Date(), arrivedBy: "staff" }).where(eq(schema.trips.id, tripId));
   const open = await db.select().from(schema.incidents).where(and(eq(schema.incidents.tripId, t.id), eq(schema.incidents.status, "open")));
   for (const i of open) await appendEvent(i.id, "note", v.user.id, "Trip marked arrived by park staff.");
   revalidatePath(`/park/trips/${tripId}`);

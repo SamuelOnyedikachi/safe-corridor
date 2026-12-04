@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import { burnPasswordCheck, clientIp, createSession, destroySession, verifyPassword, viewerFor } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { allow, clearLimit } from "@/lib/rateLimit";
+import { allowShared, clearShared } from "@/lib/rateLimit";
 import { decrypt } from "@/lib/crypto";
 import { PENDING_COOKIE, consumeRecoveryCode, readPending, safeNext, signPending, verifyTotp } from "@/lib/totp";
 
@@ -23,14 +23,14 @@ export async function login(_: unknown, fd: FormData): Promise<{ error?: string 
   const username = String(fd.get("username") ?? "").trim().toLowerCase().slice(0, 80);
   const password = String(fd.get("password") ?? "").slice(0, 256);
   const ip = await clientIp();
-  if (!allow(`login:${ip}`, 10, 10 * 60_000) || !allow(`login-u:${username}`, 8, 10 * 60_000)) return { error: "Too many attempts. Wait 10 minutes." };
-  const [u] = await db.select().from(schema.users).where(eq(schema.users.username, username));
+  if (!(await allowShared(`login:${ip}`, 10, 10 * 60_000)) || !(await allowShared(`login-u:${username}`, 8, 10 * 60_000))) return { error: "Too many attempts. Wait 10 minutes." };
+  const [u] = await db.select().from(schema.users).where(username.includes("@") ? eq(schema.users.email, username) : eq(schema.users.username, username));
   if (!u) await burnPasswordCheck(password);
   if (!u || u.status !== "active" || !(await verifyPassword(u.passwordHash, password))) {
     await audit(u?.id ?? null, "login_failed", "user", username, null, ip);
     return { error: "Wrong username or password." };
   }
-  clearLimit(`login-u:${username}`);
+  await clearShared(`login-u:${username}`);
   const next = safeNext(String(fd.get("next") ?? ""), "");
   if (u.totpEnabledAt && u.totpSecretEnc) {
     // Password is right; the session is only created after the second step.
@@ -47,7 +47,7 @@ export async function verifySecondStep(_: unknown, fd: FormData): Promise<{ erro
   const pending = readPending(jar.get(PENDING_COOKIE)?.value);
   if (!pending) redirect("/login?expired=1");
   const ip = await clientIp();
-  if (!allow(`2fa:${pending.userId}`, 5, 10 * 60_000) || !allow(`2fa-ip:${ip}`, 20, 10 * 60_000)) return { error: "Too many attempts. Wait 10 minutes, then sign in again." };
+  if (!(await allowShared(`2fa:${pending.userId}`, 5, 10 * 60_000)) || !(await allowShared(`2fa-ip:${ip}`, 20, 10 * 60_000))) return { error: "Too many attempts. Wait 10 minutes, then sign in again." };
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, pending.userId));
   if (!u || u.status !== "active" || !u.totpEnabledAt || !u.totpSecretEnc) { jar.delete(PENDING_COOKIE); redirect("/login"); }
   const code = String(fd.get("code") ?? "").trim().slice(0, 20);

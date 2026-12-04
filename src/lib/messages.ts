@@ -92,10 +92,11 @@ export async function replyAsDriver(driverUserId: string, body: string, replyToI
   return { ok: "Reply sent.", id: row.id };
 }
 
+/** Marks ordinary messages read. Alerts that need an acknowledgement stay unread until the driver taps Acknowledge. */
 export async function markRead(userId: string, ids?: string[]) {
   const where = ids?.length
-    ? and(eq(schema.messages.toUserId, userId), inArray(schema.messages.id, ids), isNull(schema.messages.readAt))
-    : and(eq(schema.messages.toUserId, userId), isNull(schema.messages.readAt));
+    ? and(eq(schema.messages.toUserId, userId), inArray(schema.messages.id, ids), isNull(schema.messages.readAt), eq(schema.messages.ackRequired, false))
+    : and(eq(schema.messages.toUserId, userId), isNull(schema.messages.readAt), eq(schema.messages.ackRequired, false));
   const r = await db.update(schema.messages).set({ readAt: new Date() }).where(where).returning({ id: schema.messages.id });
   return r.length;
 }
@@ -126,4 +127,17 @@ export async function unreadFor(userId: string) {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.messages)
     .where(and(eq(schema.messages.toUserId, userId), isNull(schema.messages.readAt)));
   return r?.n ?? 0;
+}
+
+/** Driver taps Acknowledge on an alert banner. Recorded on the incident timeline. */
+export async function ackMessage(userId: string, id: string) {
+  const [m] = await db.update(schema.messages).set({ ackedAt: new Date(), readAt: new Date() })
+    .where(and(eq(schema.messages.id, id), eq(schema.messages.toUserId, userId), isNull(schema.messages.ackedAt))).returning();
+  if (!m) return { ok: "Already acknowledged." };
+  if (m.incidentId) await appendEvent(m.incidentId, "driver_ack", userId, "Nearby driver acknowledged the alert", { messageId: m.id, tripId: m.tripId });
+  return { ok: "Acknowledged." };
+}
+
+export async function pendingAlerts(userId: string) {
+  return db.select().from(schema.messages).where(and(eq(schema.messages.toUserId, userId), eq(schema.messages.ackRequired, true), isNull(schema.messages.ackedAt))).orderBy(desc(schema.messages.createdAt)).limit(5);
 }

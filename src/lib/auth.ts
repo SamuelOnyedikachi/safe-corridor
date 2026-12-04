@@ -70,16 +70,36 @@ export async function viewerFor(u: User): Promise<Viewer> {
   return { user: u, isSuperAdmin: u.isSuperAdmin, memberships: rows };
 }
 
-export const getViewer = cache(async (): Promise<Viewer | null> => {
-  const jar = await cookies();
-  const t = jar.get(COOKIE)?.value;
-  if (!t) return null;
+/** Session token -> viewer. Shared by cookies (web), bearer tokens (mobile app) and the WebSocket server. */
+export async function viewerFromToken(t: string | null | undefined): Promise<Viewer | null> {
+  if (!t || t.length > 200) return null;
   const [row] = await db.select({ user: schema.users }).from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .where(and(eq(schema.sessions.id, sha(t)), gt(schema.sessions.expiresAt, new Date())));
   if (!row || row.user.status !== "active") return null;
   return viewerFor(row.user);
+}
+
+/** Bearer token from an Authorization header ("Bearer <token>"). */
+export function bearerFrom(h: string | null | undefined) {
+  const m = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/.exec(h ?? "");
+  return m ? m[1] : null;
+}
+
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const jar = await cookies();
+  const t = jar.get(COOKIE)?.value ?? bearerFrom((await headers()).get("authorization"));
+  return viewerFromToken(t);
 });
+
+/** Issues a session token for the mobile app (same sessions table and expiry as the web cookie, returned once). */
+export async function issueToken(userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + HOURS * 3_600_000);
+  await db.insert(schema.sessions).values({ id: sha(token), userId, expiresAt });
+  return { token, expiresAt };
+}
+export async function revokeToken(token: string) { await db.delete(schema.sessions).where(eq(schema.sessions.id, sha(token))); }
 
 export async function clientIp() {
   const h = await headers();

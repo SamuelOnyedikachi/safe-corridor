@@ -13,6 +13,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
   const [queued, setQueued] = useState(0);
   const [msgs, setMsgs] = useState<{ id: string; body: string; at: string; from: string | null; mine: boolean }[]>([]);
   const [reply, setReply] = useState("");
+  const [alerts, setAlerts] = useState<{ id: string; body: string; at: string }[]>([]);
   const [panic, setPanic] = useState<"idle" | "counting" | "sent">("idle");
   const [count, setCount] = useState(10);
   const [pin, setPin] = useState("");
@@ -54,7 +55,14 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     if (!r || !r.ok) return;
     const j = await r.json();
     setMsgs(j.messages ?? []);
+    setAlerts(j.alerts ?? []);
   };
+  const ack = async (id: string) => {
+    await fetch("/api/driver/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ack: id }) }).catch(() => null);
+    setAlerts((a) => a.filter((x) => x.id !== id));
+    loadMsgs();
+  };
+  useEffect(() => { if (alerts.length && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([300, 150, 300]); }, [alerts.length]);
   useEffect(() => { loadMsgs(); const t = setInterval(loadMsgs, 8000); return () => clearInterval(t); }, []);
   const sendReply = async () => {
     const last = msgs.find((m) => !m.mine);
@@ -79,9 +87,19 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     if (r.ok) { setPanic("idle"); setPin(""); setPinMsg(j.message); } else setPinMsg(j.error);
   };
 
-  if (!trip) return <div className="p-6 text-center"><h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-ink/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
+  if (!trip) return <div className="p-6 text-center">{alerts.map((a) => <div key={a.id} data-testid="proximity-banner" className="mb-4 rounded-xl bg-alert p-4 text-left text-white"><p className="text-sm font-semibold">{a.body}</p><button onClick={() => ack(a.id)} className="btn mt-2 w-full bg-white text-alert">Acknowledge</button></div>)}<h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-ink/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
   return (
     <div className="flex flex-1 flex-col">
+      {alerts.length > 0 && (
+        <div role="alertdialog" aria-live="assertive" data-testid="proximity-banner" className="sticky top-0 z-30 space-y-2 bg-alert p-4 text-white shadow-xl">
+          {alerts.map((a) => (
+            <div key={a.id} className="space-y-2">
+              <p className="text-sm font-semibold leading-snug">{a.body}</p>
+              <button onClick={() => ack(a.id)} className="btn w-full bg-white font-semibold text-alert">Acknowledge</button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="bg-night p-4 text-snow">
         <p className="text-xs uppercase tracking-wider text-snow/50">{trip.plate} · <span className="capitalize">{trip.status}</span></p>
         <h1 className="text-2xl font-semibold tabular">{trip.code}</h1>

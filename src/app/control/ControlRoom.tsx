@@ -9,6 +9,7 @@ import type { LiveSnapshot } from "@/lib/live";
 import { ackIncident } from "@/app/incidents/actions";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { MessageCompose } from "@/components/ops/MessageCompose";
+import { useLive } from "@/lib/client/useLive";
 
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
@@ -28,25 +29,21 @@ function Countdown({ deadline, now }: { deadline: string; now: number }) {
 }
 
 export default function ControlRoom({ config, initial, roomLabel }: { config: MapClientConfig; initial: LiveSnapshot; roomLabel: string }) {
-  const [snap, setSnap] = useState(initial);
+  const { snap, conn, transport } = useLive(initial);
   const [now, setNow] = useState(() => Date.now());
   const [tab, setTab] = useState<"alerts" | "trips">(initial.incidents.length ? "alerts" : "trips");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [fit, setFit] = useState<LngLat[] | null>(null);
-  const [conn, setConn] = useState<"live" | "reconnecting">("live");
   const [pending, start] = useTransition();
   const search = useRef<HTMLInputElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
 
   useEffect(() => {
-    const es = new EventSource("/api/live");
-    es.onmessage = (e) => { setSnap(JSON.parse(e.data)); setConn("live"); };
-    es.onerror = () => setConn("reconnecting");
     const t = setInterval(() => setNow(Date.now()), 1000);
     const key = (e: KeyboardEvent) => { if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) { e.preventDefault(); search.current?.focus(); } if (e.key === "Escape") setSel(null); };
     addEventListener("keydown", key);
-    return () => { es.close(); clearInterval(t); removeEventListener("keydown", key); };
+    return () => { clearInterval(t); removeEventListener("keydown", key); };
   }, []);
 
   const trips = useMemo(() => {
@@ -75,7 +72,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         <div className="border-b border-line p-3">
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
-            <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? "Live" : "Reconnecting"}</span>
+            <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"}</span>
           </div>
           <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trip, plate, town  ( / )" className="dark-field" />
           <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
@@ -97,6 +94,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
                     {i.status === "open" ? <><div className="text-snow/50">ack in</div><Countdown deadline={i.ackDeadline} now={now} /></> : <span className="pill bg-amber/20 capitalize text-amber">{i.status}</span>}
                   </div>
                 </div>
+                {(() => { const nb = (snap.nearby ?? []).filter((n) => n.incidentId === i.id); return nb.length > 0 && (
+                  <p className="mt-1.5 text-xs text-[#FF9F43]" data-testid="cr-nearby">⚠ {nb.length} nearby vehicle{nb.length > 1 ? "s" : ""} warned · {nb.filter((n) => n.ackedAt).length} acknowledged</p>
+                ); })()}
                 <div className="mt-2 flex items-center gap-2 text-xs">
                   <span className="text-snow/40">{lagos(i.createdAt)} WAT · {i.owningRoom === "central" ? "Central room" : "Operator room"}{i.escalationLevel > 0 ? ` · escalated ×${i.escalationLevel}` : ""}</span>
                   <span className="ml-auto flex gap-1">
@@ -108,7 +108,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             ))
           ) : trips.map((t) => (
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
-              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span><span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
+              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
               <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">
                 <div className="h-1 flex-1 overflow-hidden rounded bg-night"><div className="h-full bg-safe" style={{ width: `${Math.round((t.progress ?? 0) * 100)}%` }} /></div>
@@ -125,6 +125,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           points: [
             ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),
             ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
+            ...(snap.nearby ?? []).filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: `n-${n.id}`, lat: n.lat!, lon: n.lon!, label: `${n.plate} warned`, kind: "nearby" as const })),
           ],
           shapes: { type: "FeatureCollection", features: (snap.advisories ?? []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />

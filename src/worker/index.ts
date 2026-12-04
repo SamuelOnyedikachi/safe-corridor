@@ -5,25 +5,42 @@ import { runRetention } from "@/lib/retention";
 import { sql as client } from "@/db";
 import { advanceDemo } from "@/lib/demo";
 import { generateScheduledTrips } from "@/lib/schedules";
+import { runProximityTick } from "@/lib/proximity";
+import { runMissingPassengers } from "@/lib/arrival";
+import { expireHolds } from "@/lib/bookings";
+import { runDailySettlement } from "@/lib/settlement";
+import { publishLive } from "@/lib/bus";
+import { redisConfigured } from "@/lib/redis";
+import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
 let lastRetention = 0;
 let lastSchedules = 0;
 
+/** Each step is isolated so one failing rule cannot stop the others (alarms keep escalating even if, say, settlement fails). */
+async function step<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
+  try { return await fn(); } catch (e) { console.error(`[worker] ${name} failed`, e); return null; }
+}
+
 async function tick() {
-  await advanceDemo().catch((e) => console.error("[worker] demo tick failed", e));
-  const esc = await runEscalations();
-  const overdue = await runOverdue();
-  const rules = await runRuleTick();
-  const sent = await flushOutbox();
-  if (Date.now() - lastSchedules > 5 * 60_000) { lastSchedules = Date.now(); const n = await generateScheduledTrips(); if (n) console.log(`[worker] scheduled trips created=${n}`); }
-  if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await runRetention(); console.log("[worker] retention", r); }
-  if (esc || overdue || rules || sent) console.log(`[worker] escalations=${esc} overdue=${overdue} new_alerts=${rules} messages=${sent}`);
+  await step("demo", () => advanceDemo());
+  const esc = await step("escalations", () => runEscalations());
+  const overdue = await step("overdue", () => runOverdue());
+  const rules = await step("rules", () => runRuleTick());
+  const prox = await step("proximity", () => runProximityTick());
+  const missing = await step("missing passengers", () => runMissingPassengers());
+  await step("holds", () => expireHolds());
+  const sent = await step("outbox", () => flushOutbox());
+  const stl = await step("settlement", () => runDailySettlement());
+  if (Date.now() - lastSchedules > 5 * 60_000) { lastSchedules = Date.now(); const n = await step("schedules", () => generateScheduledTrips()); if (n) console.log(`[worker] scheduled trips created=${n}`); }
+  if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await step("retention", () => runRetention()); console.log("[worker] retention", r); }
+  await step("live push", () => publishLive("tick"));
+  if (esc || overdue || rules || sent || prox?.sent || prox?.sms || missing || stl?.length) console.log(`[worker] escalations=${esc} overdue=${overdue} new_alerts=${rules} proximity=${prox?.sent ?? 0}/${prox?.sms ?? 0}sms missing=${missing} messages=${sent}${stl?.length ? ` settled=${stl.length}` : ""}`);
 }
 
 async function main() {
-  console.log(`[worker] started, tick ${TICK_MS} ms, sms driver ${process.env.SMS_DRIVER ?? "log"}`);
+  console.log(`[worker] started, tick ${TICK_MS} ms, sms driver ${process.env.SMS_DRIVER ?? "log"}, redis ${redisConfigured() ? "on" : "off"}, postgis ${await hasPostgis() ? "on" : "off"}, timescaledb ${await hasTimescale() ? "on" : "off"}, payments ${process.env.PAYMENT_PROVIDER ?? "mock"}`);
   while (!stopping) {
     try { await tick(); } catch (e) { console.error("[worker] tick failed", e); }
     await new Promise((r) => setTimeout(r, TICK_MS));

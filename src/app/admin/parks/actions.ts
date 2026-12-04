@@ -27,15 +27,24 @@ export async function savePark(id: string | null, _: ActionResult, fd: FormData)
     if (!(isSuper(v) || isCentral(v) || tenantIdsWith(v, ["owner_admin"]).includes(op))) return { error: "Not allowed for that operator." };
     tenantId = op;
   } else if (!(isSuper(v) || isCentral(v))) return { error: "Operator parks need an operator. Platform-wide parks are added by the platform admin." };
+  const authRaw = String(fd.get("authorityTenantId") ?? "");
+  let authorityTenantId: string | null | undefined = undefined;
+  if (isSuper(v) || isCentral(v)) {
+    if (authRaw) {
+      const [a] = await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.id, authRaw));
+      if (!a) return { error: "Unknown park authority." };
+      authorityTenantId = a.id;
+    } else if (fd.has("authorityTenantId")) authorityTenantId = null;
+  }
   try {
     if (id) {
       const [cur] = await db.select().from(schema.parks).where(eq(schema.parks.id, id));
       if (!cur) return { error: "Not found." };
       if (cur.tenantId && !(isSuper(v) || isCentral(v) || tenantIdsWith(v, ["owner_admin"]).includes(cur.tenantId))) return { error: "Not allowed." };
-      await db.update(schema.parks).set({ ...parsed.data, tenantId: tenantId ?? cur.tenantId, updatedAt: new Date() }).where(eq(schema.parks.id, id));
+      await db.update(schema.parks).set({ ...parsed.data, tenantId: tenantId ?? cur.tenantId, ...(authorityTenantId !== undefined ? { authorityTenantId } : {}), updatedAt: new Date() }).where(eq(schema.parks.id, id));
       await audit(v.user.id, "park_update", "park", id, parsed.data.name, await clientIp());
     } else {
-      const [row] = await db.insert(schema.parks).values({ ...parsed.data, tenantId }).returning();
+      const [row] = await db.insert(schema.parks).values({ ...parsed.data, tenantId, authorityTenantId: authorityTenantId ?? null }).returning();
       await audit(v.user.id, "park_create", "park", row.id, parsed.data.name, await clientIp());
     }
   } catch {

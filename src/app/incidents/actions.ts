@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { clientIp, type Viewer } from "@/lib/auth";
 import { isCentral, tenantIdsWith, OPERATOR_ROLES, agencyIds } from "@/lib/permissions";
 import * as inc from "@/lib/incidents";
+import { agencyGranted } from "@/lib/agency";
 import { audit } from "@/lib/audit";
 
 /** Operator room of the owning tenant, central room, super admin, or a granted agency may act. */
@@ -15,8 +16,37 @@ async function authorize(id: string, opts: { agencyOk?: boolean } = {}): Promise
   const [i] = await db.select().from(schema.incidents).where(eq(schema.incidents.id, id));
   if (!i) throw new Error("Not found");
   if (v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, OPERATOR_ROLES).includes(i.tenantId)) return v;
-  if (opts.agencyOk && i.agencyTenantId && agencyIds(v).includes(i.agencyTenantId)) return v;
+  if (opts.agencyOk && (await agencyGranted(v, id))) return v;
   throw new Error("Forbidden");
+}
+
+const isOperatorFor = async (v: Viewer, id: string) => {
+  const [i] = await db.select({ t: schema.incidents.tenantId }).from(schema.incidents).where(eq(schema.incidents.id, id));
+  return !!i && (v.isSuperAdmin || isCentral(v) || tenantIdsWith(v, OPERATOR_ROLES).includes(i.t));
+};
+
+export async function agencyAckAction(id: string) {
+  const v = await getActiveViewer(); if (!v) throw new Error("Unauthorized");
+  const { agencyAcknowledge } = await import("@/lib/agency");
+  const r = await agencyAcknowledge(v, id); if (r.error) throw new Error(r.error);
+  await audit(v.user.id, "agency_ack", "incident", id, null, await clientIp()); done(id);
+}
+export async function dispatchAction(id: string, unit: string, eta: string, notes: string) {
+  const v = await getActiveViewer(); if (!v) throw new Error("Unauthorized");
+  const { dispatchUnit } = await import("@/lib/agency");
+  const n = Number(eta); const r = await dispatchUnit(v, id, unit, Number.isInteger(n) && n > 0 && n < 1440 ? n : null, notes || null);
+  if (r.error) throw new Error(r.error);
+  await audit(v.user.id, "agency_dispatch", "incident", id, unit.slice(0, 80), await clientIp()); done(id);
+}
+export async function dispatchStatusAction(incidentId: string, dispatchId: string, status: "on_scene" | "cleared") {
+  const v = await getActiveViewer(); if (!v) throw new Error("Unauthorized");
+  const { updateDispatch } = await import("@/lib/agency");
+  const r = await updateDispatch(v, dispatchId, status); if (r.error) throw new Error(r.error); done(incidentId);
+}
+export async function commsAction(id: string, body: string) {
+  const v = await getActiveViewer(); if (!v) throw new Error("Unauthorized");
+  const { postComms } = await import("@/lib/agency");
+  const r = await postComms(v, id, body, await isOperatorFor(v, id)); if (r.error) throw new Error(r.error); done(id);
 }
 
 const done = (id: string) => { revalidatePath(`/incidents/${id}`); revalidatePath("/control"); };

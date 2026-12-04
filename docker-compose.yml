@@ -36,8 +36,34 @@ services:
       OVERDUE_PERCENT: ${OVERDUE_PERCENT:-150}
       # Proxies in front of the app (Coolify's Traefik = 1); used to read the real client IP for rate limits.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      # Redis (optional): shared rate limits, live pub/sub for WebSockets, caching. Blank = in-process fallbacks.
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      # Client decisions (see README "Client decisions"). Blank = built-in default; the super admin can change most in Admin -> Platform settings.
+      CISTECH_MANIFEST_READ: ${CISTECH_MANIFEST_READ:-incident_only}
+      PROXIMITY_ALERTS: ${PROXIMITY_ALERTS:-true}
+      PROXIMITY_RADIUS_KM: ${PROXIMITY_RADIUS_KM:-5}
+      PROXIMITY_AHEAD_KM: ${PROXIMITY_AHEAD_KM:-30}
+      AGENCY_AUTO_FEED: ${AGENCY_AUTO_FEED:-true}
+      NIN_PROVIDER: ${NIN_PROVIDER:-none}
+      MISSING_PASSENGER_MINUTES: ${MISSING_PASSENGER_MINUTES:-30}
+      # Payments: mock (default, nothing leaves the server) | paystack | monnify
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PLATFORM_FEE_BPS: ${PLATFORM_FEE_BPS:-500}
+      BOOKING_HOLD_MINUTES: ${BOOKING_HOLD_MINUTES:-10}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
+      MONNIFY_API_KEY: ${MONNIFY_API_KEY:-}
+      MONNIFY_SECRET_KEY: ${MONNIFY_SECRET_KEY:-}
+      MONNIFY_CONTRACT_CODE: ${MONNIFY_CONTRACT_CODE:-}
+      MONNIFY_BASE_URL: ${MONNIFY_BASE_URL:-https://sandbox.monnify.com}
+      USSD_ENABLED: ${USSD_ENABLED:-false}
+      # Demo accounts (npm run db:seed:demo). Only read by that script; never stored in the repo.
+      DEMO_ACCOUNT_PASSWORD: ${DEMO_ACCOUNT_PASSWORD:-}
+      DEMO_CANCEL_PIN: ${DEMO_CANCEL_PIN:-}
+      DEMO_DURESS_PIN: ${DEMO_DURESS_PIN:-}
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_started }
     expose: ["3000"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
@@ -53,9 +79,23 @@ services:
     environment: *env
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_started }
     healthcheck:
       disable: true
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Cache and pub/sub only: nothing here needs to survive a restart.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Plain Postgres 16 (unchanged, keeps your existing volume). PostGIS/TimescaleDB are optional: see docker-compose.hybrid.yml
+  # and README "Moving to PostGIS + TimescaleDB". The app detects them at runtime and falls back to TypeScript geometry without them.
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped

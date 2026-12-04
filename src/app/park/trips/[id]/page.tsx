@@ -6,7 +6,9 @@ import { requireViewer } from "@/lib/guard";
 import { isClerkFor } from "@/lib/permissions";
 import { decrypt, ticketToken } from "@/lib/crypto";
 import { maskPhone } from "@/lib/phone";
-import { levelInfo } from "@/lib/verification";
+import { levelInfo, checksDone } from "@/lib/verification";
+import { maskNin } from "@/lib/directory";
+import { getVerificationSettings, effectiveMinLevel } from "@/lib/settings";
 import { StaffHeader } from "@/components/StaffHeader";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
@@ -27,10 +29,13 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
   const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, id)).orderBy(asc(schema.passengers.seatNo));
   const rows: PaxRow[] = pax.map((p) => {
     const lv = levelInfo(p.verificationLevel); const ph = decrypt(p.phoneEnc);
-    return { id: p.id, seatNo: p.seatNo, name: decrypt(p.nameEnc), phone: ph ? maskPhone(ph) : null, nokName: decrypt(p.nokNameEnc), nokPhone: maskPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}` };
+    return { id: p.id, seatNo: p.seatNo, name: decrypt(p.nameEnc), phone: ph ? maskPhone(ph) : null, nokName: decrypt(p.nokNameEnc), nokPhone: maskPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}`, ninMasked: p.ninEnc ? maskNin(decrypt(p.ninEnc)) : null, checks: checksDone(p.checks ?? {}, !!p.ninEnc), hasPhotoId: !!p.checks?.photoId, ninStatus: p.checks?.nin?.status ?? null };
   });
-  const open = ["scheduled", "boarding"].includes(row.t.status);
-  const minL = row.tenant.settings?.minVerification ?? 0;
+  const open = ["scheduled", "boarding"].includes(row.t.status) && !row.t.manifestClosedAt;
+  const vs = await getVerificationSettings();
+  const minL = effectiveMinLevel(vs.minLevel, row.tenant.settings?.minVerification);
+  const modes = { nokCall: vs.nokCall, phoneOtp: vs.phoneOtp, nin: vs.nin, ninCapture: vs.ninCapture, photoId: vs.photoId, phonePresent: vs.phonePresent, minLevel: vs.minLevel };
+  const required = (Object.entries(modes) as [string, string | number][]).filter(([k, m]) => k !== "minLevel" && m === "required").map(([k]) => k);
   return (
     <div className="min-h-screen">
       <StaffHeader v={v} active="/park" dark={false} />
@@ -40,7 +45,8 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
           <div>
             <p className="text-sm text-ink/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
             <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-ink/60">{row.r.origin} → {row.r.destination}</span></h1>
-            <p className="text-sm text-ink/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}</p>
+            <p className="text-sm text-ink/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
+            {row.t.manifestClosedAt && <p className="mt-1 text-xs text-ink/60">Manifest closed {fmt(row.t.manifestClosedAt)} WAT · SHA-256 <code className="tabular">{row.t.manifestSha256?.slice(0, 16)}…</code> · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>Sealed PDF</a></p>}
           </div>
           <TripControls tripId={id} status={row.t.status} />
         </section>
@@ -57,9 +63,9 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
             </section>
           );
         })()}
-        {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
+        {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} /></section>
-        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} /></section>
+        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} modes={modes} /></section>
       </main>
     </div>
   );

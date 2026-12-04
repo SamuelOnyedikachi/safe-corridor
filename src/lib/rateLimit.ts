@@ -20,3 +20,24 @@ export function sweep(now = Date.now()) {
   for (const [k, h] of hits) if (h.reset < now) hits.delete(k);
   return hits.size;
 }
+
+/**
+ * Shared limiter: Redis INCR with a window expiry when REDIS_URL is set, so limits hold across web containers and the worker.
+ * Falls back to the in-process limiter when Redis is absent or unreachable.
+ */
+export async function allowShared(key: string, max: number, windowMs: number): Promise<boolean> {
+  const { redis } = await import("./redis");
+  const c = await redis();
+  if (!c) return allow(key, max, windowMs);
+  try {
+    const k = `sc:rl:${key}`;
+    const n = await c.incr(k);
+    if (n === 1) await c.pexpire(k, windowMs);
+    return n <= max;
+  } catch { return allow(key, max, windowMs); }
+}
+export async function clearShared(key: string) {
+  clearLimit(key);
+  const { redis } = await import("./redis");
+  const c = await redis(); if (c) await c.del(`sc:rl:${key}`).catch(() => 0);
+}

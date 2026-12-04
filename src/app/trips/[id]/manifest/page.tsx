@@ -5,7 +5,9 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canViewManifest, agencyIds } from "@/lib/permissions";
 import { decrypt } from "@/lib/crypto";
-import { levelInfo } from "@/lib/verification";
+import { levelInfo, checksDone } from "@/lib/verification";
+import { maskNin } from "@/lib/directory";
+import { getSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/auth";
 import { StaffHeader } from "@/components/StaffHeader";
@@ -26,7 +28,9 @@ export default async function ManifestPage({ params, searchParams }: { params: P
   const ag = agencyIds(v);
   const granted = ag.length ? await db.select({ id: schema.agencyGrants.incidentId }).from(schema.agencyGrants).innerJoin(schema.incidents, eq(schema.incidents.id, schema.agencyGrants.incidentId))
     .where(and(eq(schema.incidents.tripId, id), inArray(schema.agencyGrants.agencyTenantId, ag), gt(schema.agencyGrants.expiresAt, new Date()))) : [];
-  const ok = canViewManifest(v, row.t, { activeIncident: active.length > 0, agencyGranted: granted.length > 0 });
+  const { cistechManifestRead } = await getSettings();
+  const destParkTenantIds = row.t.destParkId ? (await db.select({ a: schema.parks.authorityTenantId }).from(schema.parks).where(eq(schema.parks.id, row.t.destParkId))).map((x) => x.a).filter(Boolean) as string[] : [];
+  const ok = canViewManifest(v, { tenantId: row.t.tenantId, destParkTenantIds }, { activeIncident: active.length > 0, agencyGranted: granted.length > 0, cistechRead: cistechManifestRead });
   const ip = await clientIp();
   if (!ok) {
     await audit(v.user.id, "manifest_denied", "trip", id, null, ip);
@@ -36,7 +40,8 @@ export default async function ManifestPage({ params, searchParams }: { params: P
       </div>
     );
   }
-  await audit(v.user.id, "manifest_view", "trip", id, incident ? `incident:${incident}` : active[0] ? `incident:${active[0].id}` : "operator", ip);
+  const cistechViewer = v.isSuperAdmin || v.memberships.some((m) => m.role === "central_operator");
+  await audit(v.user.id, "manifest_view", "trip", id, `${incident ? `incident:${incident}` : active[0] ? `incident:${active[0].id}` : "operator"}${cistechViewer ? ` cistech_read=${cistechManifestRead}` : ""}`, ip);
   const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, id)).orderBy(asc(schema.passengers.seatNo));
   return (
     <div className="min-h-screen">
@@ -48,11 +53,11 @@ export default async function ManifestPage({ params, searchParams }: { params: P
             <h1 className="text-2xl font-semibold">Manifest {row.t.code}</h1>
             <p className="text-sm text-ink/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>
           </div>
-          <p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-ink">Your view was recorded in the audit log. Do not copy or share passenger data.</p>
+          <div className="space-y-1 text-right"><p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-ink">Your view was recorded in the audit log. Do not copy or share passenger data.</p>{row.t.manifestSha256 && <p className="text-xs text-ink/60">Sealed {row.t.manifestClosedAt?.toISOString().slice(0, 16).replace("T", " ")} UTC · SHA-256 {row.t.manifestSha256.slice(0, 16)}… · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>PDF</a></p>}</div>
         </div>
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-black/[.03] text-left text-xs uppercase tracking-wider text-ink/50"><tr><th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">Verified</th><th className="p-3">Boarding</th></tr></thead>
+            <thead className="bg-black/[.03] text-left text-xs uppercase tracking-wider text-ink/50"><tr><th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">NIN</th><th className="p-3">Verified</th><th className="p-3">Boarding</th></tr></thead>
             <tbody>
               {pax.map((p) => {
                 const lv = levelInfo(p.verificationLevel);
@@ -62,12 +67,13 @@ export default async function ManifestPage({ params, searchParams }: { params: P
                     <td className="p-3"><div className="font-semibold">{decrypt(p.nameEnc)}</div><div className="text-xs text-ink/50">{p.ageBand ?? ""}{p.guardianSeat ? ` · with seat ${p.guardianSeat}` : ""}</div></td>
                     <td className="p-3 tabular">{decrypt(p.phoneEnc) || <span className="text-ink/40">no phone</span>}</td>
                     <td className="p-3"><div>{decrypt(p.nokNameEnc)} <span className="text-xs text-ink/50">{p.nokRelationship}</span></div><div className="tabular text-ink/70">{decrypt(p.nokPhoneEnc)}</div></td>
-                    <td className="p-3"><span className={`pill ${p.verificationLevel >= 2 ? "bg-safe/15 text-safe" : p.verificationLevel === 1 ? "bg-amber/20 text-ink" : "bg-black/5 text-ink/60"}`}>{lv.code} {lv.label}</span></td>
+                    <td className="p-3 tabular">{p.ninEnc ? maskNin(decrypt(p.ninEnc)) : <span className="text-ink/40">—</span>}</td>
+                    <td className="p-3"><span className={`pill ${p.verificationLevel >= 2 ? "bg-safe/15 text-safe" : p.verificationLevel === 1 ? "bg-amber/20 text-ink" : "bg-black/5 text-ink/60"}`}>{lv.code} {lv.label}</span><div className="mt-1 text-[11px] text-ink/55">{checksDone(p.checks ?? {}, !!p.ninEnc).join(" · ") || "no checks"}</div></td>
                     <td className="p-3 capitalize">{p.boardingStatus.replace("_", " ")}</td>
                   </tr>
                 );
               })}
-              {pax.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-ink/50">No passengers recorded.</td></tr>}
+              {pax.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-ink/50">No passengers recorded.</td></tr>}
             </tbody>
           </table>
         </div>

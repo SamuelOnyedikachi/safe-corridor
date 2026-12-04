@@ -25,9 +25,18 @@ export async function runRetention() {
   const msgs = await db.execute(sql`delete from messages m
     where m.created_at < now() - ${d}::interval
     and (m.incident_id is null or not exists (select 1 from incidents i where i.id = m.incident_id and i.legal_hold))`);
+  // Online bookings carry the same PII (encrypted name/phone/NIN/next of kin). Payment rows keep amounts and references; raw provider payloads are dropped.
+  const bookings = await db.execute(sql`delete from bookings b using trips t where b.trip_id = t.id
+    and coalesce(t.arrived_at, t.scheduled_at) < now() - ${d}::interval
+    and not exists (select 1 from incidents i where i.trip_id = t.id and i.legal_hold)`);
+  await db.execute(sql`update payments set raw = null where raw is not null and created_at < now() - ${d}::interval`);
+  // Sealed manifest PDFs contain passenger names: drop the file, keep the SHA-256 (proof of what was sealed).
+  const pdfs = await db.execute(sql`update trips t set manifest_pdf = null where t.manifest_pdf is not null
+    and coalesce(t.arrived_at, t.scheduled_at) < now() - ${d}::interval
+    and not exists (select 1 from incidents i where i.trip_id = t.id and i.legal_hold)`);
   await db.execute(sql`delete from otp_codes where expires_at < now() - interval '1 day'`);
   await db.execute(sql`delete from sessions where expires_at < now()`);
   await db.execute(sql`delete from passenger_sessions where expires_at < now()`);
   const n = (x: unknown) => (x as { count?: number } | undefined)?.count ?? 0;
-  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs) };
+  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs) };
 }

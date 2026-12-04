@@ -1,9 +1,9 @@
-export const IMPORT_KINDS = ["parks", "operators", "staff", "vehicles", "drivers", "routes", "route_stops", "schedules"] as const;
+export const IMPORT_KINDS = ["parks", "operators", "staff", "vehicles", "drivers", "routes", "route_stops", "schedules", "passengers"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const KIND_LABEL: Record<ImportKind, string> = {
   parks: "Motor parks", operators: "Operators", staff: "Staff accounts", vehicles: "Vehicles",
-  drivers: "Drivers", routes: "Routes", route_stops: "Route stops", schedules: "Schedules",
+  drivers: "Drivers", routes: "Routes", route_stops: "Route stops", schedules: "Schedules", passengers: "Passengers (manifest)",
 };
 
 export const TEMPLATES: Record<ImportKind, { headers: string[]; note: string }> = {
@@ -34,6 +34,10 @@ export const TEMPLATES: Record<ImportKind, { headers: string[]; note: string }> 
   route_stops: {
     headers: ["operatorName", "routeOrigin", "routeDestination", "park", "sequence", "distFromOriginKm", "fareFromOrigin", "travelTimeMin", "notes"],
     note: "Natural key: operator + origin + destination + sequence (or park). Fare from origin is in naira. Leave distance, fare and time blank if unknown.",
+  },
+  passengers: {
+    headers: ["tripCode", "seat", "name", "phone", "nin", "nokName", "nokPhone", "nokRelationship", "ageBand", "fare", "paymentMethod", "consent"],
+    note: "Adds passengers to an open trip (boarding or scheduled, manifest not closed) of your operator. NIN is optional (11 digits). consent must be yes: the passenger agreed to the privacy notice. Natural key: trip + seat; existing seats are skipped, never overwritten. No passwords or PINs.",
   },
   schedules: {
     headers: ["operatorName", "originPark", "destinationPark", "plate", "departTime", "days", "validFrom", "validTo", "fare"],

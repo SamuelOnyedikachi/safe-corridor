@@ -53,6 +53,8 @@ export const HEADER_ALIASES: Record<string, string> = {
   distfromoriginkm: "distFromOriginKm",
   tenant: "operator", slug: "slug",
   type: "type",
+  tripcode: "tripCode", trip: "tripCode", seat: "seat", seatno: "seat", nokrelationship: "nokRelationship", relationship: "nokRelationship",
+  ageband: "ageBand", paymentmethod: "paymentMethod", consent: "consent",
   days: "days", departtime: "departTime", validfrom: "validFrom", validto: "validTo",
 };
 

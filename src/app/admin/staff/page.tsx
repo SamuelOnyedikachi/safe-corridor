@@ -5,7 +5,8 @@ import { adminTenantIds, canAdminister, canAssignRole, canManageUser, ROLES_FOR_
 import { AdminPage, Panel, Badge, Field, Empty, ROLE_LABEL, fmtWat } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import type { Role } from "@/lib/auth";
-import { addRole, createStaff, removeRole, resetStaffPassword, setStaffStatus, resetStaff2fa, updateStaff } from "../actions";
+import { addRole, createStaff, removeRole, resetStaffPassword, setStaffStatus, resetStaff2fa, updateStaff, setDemoAccounts } from "../actions";
+import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Staff accounts" };
@@ -22,7 +23,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(inArray(schema.memberships.tenantId, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))));
   }
   if (role) conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(eq(schema.memberships.role, role as Role))));
-  else conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(inArray(schema.memberships.role, ["owner_admin", "control_operator", "park_clerk", "agency_officer", "central_operator", "corridor_admin"]))));
+  else conds.push(inArray(schema.users.id, db.selectDistinct({ id: schema.memberships.userId }).from(schema.memberships).where(inArray(schema.memberships.role, ["owner_admin", "control_operator", "park_clerk", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"]))));
   if (status) conds.push(eq(schema.users.status, status));
   if (q) conds.push(or(ilike(schema.users.displayName, `%${q}%`), ilike(schema.users.username, `%${q}%`))!);
   const users = await db.select().from(schema.users).where(and(...conds)).orderBy(asc(schema.users.displayName)).limit(300);
@@ -31,8 +32,17 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   for (const x of mem) byUser.set(x.m.userId, [...(byUser.get(x.m.userId) ?? []), x]);
   const assignable = tenants.flatMap((t) => (ROLES_FOR_TYPE[t.type as TenantType] ?? []).filter((r) => r !== "driver" && canAssignRole(v, { id: t.id, type: t.type as TenantType }, r)).map((r) => ({ value: `${t.id}|${r}`, label: `${ROLE_LABEL[r]} · ${t.name}`, tenantId: t.id, role: r })));
 
+  const [demo] = v.isSuperAdmin ? await db.select({ total: sql<number>`count(*)::int`, active: sql<number>`count(*) filter (where ${schema.users.status} = 'active')::int` }).from(schema.users).where(eq(schema.users.isDemo, true)) : [null];
   return (
     <AdminPage v={v} active="/admin/staff" title="Staff accounts" subtitle="Create accounts with a temporary password, give roles, reset passwords and suspend access. Drivers are managed on Fleet & routes." wide>
+      {demo && demo.total > 0 && (
+        <Panel title={`Demo accounts (${demo.active} of ${demo.total} active)`} hint="Created by npm run db:seed:demo (the *.sc@collab.name.ng accounts). Disabling suspends them all and signs them out; your own account is never touched.">
+          <div className="flex flex-wrap gap-2" data-testid="demo-accounts">
+            {demo.active > 0 && <ActionForm action={setDemoAccounts} confirm={`Disable all ${demo.active} active demo accounts?`}><input type="hidden" name="state" value="suspended" /><button className="btn btn-alert btn-sm">Disable all demo accounts</button></ActionForm>}
+            {demo.active < demo.total && <ActionForm action={setDemoAccounts}><input type="hidden" name="state" value="active" /><button className="btn btn-mint btn-sm">Enable demo accounts</button></ActionForm>}
+          </div>
+        </Panel>
+      )}
       <Panel title="New staff account" hint="They must change the temporary password the first time they sign in.">
         <ActionForm action={createStaff} resetOnOk className="grid gap-3 sm:grid-cols-6">
           <Field label="Full name" className="sm:col-span-2"><input name="displayName" required className="dark-field" /></Field>
@@ -62,7 +72,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 <li key={u.id}>
                   <details className="sc-row group">
                     <summary className="flex flex-wrap items-center gap-2 py-2.5">
-                      <span className="font-medium">{u.displayName}</span><span className="text-sm text-snow/45">@{u.username}</span>
+                      <span className="font-medium">{u.displayName}</span><span className="text-sm text-snow/45">@{u.username}</span>{u.isDemo && <Badge tone="mute">demo</Badge>}
                       {u.isSuperAdmin && <Badge tone="info">super admin</Badge>}
                       {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}
                       {u.mustChangePassword && <Badge tone="warn">temp password</Badge>}

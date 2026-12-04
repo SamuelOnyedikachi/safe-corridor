@@ -39,10 +39,12 @@ Needs Node 24 and Postgres 16 or 17.
 cp .env.example .env     # fill DATABASE_URL, SUPER_ADMIN_PASSWORD, DATA_ENCRYPTION_KEY=$(openssl rand -hex 32), INGEST_SHARED_SECRET, MAP_*
 npm ci
 npm run db:migrate
-npm run db:seed:demo     # base seed + demo data (DEMO_RESET=1 to rebuild)
+npm run db:seed:demo-map # optional: base seed + the old map demo (fictional trips; DEMO_RESET=1 to rebuild)
+DEMO_ACCOUNT_PASSWORD='choose-one' npm run db:seed:demo   # optional: demo accounts for every role + a Garrison → Utako trip (see docs/test-walkthrough.md)
 npm run db:seed:reference  # optional: load the shipped Hercules-derived parks, operators, fleet and routes (idempotent)
-npm run dev              # http://localhost:3000
-npm run worker           # second terminal: alarms, escalation, SMS
+npm run dev              # http://localhost:3000 (Next dev server; live feed uses SSE)
+npm start                # after `npm run build`: production server with the WebSocket endpoint /ws/live (tsx server.ts)
+npm run worker           # second terminal: alarms, escalation, proximity alerts, settlements, SMS
 npm run simulate -- --detour SC-7KQ2M   # optional: move demo vehicles; push one off-route
 ```
 
@@ -50,9 +52,13 @@ To run the company map locally, run its repo on port 3847 and set `MAP_API_URL=h
 
 Checks: `npm run typecheck`, `npm test` (needs `.env.test` pointing at a database whose name contains `test`), `npm run build`, and `npm run shots` (Playwright screenshots, needs Chrome).
 
-### Demo accounts (when `SEED_DEMO=true`)
+### Demo accounts for the end-to-end walkthrough (`npm run db:seed:demo`)
 
-The demo password for every demo account is `Demo-Pass-2026`, or `DEMO_PASSWORD` if set. Drivers' cancel PIN is `1234` and duress PIN is `9999`.
+`npm run db:seed:demo` creates one account per role with emails `<name>.sc@collab.name.ng` (`superadmin.sc@`, `central.sc@`, `clerk.sc@`, `driver1.sc@`, `nscdc.sc@`, `police.sc@`, `frsc.sc@`, `nema.sc@`, `finance.sc@`, …), all with the **one password you put in `DEMO_ACCOUNT_PASSWORD`**. The password is never stored in the repo or printed; the script refuses to run without it. It is idempotent (re-run it to reset the password), flags every account `is_demo` (Admin → Staff accounts → **Disable all demo accounts**), does not force a password change, and seeds a boarding trip Garrison Park (demo) → Utako Motor Park (demo) plus two vehicles on the road near Okene for the proximity demo. Driver cancel/duress PINs come from `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN`, or are generated and printed once. The full list and the step-by-step script are in [docs/test-walkthrough.md](docs/test-walkthrough.md).
+
+### Map demo (`SEED_DEMO=true` or `npm run db:seed:demo-map`)
+
+The older map demo (fictional trips on five corridors). Its password is `DEMO_PASSWORD` (default `Demo-Pass-2026`). Drivers' cancel PIN is `1234` and duress PIN is `9999`. Use it only on a demo instance.
 
 | Username | Role |
 |---|---|
@@ -73,12 +79,12 @@ Demo operators and people are fictional. The seed includes:
 ## Deploy on Coolify (sc.beuden.com.ng)
 
 1. **DNS.** Add an `A` record for `sc.beuden.com.ng` pointing to the Coolify server, which should be in Nigeria: Lineserve or MTN Cloud, per the plan.
-2. **Create the resource.** In Coolify, choose **New resource → Docker Compose**, from this Git repo or from the uploaded zip pushed to a repo. Coolify reads `docker-compose.yml`. It defines three services: `web`, `worker` and `postgres:16-alpine` with a volume.
+2. **Create the resource.** In Coolify, choose **New resource → Docker Compose**, from this Git repo or from the uploaded zip pushed to a repo. Coolify reads `docker-compose.yml`. It defines four services: `web`, `worker`, `redis:7-alpine` (cache and pub/sub, no persistence) and `postgres:16-alpine` with a volume. `docker-compose.hybrid.yml` is the same stack on Postgres + PostGIS + TimescaleDB (opt-in, see below).
 3. **Set environment variables** (see the table below).
    - Required: `SUPER_ADMIN_PASSWORD`, `DATA_ENCRYPTION_KEY`, `INGEST_SHARED_SECRET`, `POSTGRES_PASSWORD`, `MAP_API_URL`, `MAP_API_KEY`.
    - Set `SEED_DEMO=true` only for the demo instance.
-4. **Domain.** On the **web** service, set the domain to `https://sc.beuden.com.ng` and the port to `3000`. Coolify/Traefik issues TLS. The live feed is plain SSE, so no WebSocket config is needed. If a proxy buffers, the app already sends `X-Accel-Buffering: no`.
-5. **Deploy.** The `web` container runs migrations, the idempotent seed, and then `next start`. The health check is `GET /api/health`, which returns db status and company-map status. The worker starts after web is healthy.
+4. **Domain.** On the **web** service, set the domain to `https://sc.beuden.com.ng` and the port to `3000`. Coolify/Traefik issues TLS. The live feed uses a WebSocket at `/ws/live` on the same port (Traefik passes WebSocket upgrades through with no extra config) and falls back to SSE (`/api/live`) automatically. If a proxy buffers SSE, the app already sends `X-Accel-Buffering: no`.
+5. **Deploy.** The `web` container runs migrations, the idempotent seed, and then `npm start` (Next.js plus the WebSocket endpoint). The health check is `GET /api/health`, which returns db status and company-map status. The worker starts after web is healthy.
 6. **Sign in.** Go to `https://sc.beuden.com.ng/login` as `SUPER_ADMIN_USERNAME`. With the demo seed, use the demo accounts.
 7. **Back up.** Keep `DATA_ENCRYPTION_KEY` in a password manager. **Losing it makes stored passenger data unreadable.** Schedule Postgres backups in Coolify.
 
@@ -101,7 +107,21 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `SMS_DRIVER` | no | `log` (default; prints to the worker log) or `termii`. |
 | `TERMII_API_KEY` / `TERMII_SENDER_ID` | with termii | SMS provider. The sender ID must be registered with Termii and NCC. |
 | `CENTRAL_DUTY_PHONE` | no | Phone of the central room tenant, used for pages. |
-| `SEED_DEMO` / `DEMO_PASSWORD` | no | Demo data. |
+| `SEED_DEMO` / `DEMO_PASSWORD` | no | Old map demo data (demo instance only). |
+| `DEMO_ACCOUNT_PASSWORD` | for `db:seed:demo` | The one password for every walkthrough demo account. Read only by `npm run db:seed:demo`; at least 10 characters. |
+| `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN` | no | 4–6 digit PINs for the demo drivers (different from each other). Unset = random, printed once by the seed. |
+| `REDIS_URL` | no | Compose default `redis://redis:6379`. Shared rate limits, live pub/sub (WebSocket fan-out across web and worker) and caching. Blank = in-process fallbacks (single container). |
+| `CISTECH_MANIFEST_READ` | no | `incident_only` (default) or `always`. Whether the super admin and central room can read manifests outside an active incident. Every read is audited either way. |
+| `PROXIMITY_ALERTS` / `PROXIMITY_RADIUS_KM` / `PROXIMITY_AHEAD_KM` | no | Default `true` / 5 (1–50) / 30 (0–200). Warn drivers of other live trips near a major incident, and trips behind on the same corridor. |
+| `AGENCY_AUTO_FEED` | no | Default `true`. Share high-severity incidents with matching agencies (Police/NSCDC for security, FRSC/NEMA for crashes) by state. Incident-scoped, 48 h. |
+| `NIN_PROVIDER` | no | `none` (default: NIN check returns "unavailable") or `mock` (testing only). No real provider is wired yet. |
+| `MISSING_PASSENGER_MINUTES` | no | Default 30 (5–240). After arrival, passengers not scanned out raise one missing-passenger incident (only where scan-out is used). |
+| `PAYMENT_PROVIDER` | no | `mock` (default; payments complete on a local test page), `paystack` or `monnify`. |
+| `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | with paystack | Secret key also signs webhooks (`x-paystack-signature`, HMAC-SHA512). Webhook URL: `https://<host>/api/payments/webhook/paystack`. |
+| `MONNIFY_API_KEY` / `MONNIFY_SECRET_KEY` / `MONNIFY_CONTRACT_CODE` / `MONNIFY_BASE_URL` | with monnify | Base URL defaults to `https://sandbox.monnify.com` (live: `https://api.monnify.com`). Webhook URL: `https://<host>/api/payments/webhook/monnify` (`monnify-signature`, HMAC-SHA512 with the secret key). |
+| `PLATFORM_FEE_BPS` / `BOOKING_HOLD_MINUTES` | no | Default 500 (5%, 0–2000) / 10 (3–60). Fee per fare; online seat-hold time. |
+| `USSD_ENABLED` | no | Default false. Turns on the USSD stub at `/api/ussd`. |
+| `DISABLE_POSTGIS` | no | Set to `1` to force the TypeScript geometry path even when PostGIS is installed. |
 | `PUBLIC_DELAY_MINUTES` | no | Default 30. Public (signed-out) map and status delay. Staff see their own vehicles live. |
 | `DEMO_TIME_SCALE` | no | Default 5. Speed-up for demo trips added with the Demo button on the home map. |
 | `SEED_ON_START` | no | Default true. The web server re-runs the idempotent base seed (platform tenant, super admin) at startup. |
@@ -191,17 +211,71 @@ Content-Type: application/json
 - `event` values map to alarms: `crash`/`accident`, `sos`/`alarm`/`panic`, and `powercut`/`tampering`/`jamming`.
 - The planned standard tracker is the Teltonika FMC130. Its TCP protocol is decoded by a gateway (Traccar or flespi) that forwards to this endpoint. The gateway itself is not in this repo.
 
+## Client decisions (December 2026)
+
+The client's flow document was compared with the build. Where they conflicted, **the client kept our existing rules** and the conflicting document items were dropped:
+
+| Topic | Decision |
+|---|---|
+| Manifest sharing | Stays **incident-scoped**. Agencies see a manifest only while an incident on that trip is shared with them. The document's *automatic FRSC/CCU manifest feed* is **dropped**; instead high-severity *incidents* feed to agencies automatically (still incident-scoped). |
+| Public / next-of-kin view | Stays **delayed (30 min) and town-level**. The document's *live next-of-kin tracking* is **dropped**. |
+| Retention | Stays **90 days** (NDPA minimisation; legal hold extends it). The document's *7-year archive* is **dropped**. Online bookings and sealed manifest PDFs follow the same 90 days (the PDF's SHA-256 is kept). |
+| Next-of-kin messages | Only on a **confirmed** incident. The document's *arrival SMS to next of kin* is **dropped**. |
+| NIN | **Optional** for passengers and drivers (boarding form, online booking, CSV import, `/my-travels`, directory search). Stored AES-256-GCM encrypted with an HMAC hash for lookups, masked on screen, every view audited. A missing NIN never blocks unless the super admin makes NIN required. |
+| CisTech manifest read | New super-admin setting: **incident only** (default) or **always**, for the super admin and central room only. Every view is audited in both modes, the setting is shown with a notice on Admin → Platform settings, and changing it needs a reason and is audited. In incident-only mode the super admin/central passenger directory is also limited to trips with an active incident (choose "always" for the previous all-trips directory). |
+| Proximity alerting | Added. Panic, duress, passenger SOS, security, crash/accident, or any staff-confirmed incident warns drivers of other live trips within 5 km (configurable, can be switched off) and trips behind on the same corridor (30 km). Drivers get a control-room message with an **Acknowledge** banner, then an SMS if not acknowledged within 2 minutes. Warned vehicles show on the incident page and in the control room, **never on the public map**. One alert per incident and trip, one rescan per incident per minute, at most 3 alerts per driver per 10 minutes. The text never says "duress". |
+| Verification | Each step is **off / optional / required** (next-of-kin call L1, phone OTP L2, NIN check L3, NIN captured, photo ID seen with ID type, phone present), plus a platform minimum level that operators can raise but not lower. Default is lenient (all optional, minimum L0). The checks done are shown per passenger. NIN verification is a stub (`NIN_PROVIDER=none` returns "unavailable"; "required NIN check" cannot be saved while no provider is configured). |
+| Self-reported travels | Kept as they are. |
+| Architecture | Hybrid: Next.js app + Node worker + PWAs, a Flutter app scaffold (`/mobile`), Postgres with optional PostGIS/TimescaleDB, optional Redis, WebSockets with SSE fallback. See [docs/architecture.md](docs/architecture.md). |
+
+### End-to-end flow now in the app
+
+Book online (`/book`, seat hold, mock/Paystack/Monnify) or walk in → boarding (optional NIN, configurable checks, ticket QR scan) → departure closes the manifest (`manifest_closed_at`, locked, a PDF snapshot with its SHA-256, `/api/trips/<id>/manifest.pdf`) → live tracking → incidents (panic, duress, geofence, overdue, proximity) → escalation → agency transmission (NSCDC, Police, FRSC, NEMA rooms; automatic feed by severity and state) → agency acknowledge, dispatch a unit, comms thread on the incident → resolve/close with the timeline → arrival (automatic inside the destination park radius, or staff), scan-out at the destination park (`disembarked_at`), automatic missing-passenger incident → 5% fee ledger, daily settlement statements (`/finance`) and mock payout.
+
+### Role apps (installable PWAs, not linked from the homepage)
+
+| URL | For | Tabs |
+|---|---|---|
+| `/app/driver` | Drivers | Trip (GPS, panic, alert banner) · Messages · Me |
+| `/app/agent` | Boarding agents / park clerks | Trips (board passengers) · Scan · Me |
+| `/app/passenger` | Passengers (account or phone code) | Tickets · Book · SOS · Me |
+| `/app/agency` | NSCDC / Police / FRSC / NEMA officers | Alerts · Me |
+| `/app/park` | Destination park managers | Arrivals · Scan out · Me |
+
+Each has its own `manifest.webmanifest` (start URL and scope at its slug, standalone), icon, service worker, sign-in page (`/app/<slug>/login`) and bottom-tab layout.
+
+### Stubs
+
+USSD (`/api/ussd`, trip status only, `USSD_ENABLED=true`), ESC/POS thermal printing (`src/lib/thermal.ts`, bytes only; parks print with `/ticket/<id>/print`), NIN provider (`none`/`mock`), Paystack/Monnify payouts and splits (marked "manual"), Monnify refunds, V2V (simulated by proximity alerts).
+
+## Moving to PostGIS + TimescaleDB (optional, Coolify)
+
+Migration `0007` is guarded: on plain `postgres:16-alpine` it adds nothing spatial and the app uses its TypeScript geometry. When PostGIS is available it adds generated `geography` columns with GiST indexes (`positions.geog`, `parks.geog`, `trips.last_geog`) and proximity queries use `ST_DWithin`. When TimescaleDB is preloaded it turns `positions` into a hypertable. **Nothing changes for an existing deployment until you switch the image.**
+
+To switch (one-off, about 10 minutes of downtime):
+
+1. In Coolify, **stop the `worker`** and **`web`** services (keep `postgres` running). Open a terminal on the `postgres` container and dump:
+   `pg_dump -U safecorridor -d safecorridor -Fc -f /tmp/sc.dump` then copy it out (Coolify terminal: `cat /tmp/sc.dump | base64` is clumsy; easier from the server shell: `docker cp <postgres-container>:/tmp/sc.dump ./sc.dump`).
+2. In the resource settings set **Docker Compose Location** to `/docker-compose.hybrid.yml` and redeploy. It uses image `timescale/timescaledb-ha:pg16` and a **new volume `pgdata_ts`** (the old `pgdata` volume is left untouched as your fallback).
+3. Restore into the new database before the web container migrates: stop `web` and `worker` again if they started, then from the server shell
+   `docker cp ./sc.dump <new-postgres-container>:/tmp/sc.dump` and
+   `docker exec -it <new-postgres-container> pg_restore -U safecorridor -d safecorridor --clean --if-exists --no-owner /tmp/sc.dump`.
+4. Start `web` (it runs the migrations again; `0007`'s spatial part now applies) and `worker`. The worker start-up log line shows `postgis on, timescaledb on`.
+5. To roll back, point Docker Compose Location back to `/docker-compose.yml`; the original volume is unchanged.
+
+If you never switch, everything works as before on plain Postgres.
+
 ## Decisions taken for the MVP
 
 These were taken without the owner, per the instruction to go with recommendations.
 
-- **No Redis and no WebSocket.** The worker polls Postgres, and live updates use SSE every 3 s. This means fewer moving parts on Coolify. Add Redis or pub-sub when there are more than about 200 concurrent control-room screens.
-- **No PostGIS.** Geometry (point-to-route distance, point-in-polygon, simplification) is plain TypeScript (`src/lib/geo.ts`), so stock `postgres:16-alpine` works. Move to PostGIS when there are thousands of live vehicles.
+- **Redis and WebSocket are optional (updated Dec 2026).** With `REDIS_URL`, rate limits are shared across containers and live events fan out over pub/sub to the WebSocket server; without it everything falls back to in-process code and SSE every 3 s.
+- **PostGIS is optional (updated Dec 2026).** Geometry is plain TypeScript (`src/lib/geo.ts`) on stock `postgres:16-alpine`; with PostGIS, proximity uses `ST_DWithin` on indexed geography columns.
 - **Alarms are deduplicated** per vehicle and trigger while an incident is active. Repeats are added to the timeline.
 - **The incident timeline is a SHA-256 hash chain over canonical JSON.** Any edit is detected and shown as "Chain broken".
 - **The operator room owns alarms** when the operator has control operators. Otherwise the central room owns them from the start. Panic and duress alarms are silent.
 - **Next-of-kin SMS is sent only on confirm.** It has no coordinates and gives the operator's phone number.
-- **The super admin is break-glass.** They see all trips, but manifests only during an active incident, and every view is logged.
+- **The super admin is break-glass.** They see all trips, but manifests only during an active incident (unless the CisTech read setting is "always"), and every view is logged.
 - **Public status** is 30 minutes delayed, town-level, and shows an arrival window rounded to the hour.
 - **Fonts are system fonts.** Google Fonts are not fetched at build time.
 - **Sessions** are httpOnly cookies lasting 12 hours, with argon2id passwords. Logins are rate-limited at 10 per 10 minutes per IP and 8 per 10 minutes per username. Responses carry a Content-Security-Policy, HSTS (production), COOP and the usual nosniff/frame headers.
@@ -209,7 +283,7 @@ These were taken without the owner, per the instruction to go with recommendatio
 
 ## Fares, motor parks, compliance, messaging and the passenger directory
 
-- **Fares and revenue.** Route, schedule and trip fares, and each passenger's fare paid, are stored as integer kobo (100 kobo = ₦1). Forms and CSV uploads accept naira (for example `45000` means ₦45,000 and is stored as 4,500,000 kobo). Payment method is cash, transfer or card, with an optional receipt reference. There is no payment gateway. `/reports` shows a revenue total, a breakdown by payment method, and a **Revenue CSV** that has trip totals and method counts only — no names, phones or seats.
+- **Fares and revenue.** Route, schedule and trip fares, and each passenger's fare paid, are stored as integer kobo (100 kobo = ₦1). Forms and CSV uploads accept naira (for example `45000` means ₦45,000 and is stored as 4,500,000 kobo). Payment method is cash, transfer or card, with an optional receipt reference. Online bookings are paid through the payment provider (see Client decisions); walk-in fares are recorded as before. `/reports` shows a revenue total, a breakdown by payment method, and a **Revenue CSV** that has trip totals and method counts only — no names, phones or seats.
 - **Motor parks.** Parks may belong to one operator or to the shared national list (`tenant_id` is null). Zone is filled from the state (NC, NE, NW, SE, SS, SW); aliases such as "south west" are accepted. Trip and route pickers show the shared list plus that operator's own parks. The staff control-room map plots park points. The public map may show a park's name, coordinates, and at most its state or zone; nothing else new (vehicles, seats, messages) is added to the public feed.
 - **Vehicle and driver compliance.** Vehicles carry chassis, colour, year, insurance and roadworthiness expiry, and a fleet status (active, maintenance, decommissioned). Drivers carry licence expiry, an encrypted NIN with a verified flag, blood group, and encrypted next-of-kin name and phone. `/reports` lists expired or unverified items and a compliance score. A missing date is treated as unknown, not expired. Operators can turn on **block departures when papers or a licence have expired** (`blockExpiredDocs` on the organisation; off by default). That check runs on `departTrip` and when scheduled trips are created. Maintenance or decommissioned vehicles cannot depart even when the rule is off.
 - **Two-way driver messaging.** The control room can write to one driver, every driver on a route, or every driver of an operator. Each recipient gets their own row; a `threadId` groups a broadcast. Drivers read and reply in `/driver`. Read receipts are stored. Delivery is polled on the driver app (and included in the staff live snapshot); optional SMS fallback uses the existing outbox. Messages tied to an incident are appended to that incident's hash-chained timeline. Composing a message is audited.
@@ -221,15 +295,15 @@ These were taken without the owner, per the instruction to go with recommendatio
 ## Known gaps (next steps)
 
 - **Tracker gateway.** There is no Teltonika/Queclink decoder in this repo yet. Run Traccar or flespi and forward to `/api/ingest/fix`.
-- **Native Android app.** Not built. The driver PWA works, but background GPS on Android needs a native or TWA wrapper with a foreground service.
-- **NIN (L3) verification.** Needs a licensed provider (for example Prembly/Dojah/VerifyMe) and a DPIA. The level exists but is not wired. Driver NIN can be stored encrypted with a verified flag, but nothing in this phase calls a verification API.
-- **USSD or SMS panic** for passengers without smartphones. Not built.
+- **Native app.** A Flutter scaffold is in `/mobile` (driver, boarding agent and passenger modes; `flutter analyze` and its unit tests pass) but it has not been run on a device. Background GPS needs the platform settings listed in `mobile/README.md`.
+- **NIN (L3) verification.** Needs a licensed provider (for example Prembly/Dojah/VerifyMe) and a DPIA. The provider interface and a stub (`NIN_PROVIDER=none`/`mock`) exist; no real API is called.
+- **USSD** is a stub (trip status only). SMS panic for passengers without smartphones is not built.
 - **SMS delivery.** The Termii driver is written but untested without a key; `log` is the default. There is no voice call-out yet.
 - **Google view** is coded but untested without a key.
-- **Agency room.** It is functional but minimal. There is no agency-wide dashboard or dispatch integration, and NTEM integration is deferred as decided.
-- **Billing** (invoices, subscriptions, or a payment gateway) is not built. Fares and a revenue report are recorded in kobo, but money is not collected in the app.
+- **Agency room.** Agencies acknowledge, dispatch units and use a comms thread per incident (web and `/app/agency`). There is no CAD/radio integration, and NTEM integration is deferred as decided.
+- **Payments.** Paystack and Monnify checkout, verify and webhooks are written against their documented APIs but **untested without keys**; mock mode is tested end to end. Payouts/splits to operators are marked for manual transfer. No invoices or subscriptions.
 - **CSP allows inline scripts** (Next.js hydration); moving to per-request nonces needs a proxy file and dynamic rendering everywhere.
-- **Rate limits are in-process** and per container. Use a shared store if web scales beyond one container.
+- **Rate limits** are shared through Redis when `REDIS_URL` is set, otherwise in-process per container.
 - **Self-service signup.** Operators are created by the super admin; there is no public signup (by design for now). There is no email, so temporary passwords are handed over in person or by phone.
 - **Docker image** is not built on the dev box, which has no Docker daemon. `next build`, migrations, seed, tests and a full local run were verified.
 - **No penetration test or DPIA yet.** Both are required before real passenger data.

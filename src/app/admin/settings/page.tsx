@@ -1,17 +1,22 @@
 import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
-import { envDefaults, getSettings, LIMITS } from "@/lib/settings";
+import { envDefaults, getSettings, getVerificationSettings, LIMITS, VERIFICATION_STEPS } from "@/lib/settings";
+import { STEP_LABEL, ninProvider } from "@/lib/verification";
+import { providerName, providerProblems } from "@/lib/payments";
+import { redisConfigured } from "@/lib/redis";
+import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { AdminPage, Panel, Field, fmtWat } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { savePlatformSettings } from "../actions";
+import { savePlatformSettings, saveCistechRead, saveVerification } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Platform settings" };
 
 export default async function SettingsPage() {
   const v = await requireViewer((x) => x.isSuperAdmin, "/admin/settings");
-  const [s, saved] = await Promise.all([getSettings(), db.select().from(schema.platformSettings).orderBy(desc(schema.platformSettings.updatedAt))]);
+  const [s, saved, vs, pg, ts] = await Promise.all([getSettings(), db.select().from(schema.platformSettings).orderBy(desc(schema.platformSettings.updatedAt)), getVerificationSettings(), hasPostgis(), hasTimescale()]);
+  const nin = ninProvider();
   const d = envDefaults();
   const over = new Map(saved.map((r) => [r.key, r]));
   const val = (k: string) => (over.has(k) ? String(over.get(k)!.value) : "");
@@ -22,7 +27,7 @@ export default async function SettingsPage() {
       <span className="mt-1 block text-[11px] text-snow/40">{hint(k)} · allowed {LIMITS[k][0]}–{LIMITS[k][1]}</span>
     </Field>
   );
-  const check = (k: "escalateToCentral" | "pageManagers" | "require2fa", label: string, help: string) => (
+  const check = (k: "escalateToCentral" | "pageManagers" | "require2fa" | "proximityEnabled" | "agencyAutoFeed", label: string, help: string) => (
     <label className="flex items-start gap-3 rounded-lg bg-black/20 p-3 text-sm">
       <input type="checkbox" name={k} defaultChecked={s[k]} className="mt-1 h-4 w-4 accent-[#3DDC97]" />
       <span><span className="font-medium">{label}</span><span className="block text-xs text-snow/50">{help} Default {d[k] ? "on" : "off"}.</span></span>
@@ -30,7 +35,60 @@ export default async function SettingsPage() {
   );
   return (
     <AdminPage v={v} active="/admin/settings" title="Platform settings" subtitle="Saved values override the server environment. Leave a box blank to go back to the default. Blank or invalid values never switch a safety rule off.">
+      <Panel title="CisTech manifest read" hint="Who: the super admin and the central 24/7 room. Operators always see their own manifests; agencies only during a handed-off incident.">
+        <div data-testid="cistech-notice" className={`mb-3 rounded-lg p-3 text-sm ring-1 ${s.cistechManifestRead === "always" ? "bg-amber/10 text-amber ring-amber/40" : "bg-mint/10 text-mint ring-mint/30"}`}>
+          {s.cistechManifestRead === "always"
+            ? "Now: ALWAYS. CisTech can open any passenger manifest and the full passenger directory at any time. Every view is written to the audit log."
+            : "Now: DURING AN INCIDENT ONLY (default). CisTech can open a manifest, and see passengers in the directory, only while an incident on that trip is open, acknowledged or confirmed. Every view is written to the audit log."}
+        </div>
+        <ActionForm action={saveCistechRead} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+          <Field label="Mode">
+            <select name="cistechManifestRead" defaultValue={s.cistechManifestRead} className="dark-field">
+              <option value="incident_only">During an incident only (default)</option>
+              <option value="always">Always</option>
+            </select>
+          </Field>
+          <Field label="Reason (audited)"><input name="reason" required minLength={5} placeholder="e.g. Approved by the client on 3 Dec 2026" className="dark-field" /></Field>
+          <button className="btn btn-mint">Change mode</button>
+        </ActionForm>
+      </Panel>
+      <Panel title="Passenger verification" hint="Each step can be off, optional (available to clerks) or required (blocks the passenger being added or the trip departing). Default: nothing required.">
+        <ActionForm action={saveVerification} className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {VERIFICATION_STEPS.map((k) => (
+              <Field key={k} label={STEP_LABEL[k]}>
+                <select name={k} defaultValue={vs[k]} className="dark-field" data-testid={`verify-${k}`}>
+                  <option value="off">Off</option><option value="optional">Optional</option><option value="required">Required</option>
+                </select>
+                {k === "nin" && <span className="mt-1 block text-[11px] text-snow/40">Provider: {nin.name}{nin.name === "none" ? " (NIN_PROVIDER=none). Checks return unavailable and never block boarding; required is refused until a provider is set." : ""}</span>}
+              </Field>
+            ))}
+            <Field label="Platform minimum level">
+              <select name="minLevel" defaultValue={String(vs.minLevel)} className="dark-field">{[0, 1, 2, 3].map((n) => <option key={n} value={n}>L{n}{n === 0 ? " (lenient default)" : ""}</option>)}</select>
+              <span className="mt-1 block text-[11px] text-snow/40">Operators can set a higher minimum on their organisation page, never a lower one.</span>
+            </Field>
+          </div>
+          <p className="text-xs text-snow/45">NIN is optional for passengers and drivers. A missing NIN never blocks boarding or departure unless you set &ldquo;NIN typed on the form&rdquo; or the NIN check to required. NINs are stored encrypted (AES-GCM) with an HMAC for lookups, shown masked, and every view is audited.</p>
+          <div><button className="btn btn-mint">Save verification</button></div>
+        </ActionForm>
+      </Panel>
       <ActionForm action={savePlatformSettings} className="grid gap-5">
+        <Panel title="Proximity alerts" hint="When a panic, duress, security, crash or staff-confirmed incident happens, drivers of other active trips nearby, or heading towards it on the same corridor, get an alert they must acknowledge (SMS after 2 minutes). Never shown on the public map.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {check("proximityEnabled", "Warn nearby drivers", "Rate-limited: one scan per incident per minute, at most 3 alerts per driver per 10 minutes, one per incident per trip.")}
+            {num("proximityRadiusKm", "Radius", "km")}
+            {num("proximityAheadKm", "Look ahead on the corridor", "km")}
+            {check("agencyAutoFeed", "Automatic agency alert feed", "High-severity incidents go to matching agencies by kind and state (security → Police, NSCDC; crash → FRSC, NEMA). Incident-scoped, 48 h.")}
+          </div>
+          <p className="mt-2 text-xs text-snow/45">Spatial search: {pg ? "PostGIS (ST_DWithin on a GiST index)" : "built-in maths (PostGIS not installed)"} · positions: {ts ? "TimescaleDB hypertable" : "plain table"} · Redis: {redisConfigured() ? "on" : "off (in-process fallback)"}.</p>
+        </Panel>
+        <Panel title="Bookings and settlement" hint={`Payment provider: ${providerName()} (PAYMENT_PROVIDER)${providerProblems().length ? ` · missing ${providerProblems().join(", ")}` : ""}.`}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {num("feeBps", "Platform fee", "basis points, 500 = 5%")}
+            {num("holdMinutes", "Seat hold", "minutes")}
+            {num("missingAfterMin", "Missing passenger after arrival", "minutes")}
+          </div>
+        </Panel>
         <Panel title="Public map">
           <div className="grid gap-3 sm:grid-cols-2">
             {num("publicDelayMin", "Public delay", "minutes")}

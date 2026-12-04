@@ -28,7 +28,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
     <AdminPage v={v} active="/passengers" title="Passenger directory" subtitle="Searches and profile views are written to the audit log. Names, phones, NIN and next of kin are masked in the list. There is no public list." wide>
       <Panel title="Search">
         <form className="flex flex-wrap items-end gap-2">
-          <Field label="Name, phone, plate or trip code"><input name="q" defaultValue={sp.q ?? ""} className="dark-field !w-64" placeholder="At least 2 characters to narrow" /></Field>
+          <Field label="Name, phone, NIN, plate or trip code"><input name="q" defaultValue={sp.q ?? ""} className="dark-field !w-64" placeholder="At least 2 characters to narrow" /></Field>
           <Field label="From"><input type="date" name="from" defaultValue={result.from} className="dark-field" /></Field>
           <Field label="To"><input type="date" name="to" defaultValue={result.to} className="dark-field" /></Field>
           <button className="btn btn-mint btn-sm">Search</button>
@@ -61,13 +61,14 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
         {"rows" in result && result.rows.length === 0 && <Empty>No passengers in this period. Try a name, phone, plate or a wider date range.</Empty>}
         {"rows" in result && result.rows.length > 0 && (
           <table className="sc-table w-full text-sm">
-            <thead><tr><th>Name</th><th>Phone</th><th>Trip</th><th>Seat</th><th>NIN</th><th>Fare</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Phone</th><th>Trip</th><th>Seat</th><th>NIN</th><th>Checks</th><th>Fare</th><th></th></tr></thead>
             <tbody>{result.rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}</td><td className="tabular">{r.phone}</td>
                 <td>{r.code} <span className="text-snow/45">{r.origin} → {r.destination}</span></td>
                 <td className="tabular">{r.seat}</td>
-                <td>{r.ninVerified ? <Badge tone="ok">verified</Badge> : <Badge>unverified</Badge>}</td>
+                <td className="tabular">{r.nin ? <>{r.nin} {r.ninVerified ? <Badge tone="ok">verified</Badge> : null}</> : <span className="text-snow/40">not given</span>}</td>
+                <td className="text-xs text-snow/60">L{r.level}{r.checks.length ? ` · ${r.checks.join(", ")}` : ""}</td>
                 <td className="tabular">{formatNaira(r.fareKobo)}</td>
                 <td><Link href={`/passengers?id=${r.id}&q=${encodeURIComponent(sp.q ?? "")}&from=${result.from}&to=${result.to}`} className="text-mint">View</Link></td>
               </tr>
@@ -81,7 +82,8 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
             <div><dt className="text-xs text-snow/50">Name</dt><dd>{profile.p.name}</dd></div>
             <div><dt className="text-xs text-snow/50">Phone</dt><dd>{profile.p.phone ?? "—"}</dd></div>
             <div><dt className="text-xs text-snow/50">Next of kin</dt><dd>{profile.p.nokName} · {profile.p.nokPhone}</dd></div>
-            <div><dt className="text-xs text-snow/50">NIN</dt><dd>{profile.p.ninVerified ? "Verified" : "Not verified"} · level L{profile.p.level}</dd></div>
+            <div><dt className="text-xs text-snow/50">NIN</dt><dd className="tabular">{profile.p.ninMasked ?? "Not given (optional)"}{profile.p.ninMasked ? (profile.p.ninVerified ? " · verified" : " · not verified") : ""}</dd></div>
+            <div><dt className="text-xs text-snow/50">Checks done</dt><dd>L{profile.p.level}{profile.p.checks.length ? ` · ${profile.p.checks.join(", ")}` : " · none"}{profile.p.photoIdType ? ` · ID: ${profile.p.photoIdType.replace("_", " ")}` : ""}</dd></div>
             <div><dt className="text-xs text-snow/50">Trip</dt><dd>{profile.trip ? `${profile.trip.code} · ${profile.trip.origin} → ${profile.trip.destination} · ${profile.trip.plate}` : "—"}</dd></div>
             <div><dt className="text-xs text-snow/50">Fare</dt><dd>{formatNaira(profile.p.fareKobo)} {profile.p.paymentMethod ?? ""} {profile.p.paymentRef ? `· ${profile.p.paymentRef}` : ""}</dd></div>
           </dl>

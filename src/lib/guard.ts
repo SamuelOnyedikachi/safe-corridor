@@ -14,7 +14,11 @@ export async function requireViewer(check?: (v: Viewer) => boolean, next = "/"):
 
 /** Signed-in viewer for API routes and server actions: null while a forced password change or required two-step set-up is pending. */
 export async function getActiveViewer(): Promise<Viewer | null> {
-  const v = await getViewer();
+  return activeOnly(await getViewer());
+}
+
+/** Same gate as getActiveViewer for a viewer resolved elsewhere (bearer token, WebSocket handshake). */
+export async function activeOnly(v: Viewer | null): Promise<Viewer | null> {
   if (!v || v.user.mustChangePassword) return null;
   if (!v.user.totpEnabledAt && needs2fa(v) && (await getSettings()).require2fa) return null;
   return v;

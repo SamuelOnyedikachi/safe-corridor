@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, like, lt, notLike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { bearing, pointAlong, type LngLat } from "@/lib/geo";
 import { tripCode } from "@/lib/codes";
@@ -55,8 +55,14 @@ function band(a: LngLat, b: LngLat, w = 0.08): LngLat[] {
   return [r([a[0] + nx, a[1] + ny]), r([b[0] + nx, b[1] + ny]), r([b[0] - nx, b[1] - ny]), r([a[0] - nx, a[1] - ny])];
 }
 
+/**
+ * Tenants of the map demo (home-map Demo button and `db:seed:demo-map`). The walkthrough accounts from `npm run db:seed:demo`
+ * (slugs "sc-demo-*") are also is_demo but are excluded here: the mover must not depart, move or delete their trips (the
+ * walkthrough drives them by hand), and "Remove demo" must not delete them (they are disabled from Admin → Staff instead).
+ */
+export const WALKTHROUGH_SLUG_PREFIX = "sc-demo-";
 export async function demoTenantIds(): Promise<string[]> {
-  return (await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.isDemo, true))).map((t) => t.id);
+  return (await db.select({ id: schema.tenants.id }).from(schema.tenants).where(and(eq(schema.tenants.isDemo, true), notLike(schema.tenants.slug, `${WALKTHROUGH_SLUG_PREFIX}%`)))).map((t) => t.id);
 }
 export async function demoActive() { return (await demoTenantIds()).length > 0; }
 
@@ -181,7 +187,7 @@ export async function removeDemo() {
     await db.delete(schema.incidents).where(or(inArray(schema.incidents.tenantId, ids), inArray(schema.incidents.agencyTenantId, ids), tripIds.length ? inArray(schema.incidents.tripId, tripIds) : sql`false`));
     await db.delete(schema.trips).where(inArray(schema.trips.tenantId, ids));
   }
-  // Demo users: anyone (never a super admin) whose memberships are all in demo tenants, e.g. the logins from `npm run db:seed:demo`.
+  // Demo users: anyone (never a super admin) whose memberships are all in demo tenants, e.g. the logins from `npm run db:seed:demo-map` (never the walkthrough accounts, see demoTenantIds).
   const onlyDemo = ids.length ? (await db.execute<{ id: string }>(sql`select m.user_id as id from memberships m join users u on u.id = m.user_id where u.is_super_admin = false group by m.user_id having bool_and(m.tenant_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}))`)).map((r) => r.id) : [];
   const users = [...new Set(onlyDemo)];
   if (users.length) {

@@ -40,6 +40,14 @@ export async function processFix(vehicleId: string, fix: Fix, source: string) {
     }).where(eq(schema.trips.id, trip.id));
   }
   const raised: string[] = [];
+  if (!late) {
+    const { publishLive } = await import("./bus");
+    await publishLive("fix", { tripId: trip.id }).catch(() => {});
+    if (trip.status === "departed") {
+      const { checkArrival } = await import("./arrival");
+      if (await checkArrival(trip.id, fix.lon, fix.lat)) return { tripId: trip.id, late, raised, arrived: true };
+    }
+  }
   for (const t of r.triggers) {
     if (late && t.trigger === "deviation") continue;
     const { created } = await raiseIncident({ tripId: trip.id, vehicleId, tenantId: trip.tenantId, trigger: t.trigger, lat: fix.lat, lon: fix.lon, data: t.data });

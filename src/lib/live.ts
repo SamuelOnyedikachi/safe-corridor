@@ -6,6 +6,7 @@ import { agencyIds, isCentral, tenantIdsWith, OPERATOR_ROLES } from "./permissio
 import { TRIGGER_LABEL } from "./incidents";
 import type { Trigger } from "./rules";
 import { nearestTown } from "./towns";
+import { proximityFor } from "./proximity";
 
 export type Scope = { all: true } | { all: false; tenantIds: string[]; incidentIds: string[] };
 
@@ -74,8 +75,13 @@ export async function liveSnapshot(v: Viewer) {
   const msgWhere = scope.all ? undefined : (scope.tenantIds.length ? inArray(schema.messages.tenantId, scope.tenantIds) : sql`false`);
   const recentMessages = await db.select({ id: schema.messages.id, body: schema.messages.body, scope: schema.messages.scope, createdAt: schema.messages.createdAt, readAt: schema.messages.readAt, fromUserId: schema.messages.fromUserId, toUserId: schema.messages.toUserId, tripId: schema.messages.tripId, tenantId: schema.messages.tenantId }).from(schema.messages)
     .where(msgWhere).orderBy(desc(schema.messages.createdAt)).limit(20);
+  // Nearby vehicles warned by proximity alerts: control rooms only (operator, central, super admin), never the public map or agencies.
+  const opView = scope.all || scope.tenantIds.length > 0;
+  const nearby = opView ? await proximityFor(incidents.filter((x) => scope.all || scope.tenantIds.includes(x.i.tenantId)).map((x) => x.i.id)).catch(() => []) : [];
+  const warned = new Set(nearby.map((n) => n.tripId));
   return {
     at: new Date().toISOString(),
+    nearby,
     trips: trips.map(({ t, plate, tenant, route }) => {
       const stale = t.lastFixAt ? now - t.lastFixAt.getTime() > 10 * 60_000 : true;
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
@@ -84,7 +90,7 @@ export async function liveSnapshot(v: Viewer) {
         id: t.id, code: t.code, status: t.status, plate, operator: tenant, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
-        departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId,
+        departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),
       };
     }),
     incidents: incidents.map(({ i, plate, tenant, tripCode }) => ({

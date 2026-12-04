@@ -27,6 +27,7 @@ const SAMPLES: Record<ImportKind, string[][]> = {
   drivers: [["Example Lines", "Emeka", "Okafor", "08030000000", "FRN-100000", "", "O+", "", "", "", "active"]],
   routes: [["Example Lines", "Garrison Park", "Utako Motor Park", "680", "480", "45000", "active"]],
   route_stops: [["Example Lines", "Garrison Park", "Utako Motor Park", "Old Market Park (Lokoja)", "1", "", "", "", "For passengers to eat"]],
+  passengers: [["SC-0000", "1", "Chidi Example", "08030000001", "", "Ngozi Example", "08030000002", "sister", "adult", "45000", "cash", "yes"]],
   schedules: [["Example Lines", "Garrison Park", "Utako Motor Park", "ABC-123-XY", "06:30", "1234567", "2026-12-01", "", "45000"]],
 };
 
@@ -109,6 +110,7 @@ export async function runImport(kind: ImportKind, rows: Record<string, string>[]
   else if (kind === "routes") await importRoutes(rows, ctx, note);
   else if (kind === "route_stops") await importStops(rows, ctx, note);
   else if (kind === "schedules") await importSchedules(rows, ctx, note);
+  else if (kind === "passengers") await importPassengers(rows, ctx, note);
 
   if (!ctx.dryRun) {
     await audit(ctx.actorUserId, "import_commit", "import", kind, `${kind}: +${created} ~${updated} skip ${skipped} err ${errors}`, ctx.ip);
@@ -287,6 +289,7 @@ async function importDrivers(rows: Record<string, string>[], ctx: ImportContext,
       licenseExpires: ymd(get(row, "licenseExpires")) || null,
       bloodGroup: get(row, "bloodGroup") || null,
       ninEnc: nin.length === 11 ? encrypt(nin) : null,
+      ninHash: nin.length === 11 ? hmac(nin, "nin") : null,
       ninVerified: false,
       nokNameEnc: get(row, "nokName") ? encrypt(get(row, "nokName")) : null,
       nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null,
@@ -465,5 +468,54 @@ async function importSchedules(rows: Record<string, string>[], ctx: ImportContex
       await db.insert(schema.schedules).values({ ...vals, createdBy: ctx.actorUserId });
       note(line, "create", key);
     }
+  }
+}
+
+/** Manifest rows for open trips. Clerk-scoped (ctx.tenantIds), never overwrites a seat, NIN optional and encrypted with a lookup hash. */
+async function importPassengers(rows: Record<string, string>[], ctx: ImportContext, note: Note) {
+  const { cleanNin } = await import("@/lib/verification");
+  const { parsePaymentMethod } = await import("@/lib/money");
+  const trips = new Map<string, typeof schema.trips.$inferSelect & { seats: number }>();
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!, line = i + 2;
+    const code = get(row, "tripCode").toUpperCase();
+    const seat = intOrNull(get(row, "seat"), 1, 80);
+    const key = `${code} seat ${seat ?? "?"}`;
+    if (!code || seat == null) { note(line, "error", key, "tripCode and seat (1–80) are required."); continue; }
+    if (!trips.has(code)) {
+      const [t] = await db.select({ t: schema.trips, seats: schema.vehicles.seats }).from(schema.trips).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).where(eq(schema.trips.code, code));
+      if (t) trips.set(code, { ...t.t, seats: t.seats });
+    }
+    const t = trips.get(code);
+    if (!t || (ctx.tenantIds && !ctx.tenantIds.includes(t.tenantId))) { note(line, "error", key, "Trip not found for your operator."); continue; }
+    if (t.manifestClosedAt || !["scheduled", "boarding"].includes(t.status)) { note(line, "error", key, "The trip's manifest is closed."); continue; }
+    if (seat > t.seats) { note(line, "error", key, `The vehicle has ${t.seats} seats.`); continue; }
+    const name = get(row, "name");
+    if (name.length < 2) { note(line, "error", key, "Name is required."); continue; }
+    if (!/^(y|yes|true|1|on)$/i.test(get(row, "consent"))) { note(line, "error", key, "consent must be yes (the passenger agreed to the privacy notice)."); continue; }
+    const phoneRaw = get(row, "phone");
+    const phone = phoneRaw ? normalizeNgPhone(phoneRaw) : null;
+    if (phoneRaw && !phone) { note(line, "error", key, "Phone is not a valid Nigerian number."); continue; }
+    const nok = normalizeNgPhone(get(row, "nokPhone"));
+    if (!nok || get(row, "nokName").length < 2) { note(line, "error", key, "Next of kin name and a valid phone are required."); continue; }
+    if (phone && phone === nok) { note(line, "error", key, "Next of kin must be a different phone."); continue; }
+    const nin = cleanNin(get(row, "nin"));
+    if (get(row, "nin") && nin.length !== 11) { note(line, "error", key, "NIN must be 11 digits, or blank."); continue; }
+    const [taken] = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(and(eq(schema.passengers.tripId, t.id), eq(schema.passengers.seatNo, seat)));
+    const [held] = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(and(eq(schema.bookings.tripId, t.id), eq(schema.bookings.seatNo, seat), sql`(${schema.bookings.status} = 'paid' or (${schema.bookings.status} = 'held' and ${schema.bookings.holdExpiresAt} > now()))`));
+    if (taken || held) { note(line, "skip", key, held ? "Seat is held by an online booking." : "Seat already on the manifest."); continue; }
+    if (ctx.dryRun) { note(line, "create", key); continue; }
+    const fareRaw = get(row, "fareNaira");
+    try {
+      await db.insert(schema.passengers).values({
+        tripId: t.id, seatNo: seat, nameEnc: encrypt(name), phoneEnc: phone ? encrypt(phone) : null, phoneHash: phone ? hmac(phone, "phone") : null,
+        nokNameEnc: encrypt(get(row, "nokName")), nokPhoneEnc: encrypt(nok), nokRelationship: get(row, "nokRelationship") || null,
+        ageBand: ["adult", "child", "senior"].includes(get(row, "ageBand").toLowerCase()) ? get(row, "ageBand").toLowerCase() : "adult",
+        ninEnc: nin ? encrypt(nin) : null, ninHash: nin ? hmac(nin, "nin") : null, checks: phone ? { phonePresent: true } : {}, verificationLevel: 0,
+        farePaidKobo: fareRaw ? parseFareNaira(fareRaw) : t.fareKobo, paymentMethod: parsePaymentMethod(get(row, "paymentMethod")) ?? null,
+        source: "import", createdBy: ctx.actorUserId,
+      });
+      note(line, "create", key);
+    } catch { note(line, "skip", key, "Seat was taken while importing."); }
   }
 }
