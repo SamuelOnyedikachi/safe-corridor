@@ -265,7 +265,7 @@ To switch (one-off, about 10 minutes of downtime):
 3. Restore into the new database before the web container migrates: stop `web` and `worker` again if they started, then from the server shell
    `docker cp ./sc.dump <new-postgres-container>:/tmp/sc.dump` and
    `docker exec -it <new-postgres-container> pg_restore -U safecorridor -d safecorridor --clean --if-exists --no-owner /tmp/sc.dump`.
-4. Start `web` (it runs the migrations again; `0007`'s spatial part now applies) and `worker`. The worker start-up log line shows `postgis on, timescaledb on`.
+4. Start `web`, then `worker`. On every start `src/db/migrate.ts` re-applies the guarded extension steps in `drizzle/extensions.sql` (the restored migration journal says `0007`/`0008` already ran, so they would otherwise be skipped). The web log shows `[migrate] extensions: postgis on, timescaledb on, pgvector on` and the worker start-up line shows `postgis on, timescaledb on`.
 5. To roll back, point Docker Compose Location back to `/docker-compose.yml`; the original volume is unchanged.
 
 If you never switch, everything works as before on plain Postgres.
