@@ -147,7 +147,7 @@ export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boole
       </Link>
       {signedIn && (
         <Link href="/control" data-testid="topbar-control" className="sc-lift pointer-events-auto sc-glass flex h-11 items-center gap-2 rounded-2xl pl-1.5 pr-3 text-sm font-semibold ring-1 ring-fg/10 hover:bg-fg/10">
-          <span className="sc-ico tone-alert"><Radar /></span><span className="hidden sm:inline">Control room</span><span className="sm:hidden">Control</span>
+          <span className="sc-ico"><Radar /></span><span className="hidden sm:inline">Control room</span><span className="sm:hidden">Control</span>
         </Link>
       )}
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
@@ -189,7 +189,7 @@ function Widget({ id, title, icon, badge, state, children }: { id: string; title
   return (
     <section className="sc-glass sc-pop overflow-hidden rounded-2xl ring-1 ring-fg/10" aria-label={title}>
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <span className="text-mint"><I n={icon} /></span>
+        <span aria-hidden className="text-snow/70"><I n={icon} /></span>
         <button onClick={() => state.toggleCollapse(id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!collapsed}>
           <h2 className="truncate text-[13px] font-semibold">{title}</h2>{badge}
         </button>
@@ -201,14 +201,14 @@ function Widget({ id, title, icon, badge, state, children }: { id: string; title
   );
 }
 
-export function Widgets({ feed, state, onRoute, onPlace, offsetLeft = false }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void; offsetLeft?: boolean }) {
+export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void }) {
   if (!state.ready) return null;
   const shown = WIDGETS.filter((w) => !state.closed.includes(w.id));
   if (!shown.length) return null;
   const max = Math.max(1, ...feed.busiest.map((b) => b.count));
   const sev: Record<string, string> = { high: "bg-[#FF5A5F]", medium: "bg-[#F59E3B]", low: "bg-amber" };
   return (
-    <aside data-sc-avoid="widgets" className={`pointer-events-none absolute ${offsetLeft ? "left-[64px]" : "left-3"} top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]`}>
+    <aside data-sc-avoid="widgets" data-sc-widget className={`pointer-events-none absolute left-3 top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]`}>
       {shown.map((w) => (
         <div key={w.id} className="pointer-events-auto">
           <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
@@ -331,14 +331,14 @@ function Chip({ on, onClick, children, color }: { on: boolean; onClick: () => vo
   return <button onClick={onClick} aria-pressed={on} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-fg/5 text-snow/70 ring-fg/10 hover:bg-fg/10"}`}>{color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}{children}</button>;
 }
 
-export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, onDemo, markers, setMarkers, kinds = KINDS.filter((k) => k !== "truck"), statuses = STATUS_LABEL, widgetList = WIDGETS, className = "" }: {
-  feed?: Pick<Feed, "demo"> & { viewer: Pick<Feed["viewer"], "superAdmin"> }; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState; onDemo?: () => Promise<void>;
+export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, markers, setMarkers, kinds = KINDS.filter((k) => k !== "truck"), statuses = STATUS_LABEL, widgetList = WIDGETS, className = "" }: {
+  /** Kept so existing call sites compile; the Simulation switch now lives in Admin → Platform settings. */
+  feed?: unknown; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState;
   /** Control room: symbol markers (dots and arrows) or realistic ones (vehicle and building icons). */
   markers?: "symbol" | "realistic"; setMarkers?: (m: "symbol" | "realistic") => void;
   kinds?: readonly string[]; statuses?: Record<string, string>; widgetList?: readonly { id: string; title: string; icon: string }[]; className?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const tog = (arr: string[], x: string) => (arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x]);
   const nFilters = filters.kinds.length + filters.statuses.length + (filters.operator ? 1 : 0);
   const btn = (id: string, icon: string, label: string, extra?: ReactNode, onClick?: () => void) => (
@@ -407,17 +407,6 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
         {btn("filters", "filter", "Filters", nFilters ? <span className="absolute right-1.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint px-1 text-[9px] font-semibold text-abyss">{nFilters}</span> : null)}
         {btn("widgets", "grid", "Widgets", widgets.closed.length ? <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber" /> : null)}
         {markers && setMarkers && btn("markers", markers === "realistic" ? "bus" : "pin", "Markers")}
-        {feed?.viewer.superAdmin && onDemo && (
-          <>
-            <span className="mx-1 h-8 w-px bg-fg/10" />
-            <button disabled={busy} onClick={async () => { setBusy(true); setOpen(null); try { await onDemo(); } finally { setBusy(false); } }} aria-pressed={feed.demo}
-              title={feed.demo ? "Stop the simulation (removes simulated vehicles and trips)" : "Start the simulation (adds simulated operators, vehicles and moving trips)"} data-testid="simulation-toggle"
-              className={`relative flex min-w-[66px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold ${feed.demo ? "bg-violet/20 text-violet" : "text-snow/70 hover:bg-fg/8 hover:text-snow"} disabled:opacity-60`}>
-              <I n="spark" className={`h-[18px] w-[18px] ${busy ? "animate-spin" : ""}`} />{busy ? "Working…" : "Simulation"}
-              {feed.demo && !busy && <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-violet" aria-label="on" />}
-            </button>
-          </>
-        )}
       </nav>
     </>
   );

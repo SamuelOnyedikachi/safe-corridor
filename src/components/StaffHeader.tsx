@@ -34,16 +34,16 @@ export function StaffHeader({ v, active }: { v: Viewer; active?: string; dark?: 
       <nav className="ml-1 flex min-w-0 items-center gap-1 overflow-x-auto text-sm [scrollbar-width:none]" aria-label="Main">
         {main.map((n) => (
           <Link key={n.href} href={n.href} aria-current={isOn(n.href) ? "page" : undefined} className={link(isOn(n.href))} data-nav={n.href}>
-            <NavIcon name={n.icon} tone={n.tone} size="sm" /><span className={n.href === "/" || n.href === "/control" ? "hidden sm:inline" : "hidden lg:inline"}>{n.label}</span>
+            <NavIcon name={n.icon} active={isOn(n.href)} size="sm" /><span className={n.href === "/" || n.href === "/control" ? "hidden sm:inline" : "hidden lg:inline"}>{n.label}</span>
           </Link>
         ))}
         {admin.length > 0 && (
           <details className="sc-menu relative">
-            <summary className={`${link(adminActive)} cursor-pointer`}><NavIcon name="SlidersHorizontal" tone="mute" size="sm" /><span className="hidden lg:inline">Admin</span><ChevronDown aria-hidden className="h-3.5 w-3.5 opacity-60" /></summary>
+            <summary className={`${link(adminActive)} cursor-pointer`}><NavIcon name="SlidersHorizontal" active={adminActive} size="sm" /><span className="hidden lg:inline">Admin</span><ChevronDown aria-hidden className="h-3.5 w-3.5 opacity-60" /></summary>
             <div className="sc-pop fixed z-50 mt-2 w-64 rounded-2xl border border-line bg-panel/95 p-1.5 text-snow shadow-2xl backdrop-blur">
               {admin.map((n) => (
                 <Link key={n.href} href={n.href} className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${isOn(n.href) ? "bg-fg/10" : "hover:bg-fg/5"}`}>
-                  <NavIcon name={n.icon} tone={n.tone} size="sm" />{n.label}
+                  <NavIcon name={n.icon} active={isOn(n.href)} size="sm" />{n.label}
                 </Link>
               ))}
             </div>
@@ -53,7 +53,7 @@ export function StaffHeader({ v, active }: { v: Viewer; active?: string; dark?: 
       <div className="ml-auto flex shrink-0 items-center gap-2 text-xs">
         <MessagesButton enabled={canUseMessages(v)} />
         <Link href="/account" className={`flex items-center gap-2 rounded-xl py-1 pl-1 pr-1 transition-colors hover:bg-fg/5 sm:pr-2.5 ${active === "/account" ? "bg-fg/10" : ""}`} title="My account" data-testid="account-link">
-          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-mint/30 to-sky/30 text-[11px] font-semibold text-snow ring-1 ring-fg/10">{initials(v.user.displayName)}</span>
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-fg/10 to-fg/5 text-[11px] font-semibold text-snow ring-1 ring-fg/10">{initials(v.user.displayName)}</span>
           <span className="hidden text-left leading-tight sm:block">
             <span className="block font-semibold">{v.user.displayName}</span>
             <span className="block max-w-[220px] truncate text-snow/50">{roleLabel}{org ? ` · ${org}` : ""}</span>

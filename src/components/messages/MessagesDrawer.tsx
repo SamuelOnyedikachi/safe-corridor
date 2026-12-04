@@ -39,7 +39,7 @@ function Attachment({ a }: { a: MessageAttachmentMeta }) {
   if (a.kind === "audio") return <AudioChip src={url} label={a.name.startsWith("voice-note") ? "Voice note" : a.name} />;
   return (
     <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl bg-fg/5 p-2 text-xs ring-1 ring-fg/10 hover:bg-fg/10">
-      <span className="sc-ico sc-ico-sm tone-sky"><FileText /></span><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="text-snow/45">{size(a.size)}</span>
+      <span className="sc-ico sc-ico-sm"><FileText /></span><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="text-snow/45">{size(a.size)}</span>
     </a>
   );
 }
@@ -118,7 +118,7 @@ function Composer({ onSend, placeholder, busy }: { onSend: (body: string, files:
             <div key={f.key} className="sc-fade group relative">
               {f.kind === "image" ? <img src={f.url} alt={f.file.name} className="h-16 w-16 rounded-lg object-cover ring-1 ring-fg/10" />
                 : f.kind === "audio" ? <AudioChip src={f.url} label={f.file.name.startsWith("voice-note") ? "Voice note" : f.file.name} />
-                : <div className="flex h-16 w-40 items-center gap-2 rounded-lg bg-fg/5 p-2 text-xs ring-1 ring-fg/10"><span className="sc-ico sc-ico-sm tone-sky"><FileText /></span><span className="min-w-0"><span className="block truncate">{f.file.name}</span><span className="text-snow/45">{size(f.file.size)}</span></span></div>}
+                : <div className="flex h-16 w-40 items-center gap-2 rounded-lg bg-fg/5 p-2 text-xs ring-1 ring-fg/10"><span className="sc-ico sc-ico-sm"><FileText /></span><span className="min-w-0"><span className="block truncate">{f.file.name}</span><span className="text-snow/45">{size(f.file.size)}</span></span></div>}
               <button type="button" onClick={() => remove(f.key)} aria-label={`Remove ${f.file.name}`} className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-panel text-snow shadow ring-1 ring-line"><X className="h-3 w-3" /></button>
             </div>
           ))}
@@ -195,7 +195,7 @@ export function MessagesDrawer() {
     <aside role="dialog" aria-label="Messages" data-testid="messages-drawer" data-sc-avoid="right"
       className="sc-slide fixed bottom-0 right-0 top-14 z-[60] flex w-full flex-col border-l border-line bg-panel/98 text-snow shadow-2xl backdrop-blur sm:w-[400px]" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <header className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        {view !== "list" ? <button onClick={back} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-fg/10" aria-label="Back to conversations"><ArrowLeft className="h-4 w-4" /></button> : <span className="sc-ico tone-sky"><MessagesSquare /></span>}
+        {view !== "list" ? <button onClick={back} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-fg/10" aria-label="Back to conversations"><ArrowLeft className="h-4 w-4" /></button> : <span className="sc-ico"><MessagesSquare /></span>}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold">{view === "new" ? "New message" : view === "thread" ? current?.with ?? thread?.participants.map((p) => p.name).join(", ") ?? "Conversation" : "Messages"}</h2>
           <p className="truncate text-[11px] text-snow/45">{view === "thread" && current ? current.tenant : st.conn === "off" ? "Connecting…" : `Live · ${st.conn === "ws" ? "WebSocket" : "SSE"}`}</p>
@@ -211,11 +211,11 @@ export function MessagesDrawer() {
       {view === "list" && (
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {threads === null && <li className="p-6 text-center text-sm text-snow/45">Loading…</li>}
-          {threads?.length === 0 && <li className="p-8 text-center text-sm text-snow/50"><span className="sc-ico sc-ico-lg tone-sky mx-auto mb-3"><MessagesSquare /></span>No conversations yet.{meta.canStart && " Start one with New."}</li>}
+          {threads?.length === 0 && <li className="p-8 text-center text-sm text-snow/50"><span className="sc-ico sc-ico-lg mx-auto mb-3"><MessagesSquare /></span>No conversations yet.{meta.canStart && " Start one with New."}</li>}
           {threads?.map((t) => (
             <li key={t.threadId}>
               <button onClick={() => openThread(t.threadId)} className="flex w-full items-start gap-3 border-b border-line/60 px-3 py-3 text-left transition-colors hover:bg-fg/5" data-testid="thread-row">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-sky/30 to-mint/25 text-[11px] font-semibold">{initials(t.with)}</span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg/10 text-[11px] font-semibold">{initials(t.with)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2"><b className={`truncate text-sm ${t.unread ? "" : "font-medium"}`}>{t.with}</b><span className="ml-auto shrink-0 text-[11px] text-snow/45">{when(t.lastAt)}</span></span>
                   <span className="mt-0.5 flex items-center gap-1.5 text-xs text-snow/55"><span className="truncate">{t.attachments ? "📎 " : ""}{t.last}</span>{t.unread > 0 && <span className="ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-mint px-1 text-[10px] font-semibold text-[color:var(--sc-on-mint)]">{t.unread}</span>}</span>

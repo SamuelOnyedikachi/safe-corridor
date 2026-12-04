@@ -89,8 +89,8 @@ export function CopilotLauncher() {
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCopilot({ open: true }); } }}
       data-mode={tab ? "tab" : "badge"}
       style={{ left: at.x, top: at.y, width: tab ? TAB.w : SIZE, height: tab ? TAB.h : SIZE, touchAction: "none" }}
-      className={`sc-pop fixed z-[55] grid place-items-center bg-gradient-to-br from-violet to-sky text-white transition-[transform,box-shadow] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet/50 motion-reduce:transition-none ${tab ? (tab === "right" ? "rounded-l-full shadow-md" : "rounded-r-full shadow-md") : "rounded-full shadow-lg shadow-violet/30 ring-2 ring-white/25 hover:scale-105 hover:shadow-violet/50"} ${drag ? "cursor-grabbing scale-105" : "cursor-pointer"}`}>
-      {tab ? <span aria-hidden className="h-4 w-[3px] rounded-full bg-white/80" /> : <Sparkles className="h-[18px] w-[18px]" strokeWidth={2} />}
+      className={`sc-pop fixed z-[55] grid place-items-center border border-white/25 bg-safe text-white shadow-[0_2px_8px_rgba(8,16,32,.35)] transition-[transform,box-shadow] hover:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-safe)_30%,transparent),0_4px_12px_rgba(8,16,32,.4)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-safe/40 motion-reduce:transition-none ${tab ? (tab === "right" ? "rounded-l-full" : "rounded-r-full") : "rounded-full hover:-translate-y-0.5"} ${drag ? "cursor-grabbing" : "cursor-pointer"}`}>
+      {tab ? <span aria-hidden className="h-4 w-[3px] rounded-full bg-white/85" /> : <Sparkles className="h-[18px] w-[18px]" strokeWidth={2} />}
     </button>
   );
 }

@@ -243,22 +243,12 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
 
   const operators = useMemo(() => [...new Set(feed.vehicles.map((v) => v.operator))].sort(), [feed.vehicles]);
 
-  const toggleDemo = async () => {
-    const action = feed.demo ? "remove" : "add";
-    setToast(action === "add" ? "Starting the simulation…" : "Stopping the simulation…");
-    const r = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setToast(j.error ?? "The simulation could not be changed."); return; }
-    setToast(action === "add" ? `Simulation running: ${j.result?.trips ?? 0} trips on the road.` : "Simulation stopped.");
-    const f = await fetch("/api/public/live", { cache: "no-store" }); if (f.ok) setFeed(await f.json());
-  };
-
   return (
     <div className="sc-live fixed inset-0 overflow-hidden bg-deep text-snow">
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
       {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} />}
-      <Widgets offsetLeft={drawTools} feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} />
+      <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} />
       {sel && (
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}
           onRoute={() => fit(feed.routes[sel.routeId]?.path ?? [])} onClose={() => { setSelected(null); setFollow(false); }} />
@@ -266,7 +256,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
       <MapControls shifted={!!sel} onZoom={(d) => map.current?.zoomTo((map.current?.getZoom() ?? 6) + d, { duration: 250 })} onHome={() => map.current?.fitBounds(NIGERIA, { padding: 30, duration: 800 })}
         onLocate={() => navigator.geolocation?.getCurrentPosition((g) => { const p: LngLat = [g.coords.longitude, g.coords.latitude]; setMe(p); map.current?.flyTo({ center: p, zoom: 10 }); }, () => setToast("Location is blocked in this browser."))}
         onFullscreen={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})} />
-      <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} onDemo={toggleDemo} />
+      <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} />
       <Footer offline={offline} />
       {note && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}
       {toast && <div role="status" className="absolute bottom-[96px] left-1/2 z-40 -translate-x-1/2 rounded-full sc-glass px-4 py-2 text-sm font-medium shadow-xl">{toast}</div>}

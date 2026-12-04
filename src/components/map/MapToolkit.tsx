@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Map as MlMap, GeoJSONSource, MapMouseEvent, LngLatBoundsLike } from "maplibre-gl";
 import type { LngLat } from "@/lib/geo";
+import { toolbarShift } from "@/lib/toolbarShift";
 import {
   PALETTE, commit, deleteVertex, describe, finishFreehand, fmtArea, fmtDist, fromGeoJSON, handlesFor, history, insertVertex, measureArea, measureLine,
   moveVertex, newId, perimeter, redo, toGeoJSON, undo, type History, type MarkerKind, type TFeature,
@@ -73,6 +74,10 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   const [label, setLabel] = useState("Roadblock");
   const [selId, setSelId] = useState<string | null>(null);
   const [draft, setDraft] = useState<LngLat[]>([]);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /** Pixels the toolbar (and its panel) move right so they start where the widgets end; 0 returns them to the page edge. */
+  const [shift, setShift] = useState(0);
   const [hover, setHover] = useState<LngLat | null>(null);
   const [measure, setMeasure] = useState<{ kind: "line" | "area"; pts: LngLat[]; done: boolean } | null>(null);
   const [open, setOpen] = useState(initialOpen);
@@ -301,12 +306,36 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
 
   useEffect(() => { if (apiRef) apiRef.current = api; }, [api, apiRef]);
 
+  /* Follow the widget panels: measure them (and the toolbar) with ResizeObserver so the shift tracks their real width. */
+  useEffect(() => {
+    const bar = barRef.current, box = bar?.offsetParent as HTMLElement | null;
+    if (!bar || !box) return;
+    const watched = new Set<Element>();
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const c = box.getBoundingClientRect();
+      const rel = (r: DOMRect) => ({ left: r.left - c.left, right: r.right - c.left, top: r.top - c.top, bottom: r.bottom - c.top });
+      const widgets = [...box.querySelectorAll("[data-sc-widget]")].map((el) => rel(el.getBoundingClientRect()));
+      const b = rel(bar.getBoundingClientRect()), p = panelRef.current ? rel(panelRef.current.getBoundingClientRect()) : null;
+      setShift(toolbarShift({ widgets, bar: { top: b.top, bottom: Math.max(b.bottom, p?.bottom ?? 0) }, containerWidth: c.width, barWidth: panelRef.current ? 340 : 44 }));
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(queue);
+    const attach = () => { for (const el of box.querySelectorAll("[data-sc-widget]")) if (!watched.has(el)) { watched.add(el); ro.observe(el); } for (const el of [...watched]) if (!box.contains(el)) { ro.unobserve(el); watched.delete(el); } queue(); };
+    ro.observe(box); ro.observe(bar);
+    const mo = new MutationObserver(attach);
+    mo.observe(box, { childList: true, subtree: true });
+    attach();
+    return () => { ro.disconnect(); mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, [open]);
+
   const shown = TOOLS.filter((t) => !tools || tools.includes(t.id));
   const meas = measure && (measure.kind === "line" ? `${fmtDist(measureLine(measure.pts))}${measure.done ? "" : " so far"}` : measure.pts.length >= 3 ? `${fmtArea(measureArea(measure.pts))} · perimeter ${fmtDist(perimeter(measure.pts))}` : "Add at least 3 corners");
   const btn = "grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10";
   return (
     <>
-      <div data-sc-avoid="map-tools" style={{ top }} className="absolute left-3 z-[35] flex flex-col gap-1 rounded-xl bg-night/90 p-1 text-snow shadow-xl ring-1 ring-line backdrop-blur" role="toolbar" aria-label="Map tools">
+      <div ref={barRef} data-sc-avoid="map-tools" data-shift={shift} style={{ top, left: 12 + shift }} className="sc-tk-slide absolute z-[35] flex flex-col gap-1 rounded-xl bg-night/90 p-1 text-snow shadow-xl ring-1 ring-line backdrop-blur" role="toolbar" aria-label="Map tools">
         {shown.map((t) => (
           <button key={t.id} title={`${t.label} (${t.key})`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); setDraft([]); setOpen(true); }}
             className={`${btn} ${tool === t.id ? "bg-mint/20 text-mint ring-1 ring-mint/40" : "text-snow/80"}`}>
@@ -319,7 +348,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
         <button title={open ? "Hide panel" : "Show panel"} aria-label="Toggle tool panel" onClick={() => setOpen((o) => !o)} className={`${btn} text-snow/60`}><svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8}><path d={open ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} /></svg></button>
       </div>
       {open && (
-        <div data-sc-avoid="map-tools-panel" style={{ top, maxHeight: `calc(100% - ${top + 12}px)` }} className="absolute left-[60px] z-[35] w-[290px] overflow-y-auto rounded-xl bg-night/92 p-3 text-[13px] text-snow shadow-xl ring-1 ring-line backdrop-blur">
+        <div ref={panelRef} data-sc-avoid="map-tools-panel" style={{ top, left: 60 + shift, maxHeight: `calc(100% - ${top + 12}px)` }} className="sc-tk-slide absolute z-[35] w-[290px] overflow-y-auto rounded-xl bg-night/92 p-3 text-[13px] text-snow shadow-xl ring-1 ring-line backdrop-blur">
           <div className="flex items-center justify-between"><b className="font-semibold">{TOOLS.find((t) => t.id === tool)?.label}</b><span className="text-[11px] text-snow/40">{features.length} item{features.length === 1 ? "" : "s"}</span></div>
           <p className="mt-1 text-[12px] leading-snug text-snow/55">{HINT[tool]}</p>
           {tool === "circle" && draft.length === 2 && <div className="mt-2 rounded-lg bg-fg/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">Radius</span><div className="text-base font-semibold tabular">{fmtDist(circleRadius({ coords: draft }))}</div></div>}

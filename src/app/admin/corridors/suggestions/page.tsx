@@ -18,7 +18,7 @@ export default async function HotspotsPage() {
   const rows = await db.select().from(schema.hotspotSuggestions).orderBy(desc(schema.hotspotSuggestions.updatedAt)).limit(100);
   const open = rows.filter((r) => r.status === "suggested"), done = rows.filter((r) => r.status !== "suggested");
   return (
-    <AdminPage v={v} active="/admin/corridors" title="Hotspot suggestions" subtitle={`Statistical clusters of at least ${s.hotspotMinIncidents} incidents in the last ${s.hotspotDays} days (false alarms and signal-only alerts excluded), on a ${s.hotspotCellKm} km grid.`}
+    <AdminPage v={v} active="/admin/corridors" icon="Flame" title="Hotspot suggestions" subtitle={`Statistical clusters of at least ${s.hotspotMinIncidents} incidents in the last ${s.hotspotDays} days (false alarms and signal-only alerts excluded), on a ${s.hotspotCellKm} km grid.`}
       actions={<div className="flex gap-2"><Link href="/admin/corridors" className="btn btn-ghost btn-sm">Risk zones</Link>{on && <ActionForm action={refreshHotspotsAction} compact><button className="btn btn-ghost btn-sm">Recompute now</button></ActionForm>}</div>}>
       {!on && <Panel><p className="text-sm text-snow/60">Hotspot suggestions are switched off (or AI is off).</p></Panel>}
       <Panel title="Waiting for a decision" hint={`${open.length}`}>

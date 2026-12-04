@@ -18,7 +18,7 @@ export function Appearance() {
         {OPTS.map(({ id, label, hint, Icon }) => (
           <button key={id} type="button" role="radio" aria-checked={p.style === id} onClick={() => setMapStyle(id)}
             className={`sc-lift rounded-xl p-3 text-left ring-1 transition ${p.style === id ? "bg-mint/12 ring-mint/50" : "bg-fg/5 ring-line hover:bg-fg/10"}`}>
-            <span className={`sc-ico ${id === "dark" ? "tone-violet" : id === "light" ? "tone-amber" : "tone-sky"}`}><Icon /></span>
+            <span className="sc-ico" data-on={p.style === id ? "true" : undefined}><Icon /></span>
             <span className="mt-2 block text-sm font-semibold">{label}</span><span className="block text-[11px] text-snow/50">{hint}</span>
           </button>
         ))}

@@ -120,7 +120,7 @@ export function Copilot() {
       className={`sc-pop fixed z-[70] flex flex-col overflow-hidden rounded-2xl border border-line bg-panel/97 text-snow shadow-2xl backdrop-blur-md ${st.pinned ? "ring-2 ring-violet/40" : ""}`} style={style}
       onPointerMove={moveG} onPointerUp={endG} onPointerCancel={endG}>
       <header onPointerDown={start("move")} className={`flex select-none items-center gap-2 border-b border-line px-3 py-2 ${st.pinned || mobile ? "" : "cursor-grab active:cursor-grabbing"}`}>
-        <span className="sc-ico tone-violet"><Sparkles /></span>
+        <span className="sc-ico"><Sparkles /></span>
         <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">Assistant</h2><p className="truncate text-[10.5px] text-snow/45">{sessions.find((s) => s.id === st.sessionId)?.title ?? "New chat"}</p></div>
         <button onClick={() => setShowSessions((x) => !x)} className={`grid h-7 w-7 place-items-center rounded-lg hover:bg-fg/10 ${showSessions ? "bg-fg/10" : ""}`} aria-label="Chat history" title="Chats" data-testid="ai-sessions"><History className="h-3.5 w-3.5" /></button>
         <button onClick={newChat} className="grid h-7 w-7 place-items-center rounded-lg hover:bg-fg/10" aria-label="New chat" title="New chat" data-testid="ai-new"><Plus className="h-3.5 w-3.5" /></button>
@@ -144,7 +144,7 @@ export function Copilot() {
 
       {status && !status.on ? (
         <div className="grid flex-1 place-items-center p-6 text-center" data-testid="ai-off">
-          <div><span className="sc-ico sc-ico-lg tone-mute mx-auto mb-3"><Bot /></span><p className="text-sm font-semibold">The assistant is off</p><p className="mt-1 text-xs text-snow/55">{status.reason}</p></div>
+          <div><span className="sc-ico sc-ico-lg mx-auto mb-3"><Bot /></span><p className="text-sm font-semibold">The assistant is off</p><p className="mt-1 text-xs text-snow/55">{status.reason}</p></div>
         </div>
       ) : (
         <>

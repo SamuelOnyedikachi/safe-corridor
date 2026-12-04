@@ -27,7 +27,7 @@ export default async function DriverPage() {
         <div className="flex items-center gap-1.5">
           <MessagesButton enabled />
           <Link href="/account" className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2 text-xs hover:bg-fg/5" data-testid="account-link" title="My account (sign out is here)">
-            <span className="sc-ico tone-mint !h-7 !w-7"><UserRound className="h-3.5 w-3.5" /></span><span className="max-w-[120px] truncate font-semibold">{v.user.displayName}</span>
+            <span className="sc-ico !h-7 !w-7"><UserRound className="h-3.5 w-3.5" /></span><span className="max-w-[120px] truncate font-semibold">{v.user.displayName}</span>
           </Link>
         </div>
       </header>

@@ -1,4 +1,5 @@
 "use client";
+import { NavIcon } from "@/components/nav/Icon";
 import { useRef, useState, useTransition } from "react";
 import type { Map as MlMap } from "maplibre-gl";
 import MapView, { type LngLat } from "@/components/MapView";
@@ -75,7 +76,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
         {ok && <p className="mb-3 rounded-lg bg-mint/10 px-3 py-2 text-xs text-mint ring-1 ring-mint/30">{ok}</p>}
 
         {tab === "advisories" && (<>
-          <div className="mb-3 flex items-center justify-between"><h1 className="font-semibold">Live advisories</h1>{!advEdit && <button onClick={() => { setAdvEdit("new"); setAdv({ ...blankAdv }); api.current?.clear(); setOk(null); }} className="btn btn-safe !py-1.5 text-xs">New advisory</button>}</div>
+          <div className="mb-3 flex items-center justify-between"><h1 data-testid="page-heading" className="flex items-center gap-2 font-semibold"><NavIcon name="Siren" size="sm" />Live advisories</h1>{!advEdit && <button onClick={() => { setAdvEdit("new"); setAdv({ ...blankAdv }); api.current?.clear(); setOk(null); }} className="btn btn-safe !py-1.5 text-xs">New advisory</button>}</div>
           {advEdit ? (
             <div className="space-y-3 rounded-xl bg-night p-3 ring-1 ring-line">
               <p className="text-xs text-snow/60">Draw the affected road or area with the tools on the map. Every line, shape and marker in the drawing is saved with the advisory.</p>
@@ -117,7 +118,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
         </>)}
 
         {tab === "zones" && (<>
-          <div className="mb-3 flex items-center justify-between"><h1 className="font-semibold">Risk zones</h1>{canZones && !zoneEdit && <button onClick={() => { setZoneEdit("new"); setZone({ ...blankZone }); api.current?.clear(); setOk(null); }} className="btn btn-safe !py-1.5 text-xs">New zone</button>}</div>
+          <div className="mb-3 flex items-center justify-between"><h1 data-testid="page-heading" className="flex items-center gap-2 font-semibold"><NavIcon name="ShieldAlert" size="sm" />Risk zones</h1>{canZones && !zoneEdit && <button onClick={() => { setZoneEdit("new"); setZone({ ...blankZone }); api.current?.clear(); setOk(null); }} className="btn btn-safe !py-1.5 text-xs">New zone</button>}</div>
           <p className="mb-3 text-xs leading-relaxed text-snow/55">Standing zones with stricter alarms (silence and stop timers). Use live advisories for things that change by the hour.</p>
           {zoneEdit ? (
             <div className="space-y-3 rounded-xl bg-night p-3 ring-1 ring-line">

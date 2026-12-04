@@ -8,14 +8,16 @@ import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { AdminPage, Panel, Field, fmtWat, ROLE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { savePlatformSettings, saveCistechRead, saveVerification } from "../actions";
+import { savePlatformSettings, saveCistechRead, saveVerification, setSimulation } from "../actions";
+import { simulationStatus } from "@/lib/demo";
+import { SimulationSwitch } from "./SimulationSwitch";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Platform settings" };
 
 export default async function SettingsPage() {
   const v = await requireViewer((x) => x.isSuperAdmin, "/admin/settings");
-  const [s, saved, vs, pg, ts] = await Promise.all([getSettings(), db.select().from(schema.platformSettings).orderBy(desc(schema.platformSettings.updatedAt)), getVerificationSettings(), hasPostgis(), hasTimescale()]);
+  const [s, saved, vs, pg, ts, sim] = await Promise.all([getSettings(), db.select().from(schema.platformSettings).orderBy(desc(schema.platformSettings.updatedAt)), getVerificationSettings(), hasPostgis(), hasTimescale(), simulationStatus()]);
   const nin = ninProvider();
   const d = envDefaults();
   const over = new Map(saved.map((r) => [r.key, r]));
@@ -35,6 +37,9 @@ export default async function SettingsPage() {
   );
   return (
     <AdminPage v={v} active="/admin/settings" title="Platform settings" subtitle="Saved values override the server environment. Leave a box blank to go back to the default. Blank or invalid values never switch a safety rule off." actions={<a href="/admin/ai" className="btn btn-ghost btn-sm">AI assistance settings</a>}>
+      <Panel icon="Radio" title="Simulation" hint="Super admin only. Adds or removes simulated operators, vehicles and trips so the maps have activity to show.">
+        <SimulationSwitch status={sim} action={setSimulation} />
+      </Panel>
       <Panel title="CisTech manifest read" hint="Who: the super admin and the central 24/7 room. Operators always see their own manifests; agencies only during a handed-off incident.">
         <div data-testid="cistech-notice" className={`mb-3 rounded-lg p-3 text-sm ring-1 ${s.cistechManifestRead === "always" ? "bg-amber/10 text-amber ring-amber/40" : "bg-mint/10 text-mint ring-mint/30"}`}>
           {s.cistechManifestRead === "always"

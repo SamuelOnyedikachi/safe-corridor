@@ -66,6 +66,29 @@ export async function demoTenantIds(): Promise<string[]> {
 }
 export async function demoActive() { return (await demoTenantIds()).length > 0; }
 
+export type SimulationStatus = { on: boolean; operators: number; vehicles: number; tripsOnRoad: number };
+/** What the simulation is doing right now (walkthrough sample accounts are not part of it). */
+export async function simulationStatus(): Promise<SimulationStatus> {
+  const ids = await demoTenantIds();
+  if (!ids.length) return { on: false, operators: 0, vehicles: 0, tripsOnRoad: 0 };
+  const [veh] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
+  const [trips] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), inArray(schema.trips.status, ["boarding", "departed"])));
+  return { on: true, operators: ids.length, vehicles: veh?.n ?? 0, tripsOnRoad: trips?.n ?? 0 };
+}
+
+let switching = false;
+/** Turn the simulation on or off (idempotent). One change at a time; everything it touches is flagged is_demo. */
+export async function switchSimulation(on: boolean): Promise<{ changed: boolean; status: SimulationStatus; result: unknown }> {
+  if (switching) throw new Error("Another simulation change is running");
+  switching = true;
+  try {
+    const before = await simulationStatus();
+    if (before.on === on) return { changed: false, status: before, result: null };
+    const result = on ? await addDemo() : await removeDemo();
+    return { changed: true, status: await simulationStatus(), result };
+  } finally { switching = false; }
+}
+
 async function uniqueCodes(n: number): Promise<string[]> {
   const out = new Set<string>();
   while (out.size < n) out.add(tripCode());

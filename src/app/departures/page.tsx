@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { isCentral, tenantIdsWith } from "@/lib/permissions";
 import { StaffHeader } from "@/components/StaffHeader";
+import { PageHeading, StatCard } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DELAY_REASONS, departuresFor } from "@/lib/schedules";
@@ -47,10 +48,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
       <AutoRefresh seconds={big ? 20 : 30} />
       <main id="departures-board" data-k="Departures board" className={`mx-auto ${big ? "max-w-none px-8 py-6" : "max-w-6xl px-4 py-6"}`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className={`${big ? "text-4xl" : "text-2xl"} font-semibold`}>Departures</h1>
-            <p className="text-sm text-snow/55">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" }).format(new Date(now))} · updated {hm(new Date(now))} WAT</p>
-          </div>
+          <PageHeading size={big ? "xl" : "md"} icon="CalendarClock" title="Departures" subtitle={`${new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" }).format(new Date(now))} · updated ${hm(new Date(now))} WAT`} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <form className="flex gap-2">
               {show !== "upcoming" && <input type="hidden" name="show" value={show} />}{tv && <input type="hidden" name="tv" value={tv} />}
@@ -62,8 +60,8 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          {[["Still to leave", counts.upcoming, "text-snow"], ["Delayed", counts.delayed, counts.delayed ? "text-amber" : "text-snow"], ["Departed", counts.departed, "text-mint"], ["Cancelled", counts.cancelled, counts.cancelled ? "text-[#FF8A8E]" : "text-snow"]].map(([l, n, c]) => (
-            <div key={l as string} className="sc-panel !p-3 min-w-28"><div className={`text-xl font-semibold tabular ${c}`}>{n}</div><div className="text-xs text-snow/50">{l}</div></div>
+          {([["Still to leave", counts.upcoming, "text-snow", "Hourglass"], ["Delayed", counts.delayed, counts.delayed ? "text-amber" : "text-snow", "Timer"], ["Departed", counts.departed, "text-mint", "Bus"], ["Cancelled", counts.cancelled, counts.cancelled ? "text-[#FF8A8E]" : "text-snow", "CircleCheck"]] as const).map(([l, n, c, ic]) => (
+            <div key={l} className="min-w-36"><StatCard compact icon={ic} label={l} value={n} tone={c} /></div>
           ))}
         </div>
         <div className="sc-panel mt-4 overflow-x-auto !p-0">

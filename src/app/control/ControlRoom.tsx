@@ -157,7 +157,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           ))}
         </div>}
         {widgets.ready && !widgets.closed.includes("legend") && (
-          <div data-sc-avoid="legend" className="sc-fade absolute bottom-14 left-3 z-10 hidden rounded-xl bg-night/90 px-3 py-2 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block" data-testid="control-legend">
+          <div data-sc-avoid="legend" data-sc-widget className="sc-fade absolute bottom-14 left-3 z-10 hidden rounded-xl bg-night/90 px-3 py-2 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block" data-testid="control-legend">
             <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b><button onClick={() => widgets.close("legend")} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button></div>
             {Object.entries(CONTROL_STATES).map(([k, l]) => <div key={k} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${STATE_DOT[k]}`} />{l}</div>)}
             <div className="mt-1 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-alert ring-2 ring-alert/30" />Incident</div>

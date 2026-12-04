@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canSeeDashboard } from "@/lib/permissions";
-import { AdminPage, Panel, Badge } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge, StatCard } from "@/components/admin/ui";
 import { periodOf, tripReport, alarmReport, reportScope as scopeOf } from "@/lib/reports";
 import { complianceReport } from "@/lib/compliance";
 import { ZONE_LABEL, ZONES } from "@/lib/zones";
@@ -35,14 +35,14 @@ export default async function DashboardPage() {
     <AdminPage v={v} active="/dashboard" title="Operations dashboard" subtitle={`${today} · Africa/Lagos`} wide
       actions={<div className="flex gap-2"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link><Link href="/reports" className="btn btn-ghost btn-sm">Reports</Link></div>}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi label="Active trips" value={active} href="/control" />
-        <Kpi label="Open alerts" value={open} href="/control" tone={open ? "text-amber" : ""} />
-        <Kpi label="Departures today" value={trips.trips} hint={`${trips.departed} left · ${trips.onTime} on time`} />
-        <Kpi label="On-time today" value={trips.departed ? `${Math.round((trips.onTime / trips.departed) * 100)}%` : "—"} />
-        <Kpi label="Compliance" value={`${comp.score}%`} hint={comp.flags.length ? `${comp.flags.length} flag(s)` : "All clear"} tone={comp.score < 80 ? "text-amber" : "text-mint"} />
+        <Kpi icon="Activity" label="Active trips" value={active} href="/control" />
+        <Kpi icon="Siren" label="Open alerts" value={open} href="/control" tone={open ? "text-amber" : ""} />
+        <Kpi icon="CalendarClock" label="Departures today" value={trips.trips} hint={`${trips.departed} left · ${trips.onTime} on time`} />
+        <Kpi icon="Timer" label="On-time today" value={trips.departed ? `${Math.round((trips.onTime / trips.departed) * 100)}%` : "—"} />
+        <Kpi icon="ShieldCheck" label="Compliance" value={`${comp.score}%`} hint={comp.flags.length ? `${comp.flags.length} flag(s)` : "All clear"} tone={comp.score < 80 ? "text-amber" : "text-mint"} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Today" hint="This Lagos day">
+        <Panel icon="Clock" title="Today" hint="This Lagos day">
           <ul className="space-y-1 text-sm">
             <li className="flex justify-between"><span>Passengers boarded</span><span className="tabular">{trips.passengers}</span></li>
             <li className="flex justify-between"><span>Revenue recorded</span><span className="tabular">{formatNaira(trips.revenueKobo)}</span></li>
@@ -50,7 +50,7 @@ export default async function DashboardPage() {
             <li className="flex justify-between"><span>This month's trips</span><span className="tabular">{monthTrips.trips}</span></li>
           </ul>
         </Panel>
-        <Panel title="Parks by zone">
+        <Panel icon="MapPinned" title="Parks by zone">
           <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             {ZONES.map((z) => (
               <li key={z} className="rounded-lg bg-fg/5 p-3"><div className="text-lg font-semibold tabular">{zoneMap.get(z) ?? 0}</div><div className="text-xs text-snow/50">{ZONE_LABEL[z]}</div></li>
@@ -58,7 +58,7 @@ export default async function DashboardPage() {
           </ul>
         </Panel>
       </div>
-      <Panel title="Compliance flags" hint="Expired documents and unverified NIN" right={<Link href="/reports" className="text-xs text-mint">Full report</Link>}>
+      <Panel icon="ShieldCheck" title="Compliance flags" hint="Expired documents and unverified NIN" right={<Link href="/reports" className="text-xs text-mint">Full report</Link>}>
         {comp.flags.length === 0 ? <p className="text-sm text-snow/50">Nothing flagged.</p> : (
           <ul className="space-y-1 text-sm">{comp.flags.slice(0, 12).map((f, i) => (
             <li key={i} className="flex flex-wrap gap-2"><Badge tone="warn">{f.kind}</Badge><span>{f.subject}</span><span className="text-snow/50">{f.operator} · {f.detail}</span></li>
@@ -69,7 +69,7 @@ export default async function DashboardPage() {
   );
 }
 
-function Kpi({ label, value, hint, href, tone = "" }: { label: string; value: string | number; hint?: string; href?: string; tone?: string }) {
-  const inner = <div className="sc-panel !p-4"><div className={`text-2xl font-semibold tabular ${tone}`}>{value}</div><div className="mt-0.5 text-sm text-snow/70">{label}</div>{hint && <div className="text-xs text-snow/40">{hint}</div>}</div>;
+function Kpi({ icon, label, value, hint, href, tone = "" }: { icon: string; label: string; value: string | number; hint?: string; href?: string; tone?: string }) {
+  const inner = <StatCard icon={icon} label={label} value={value} hint={hint} tone={tone} />;
   return href ? <Link href={href}>{inner}</Link> : inner;
 }

@@ -2,7 +2,7 @@ import { and, asc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canSeeReports } from "@/lib/permissions";
-import { AdminPage, Panel, Empty, Badge } from "@/components/admin/ui";
+import { AdminPage, Panel, Empty, Badge, StatCard, CardHeader } from "@/components/admin/ui";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import type { Trigger } from "@/lib/rules";
 import { addDays, lagosDate } from "@/lib/schedules";
@@ -16,8 +16,10 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "�
 const secs = (s: number | null) => (s == null ? "—" : s < 90 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
 const mins = (m: number | null) => (m == null ? "—" : `${Math.round(m)} min`);
 
+const KPI_ICONS: [RegExp, string][] = [[/revenue/i, "Banknote"], [/passengers boarded/i, "Users"], [/scheduled/i, "CalendarRange"], [/departed/i, "Bus"], [/on-time/i, "Timer"], [/delay/i, "Hourglass"], [/cancel/i, "CircleCheck"],
+  [/false-alarm/i, "Scale"], [/acknowledge|ack/i, "Clock"], [/escalat/i, "Siren"], [/alarm/i, "Siren"], [/score/i, "ShieldCheck"], [/insurance|roadworth|licence/i, "FileText"], [/nin/i, "Fingerprint"]];
 function Kpi({ label, value, hint, tone = "" }: { label: string; value: string | number; hint?: string; tone?: string }) {
-  return <div className="sc-panel !p-4"><div className={`text-2xl font-semibold tabular ${tone}`}>{value}</div><div className="mt-0.5 text-sm text-snow/70">{label}</div>{hint && <div className="mt-1 text-xs text-snow/40">{hint}</div>}</div>;
+  return <StatCard icon={KPI_ICONS.find(([re]) => re.test(label))?.[1] ?? "Gauge"} label={label} value={value} hint={hint} tone={tone} />;
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; operator?: string; range?: string }> }) {
@@ -52,7 +54,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <button className="btn btn-ghost btn-sm">Apply</button>
       </form>
 
-      <h2 className="mb-2 text-sm font-semibold text-snow/70">Trips</h2>
+      <div className=""><CardHeader icon="Activity" title="Trips" /></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Trips scheduled" value={trips.trips} hint={`${trips.fromSchedules} from recurring schedules`} />
         <Kpi label="Departed" value={trips.departed} hint={`${trips.arrived} arrived`} />
@@ -78,7 +80,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         )}
       </Panel>
 
-      <h2 className="mb-2 mt-6 text-sm font-semibold text-snow/70">Alarms</h2>
+      <div className="mt-6"><CardHeader icon="Siren" title="Alarms" /></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Alarms" value={alarms.alarms} hint={`${alarms.confirmed} confirmed emergencies`} />
         <Kpi label="False-alarm rate" value={alarms.falseAlarmRate == null ? "—" : `${Math.round(alarms.falseAlarmRate * 100)}%`} hint={`${alarms.falseAlarms} of ${alarms.decided} decided`} />
@@ -113,7 +115,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             ))}</tbody></table></div>
         )}
       </Panel>
-      <h2 className="mb-2 mt-6 text-sm font-semibold text-snow/70">Revenue by payment method</h2>
+      <div className="mt-6"><CardHeader icon="Banknote" title="Revenue by payment method" /></div>
       <Panel>
         {pay.length === 0 ? <Empty>No fares recorded in this period.</Empty> : (
           <ul className="space-y-1 text-sm">{pay.map((r) => (
@@ -121,7 +123,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ))}</ul>
         )}
       </Panel>
-      <h2 className="mb-2 mt-6 text-sm font-semibold text-snow/70">Compliance</h2>
+      <div className="mt-6"><CardHeader icon="ShieldCheck" title="Compliance" /></div>
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Kpi label="Score" value={`${comp.score}%`} tone={comp.score < 80 ? "text-amber" : "text-mint"} hint={`${comp.vehicles} vehicles · ${comp.drivers} drivers`} />
         <Kpi label="Expired insurance" value={comp.expiredInsurance} tone={comp.expiredInsurance ? "text-amber" : ""} />

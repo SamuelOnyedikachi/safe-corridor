@@ -11,6 +11,8 @@ import { audit } from "@/lib/audit";
 import { normalizeNgPhone } from "@/lib/phone";
 import { drawRolesOr, LIMITS, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
 import { ninProviderConfigured } from "@/lib/verification";
+import { switchSimulation } from "@/lib/demo";
+import { invalidateFeed } from "@/lib/liveMap";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
 const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
@@ -317,4 +319,25 @@ export async function saveAgencyProfile(id: string, _: ActionResult, fd: FormDat
   await audit(v.user.id, "agency_feed_update", "tenant", id, `${kind || "none"} [${states.join(", ")}]`, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);
   return { ok: "Saved." };
+}
+
+/** Simulation On/Off (super admin only). Needs an explicit confirmation; audited; the live map and control room pick it up at once. */
+export async function setSimulation(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change the simulation.");
+  const state = String(fd.get("state") ?? "");
+  if (state !== "on" && state !== "off") return fail("Choose On or Off.");
+  if (String(fd.get("confirm") ?? "") !== "yes") return fail("Confirm the change first.");
+  try {
+    const r = await switchSimulation(state === "on");
+    if (r.changed) await audit(v.user.id, state === "on" ? "demo_add" : "demo_remove", "demo", null, JSON.stringify(r.result), await clientIp());
+    invalidateFeed();
+    revalidatePath("/admin/settings");
+    if (!r.changed) return { ok: `The simulation was already ${state === "on" ? "On" : "Off"}.`, at: Date.now() };
+    return { ok: state === "on" ? `Simulation is On: ${r.status.tripsOnRoad} simulated trips are now on the road.` : "Simulation is Off: simulated operators, vehicles and trips were removed.", at: Date.now() };
+  } catch (e) {
+    if (e instanceof Error && /Another simulation/.test(e.message)) return fail("Another simulation change is still running. Try again in a moment.");
+    console.error("[simulation]", e);
+    return fail("The simulation could not be changed. See the server logs.");
+  }
 }

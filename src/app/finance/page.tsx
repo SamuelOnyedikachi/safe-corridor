@@ -5,7 +5,7 @@ import { ledgerTotals, statements } from "@/lib/settlement";
 import { formatNaira } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { providerName, providerProblems } from "@/lib/payments";
-import { AdminPage, Panel, Badge } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge, StatCard } from "@/components/admin/ui";
 import { addDays, lagosDate } from "@/lib/schedules";
 import { RunForm } from "./RunForm";
 import { isFinance } from "@/lib/permissions";
@@ -30,8 +30,8 @@ export default async function FinancePage() {
     <AdminPage v={v} active="/finance" title="Finance" subtitle={`Platform fee ${(s.feeBps / 100).toFixed(2)}% per fare · payments via ${providerName()}${scope ? " · your organisation only" : ""}`}
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
       <div className="grid gap-3 sm:grid-cols-4">
-        {([["Fares recorded", String(tot.fares)], ["Gross fares", formatNaira(tot.gross)], ["Platform fees", formatNaira(tot.fee)], ["Fees not yet settled", formatNaira(tot.pending)]] as const).map(([l, n]) => (
-          <div key={l} className="sc-panel p-4"><p className="text-xs text-snow/50">{l}</p><p className="mt-1 text-xl font-semibold tabular">{n}</p></div>
+        {([["Fares recorded", String(tot.fares), "Receipt"], ["Gross fares", formatNaira(tot.gross), "Banknote"], ["Platform fees", formatNaira(tot.fee), "Scale"], ["Fees not yet settled", formatNaira(tot.pending), "Hourglass"]] as const).map(([l, n, ic]) => (
+          <StatCard key={l} icon={ic} label={l} value={n} />
         ))}
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}

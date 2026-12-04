@@ -23,7 +23,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const on = await aiOn("triage");
   const rows = await reportsFor(v, all ? "all" : "new");
   return (
-    <AdminPage v={v} active="/control" title="Field reports" subtitle="From the driver and passenger apps. Nothing here raises an alert until you log it."
+    <AdminPage v={v} active="/control" icon="Inbox" title="Field reports" subtitle="From the driver and passenger apps. Nothing here raises an alert until you log it."
       actions={<div className="flex gap-2 text-sm"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link><Link href={all ? "/control/reports" : "/control/reports?all=1"} className="btn btn-ghost btn-sm">{all ? "New only" : "Show handled too"}</Link></div>}>
       {!on && <Panel><p className="text-sm text-snow/60">Report triage is switched off. Existing reports are still listed.</p></Panel>}
       <Panel title={all ? "All reports" : "New reports"} hint={`${rows.length}`}>

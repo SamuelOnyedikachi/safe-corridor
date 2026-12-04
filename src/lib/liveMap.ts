@@ -6,6 +6,7 @@ import { scopeFor } from "./live";
 import { distanceToPath, pathLengthM, pointAlong, simplify, type LngLat } from "./geo";
 import { nearestTown } from "./towns";
 import { getSettings } from "./settings";
+import { demoActive } from "./demo";
 import { activeAdvisories, ADVISORY_KINDS, isAdvisoryKind, publicAdvisory } from "./advisories";
 
 /**
@@ -115,8 +116,9 @@ async function buildModel(now = new Date()): Promise<Model> {
   const midnight = lagosMidnight(now);
   const [{ n: tripsToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(sql`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt}) >= ${midnight.toISOString()} and ${schema.trips.status} <> 'cancelled'`);
   const [{ n: arrivedToday }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(and(eq(schema.trips.status, "arrived"), gt(schema.trips.arrivedAt, midnight)));
-  const [demo] = await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.isDemo, true)).limit(1);
-  return { at: now.getTime(), trips, incidentTrips, corridors, road, parks, tripsToday, arrivedToday, demo: !!demo, delayMin };
+  // The walkthrough sample accounts (sc-demo-*) are also is_demo but are not the simulation: only simulation tenants count here.
+  const demo = await demoActive();
+  return { at: now.getTime(), trips, incidentTrips, corridors, road, parks, tripsToday, arrivedToday, demo, delayMin };
 }
 
 let cached: { at: number; p: Promise<Model> } | null = null;
@@ -129,6 +131,8 @@ function model(): Promise<Model> {
   return cached.p;
 }
 export function invalidateFeed() { cached = null; }
+/** The cached feed model (exported for tests). */
+export const liveModel = model;
 
 /** "LSR-412-XA" → "LSR-•••-XA": enough to recognise a vehicle you know, not enough to track a stranger's. */
 export function maskPlate(p: string) {

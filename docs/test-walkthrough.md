@@ -23,7 +23,7 @@ set up an authenticator app at first sign-in.
 
 | Email | Role | Use it for |
 |---|---|---|
-| `superadmin.sc@collab.name.ng` | Super admin (platform), Adaeze Okonkwo | Platform settings, CisTech read mode, verification steps, staff, Simulation switch, live-map drawing roles |
+| `superadmin.sc@collab.name.ng` | Super admin (platform), Adaeze Okonkwo | Platform settings, CisTech read mode, verification steps, staff, Simulation switch (Platform settings), live-map drawing roles |
 | `central.sc@collab.name.ng` | Central 24/7 room, Ibrahim Musa | Control room for all operators; Onitsha Express Shuttle's alarms |
 | `corridor.sc@collab.name.ng` | Corridor admin, Funmilayo Adeyemi | Risk corridors and advisories |
 | `finance.sc@collab.name.ng` | Finance, Chukwuemeka Eze | Fee ledger, daily settlement, statements CSV |
@@ -51,8 +51,10 @@ on parks, routes, vehicles and trips), never by display name. Rows made by older
 "Garrison Park (demo)", `DEMO-101-SC`, `SC-DEMO-1234`) are adopted inside the sample organisations and renamed in place;
 nothing outside those organisations is touched.
 
-The live-map **Simulation** switch (super admin, bottom bar of the live map; it used to read "Demo on") adds a separate set
-of moving operators, simulated risk zones, landmarks and advisories (marked "Simulated") and removes them again.
+The **Simulation** switch (super admin only: **Admin → Platform settings → Simulation**; it used to be a "Demo on" button on the live map)
+has explicit **On** and **Off** buttons, a status line (operators, vehicles and trips on the road) and a confirmation step. On adds a
+separate set of moving operators, simulated risk zones, landmarks and advisories (marked "Simulated"); Off removes them again. The sample
+accounts above are not part of it and are never removed by it. The change shows on the live map and in the control room within seconds.
 
 The role apps are installable PWAs and are not linked from the homepage: open the link on a phone and use **Add to home screen**.
 

@@ -705,7 +705,7 @@
    "anchor": null,
    "title": "Platform settings",
    "page": "Platform settings",
-   "text": "Platform settings · CisTech manifest read · Passenger verification · Proximity alerts · Bookings and settlement · Public map · Drawing tools on the live map · Alarm escalation ladder · SMS · Data retention and security"
+   "text": "Platform settings · Simulation · CisTech manifest read · Passenger verification · Proximity alerts · Bookings and settlement · Public map · Drawing tools on the live map · Alarm escalation ladder · SMS · Data retention and security"
   },
   {
    "id": "page:/admin/staff",
@@ -921,9 +921,9 @@
    "kind": "page",
    "route": "/departures",
    "anchor": null,
-   "title": "Departures",
-   "page": "Departures",
-   "text": "Departures · Departures board"
+   "title": "/departures",
+   "page": "/departures",
+   "text": "/departures · Departures board"
   },
   {
    "id": "page:/driver",
@@ -1803,6 +1803,15 @@
    "text": "Public map · Platform settings"
   },
   {
+   "id": "section:/admin/settings#simulation",
+   "kind": "section",
+   "route": "/admin/settings",
+   "anchor": "simulation",
+   "title": "Simulation",
+   "page": "Platform settings",
+   "text": "Simulation · Platform settings"
+  },
+  {
    "id": "section:/admin/settings#sms",
    "kind": "section",
    "route": "/admin/settings",
@@ -2132,8 +2141,8 @@
    "route": "/departures",
    "anchor": "departures-board",
    "title": "Departures board",
-   "page": "Departures",
-   "text": "Departures board · Departures · park · minutes · reason · Details (optional) · vehicle id",
+   "page": "/departures",
+   "text": "Departures board · /departures · park · minutes · reason · Details (optional) · vehicle id",
    "fields": [
     {
      "name": "park",

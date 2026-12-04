@@ -28,7 +28,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const mustChange = u.mustChangePassword;
   const required = (await getSettings()).require2fa && needs2fa(v);
   return (
-    <AdminPage v={v} title="My account" actions={
+    <AdminPage v={v} active="/account" title="My account" actions={
       <form id="sign-out" data-k="Sign out" action={logout}><button className="btn btn-ghost btn-sm" data-testid="sign-out"><LogOut className="h-4 w-4" />Sign out</button></form>
     } subtitle={<>@{u.username} · {v.isSuperAdmin ? "Super admin" : v.memberships.map((m) => `${ROLE_LABEL[m.role]} at ${m.tenantName}`).join(" · ") || "No roles"}</>}>
       {force === "2fa" && !u.totpEnabledAt && !mustChange && (
