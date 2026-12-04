@@ -64,10 +64,10 @@ services:
       # AI (docs/ai.md). off (default) | replicate | mock (tests/demo only). Suggestions only; manual forms always work.
       AI_PROVIDER: ${AI_PROVIDER:-off}
       REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:-}
-      AI_VISION_MODEL: ${AI_VISION_MODEL:-}
-      AI_TEXT_MODEL: ${AI_TEXT_MODEL:-}
-      AI_EMBED_MODEL: ${AI_EMBED_MODEL:-}
-      AI_ASR_MODEL: ${AI_ASR_MODEL:-}
+      AI_VISION_MODEL: ${AI_VISION_MODEL:-qwen/qwen3-7-plus}
+      AI_TEXT_MODEL: ${AI_TEXT_MODEL:-qwen/qwen3-7-plus}
+      AI_EMBED_MODEL: ${AI_EMBED_MODEL:-ibm-granite/granite-embedding-278m-multilingual}
+      AI_ASR_MODEL: ${AI_ASR_MODEL:-openai/whisper}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
       AI_COST_TABLE: ${AI_COST_TABLE:-}
       DISABLE_PGVECTOR: ${DISABLE_PGVECTOR:-}
