@@ -40,7 +40,7 @@ export function Scanner({ action, label }: { action: (raw: string) => Promise<R>
   return (
     <div className="space-y-3" data-testid="scanner">
       {camera === "on" ? (
-        <div className="overflow-hidden rounded-2xl bg-black ring-1 ring-white/10"><video ref={video} muted playsInline className="aspect-square w-full object-cover" /></div>
+        <div className="overflow-hidden rounded-2xl bg-black ring-1 ring-fg/10"><video ref={video} muted playsInline className="aspect-square w-full object-cover" /></div>
       ) : (
         <button onClick={() => setCamera("on")} className="btn btn-mint w-full">{label} with camera</button>
       )}

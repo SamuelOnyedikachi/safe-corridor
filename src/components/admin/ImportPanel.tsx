@@ -29,7 +29,7 @@ export function ImportPanel({ kind, tenantId }: { kind: ImportKind; tenantId?: s
       <p className="text-sm text-snow/60">{t.note}</p>
       <div className="flex flex-wrap items-center gap-2">
         <a href={`/api/admin/import?kind=${kind}&template=1`} className="btn btn-ghost btn-sm">Download CSV template</a>
-        <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} className="text-sm file:mr-2 file:rounded-md file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-snow" />
+        <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} className="text-sm file:mr-2 file:rounded-md file:border-0 file:bg-fg/10 file:px-3 file:py-1 file:text-snow" />
         <button type="button" className="btn btn-ghost btn-sm" disabled={pending || !file} onClick={() => post(false)}>Preview</button>
       </div>
       {error && <p className="text-sm text-alert">{error}</p>}

@@ -38,7 +38,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       <AppShell extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
         {trips.length === 0 && <Empty>No departures open for online booking right now.</Empty>}
         {trips.map((t) => (
-          <Link key={t.id} href={`/book/${t.id}`} className="block rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
+          <Link key={t.id} href={`/book/${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10">
             <div className="flex justify-between"><b>{t.origin} → {t.destination}</b><span className="tabular">{formatNaira(t.fareKobo)}</span></div>
             <p className="text-xs text-snow/50">{when(t.scheduledAt)} WAT · {t.operator} · {t.free} seats free</p>
           </Link>
@@ -50,7 +50,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="sos" title="Emergency">
         {live.length === 0 ? <Empty>SOS is available while you are on a trip that has departed. In an emergency call 112.</Empty> : live.map(({ p, t, r }) => (
-          <Card key={p.id}><p className="mb-3 text-sm text-snow/70">{t.code} · {r.origin} → {r.destination} · seat {p.seatNo}</p><div className="rounded-xl bg-paper p-3 text-ink"><Sos pid={p.id} t={ticketToken(p.id)} live /></div></Card>
+          <Card key={p.id}><p className="mb-3 text-sm text-snow/70">{t.code} · {r.origin} → {r.destination} · seat {p.seatNo}</p><div className="rounded-xl bg-night p-3 text-snow"><Sos pid={p.id} t={ticketToken(p.id)} live /></div></Card>
         ))}
         <Card><p className="text-sm">Emergency <b>112</b> · FRSC <b>122</b></p></Card>
       </AppShell>
@@ -81,9 +81,9 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       {ai.ticketSnap && <Link href="/my-travels" className="block rounded-2xl bg-amber/10 p-4 text-sm ring-1 ring-amber/30" data-ai="snap-link"><b>✦ Snap a paper ticket</b><span className="block text-xs text-snow/60">Travelling with a park that did not register you? Photograph the ticket and we fill the form for you to check.</span></Link>}
       {phoneHash && tickets.length === 0 && <Empty>No tickets in the last two weeks. Book a seat, or ask the clerk to add you with this phone number.</Empty>}
       {tickets.map(({ p, t, r, op }) => (
-        <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="block overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/10" data-testid="pax-ticket">
+        <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="block overflow-hidden rounded-2xl bg-fg/[0.04] ring-1 ring-fg/10" data-testid="pax-ticket">
           <div className="flex items-center justify-between p-4"><div><p className="text-xs text-snow/50">{op}</p><b className="tabular">{t.code}</b><p className="text-sm">{r.origin} → {r.destination}</p></div><div className="text-right"><p className="text-xs text-snow/50">Seat</p><p className="text-2xl font-semibold tabular">{p.seatNo}</p></div></div>
-          <p className="border-t border-white/5 px-4 py-2 text-xs text-snow/55">{when(t.scheduledAt)} WAT · <span className="capitalize">{t.status}</span>{p.boardedAt ? " · boarded" : ""}{p.disembarkedAt ? " · arrived" : ""}</p>
+          <p className="border-t border-fg/5 px-4 py-2 text-xs text-snow/55">{when(t.scheduledAt)} WAT · <span className="capitalize">{t.status}</span>{p.boardedAt ? " · boarded" : ""}{p.disembarkedAt ? " · arrived" : ""}</p>
         </Link>
       ))}
     </AppShell>

@@ -41,7 +41,7 @@ export default async function SchedulesPage() {
     <Field label="Park (optional)"><select name="parkId" defaultValue={s?.parkId ?? ""} className="dark-field"><option value="">None</option>{parks.map((p) => <option key={p.id} value={p.id}>{pre(p.tenantId)}{p.name}</option>)}</select></Field>
     <fieldset className="sm:col-span-3"><legend className="mb-1 text-xs text-snow/55">Runs on</legend>
       <div className="flex flex-wrap gap-1.5">{DAY_NAMES.map((d, i) => (
-        <label key={d} className="flex cursor-pointer items-center gap-1.5 rounded-md bg-white/5 px-2.5 py-1.5 text-sm ring-1 ring-line has-[:checked]:bg-mint/15 has-[:checked]:text-mint has-[:checked]:ring-mint/40">
+        <label key={d} className="flex cursor-pointer items-center gap-1.5 rounded-md bg-fg/5 px-2.5 py-1.5 text-sm ring-1 ring-line has-[:checked]:bg-mint/15 has-[:checked]:text-mint has-[:checked]:ring-mint/40">
           <input type="checkbox" name="days" value={i + 1} defaultChecked={s ? s.days.includes(String(i + 1)) : i < 6} className="sr-only" />{d}</label>))}</div>
     </fieldset>
     <Field label="From"><input name="validFrom" type="date" defaultValue={s?.validFrom ?? today} className="dark-field" /></Field>

@@ -19,7 +19,7 @@ const HINT = {
 function Row({ p }: { p: DupPair }) {
   const act = duplicateAction.bind(null, p.entity, p.aId, p.bId);
   return (
-    <li className="rounded-lg bg-black/20 p-3 text-sm" data-ai="dup-row">
+    <li className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="dup-row">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={p.score >= 90 ? "bad" : "warn"}>{p.score}%</Badge>
         <b>{p.a}</b><span className="text-snow/40">and</span><b>{p.b}</b>

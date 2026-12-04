@@ -25,6 +25,7 @@ const { isStaff } = await import("./src/lib/permissions");
 const { liveSnapshot } = await import("./src/lib/live");
 const { onLive } = await import("./src/lib/bus");
 const { redisConfigured } = await import("./src/lib/redis");
+const { canUseMessages, unreadFor } = await import("./src/lib/messages");
 
 function cookieToken(req: IncomingMessage) {
   const c = req.headers.cookie ?? "";
@@ -56,6 +57,13 @@ const upgradeNext = (app as unknown as { getUpgradeHandler?: () => (req: Incomin
 
 server.on("upgrade", async (req, socket, head) => {
   const pathname = new URL(req.url ?? "/", "http://local").pathname;
+  if (pathname === "/ws/messages") {
+    const mv = await messagesViewer(req).catch(() => null);
+    if (!mv) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
+    if ((perUser.get(mv.user.id) ?? 0) >= MAX_PER_USER * 2) { socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => serveMessages(ws, mv, req));
+    return;
+  }
   if (pathname !== "/ws/live") { if (upgradeNext) return upgradeNext(req, socket, head); socket.destroy(); return; }
   const v = await wsViewer(req).catch(() => null);
   if (!v) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
@@ -93,4 +101,42 @@ async function serve(ws: WebSocket, v: Viewer, req: IncomingMessage) {
   push();
 }
 
-server.listen(port, host, () => console.log(`[server] http://${host}:${port}  ws:/ws/live  redis=${redisConfigured() ? "on" : "off"}`));
+/** Messages badge feed: same origin rules as /ws/live, but drivers may connect too (they have an inbox). */
+async function messagesViewer(req: IncomingMessage): Promise<Viewer | null> {
+  const bearer = bearerFrom(req.headers.authorization);
+  let token = bearer;
+  if (!token) {
+    const origin = req.headers.origin;
+    const hostHdr = req.headers["x-forwarded-host"] ?? req.headers.host;
+    if (origin) { try { if (new URL(origin).host !== String(hostHdr).split(",")[0].trim()) return null; } catch { return null; } }
+    token = cookieToken(req);
+  }
+  const v = await activeOnly(await viewerFromToken(token));
+  return v && canUseMessages(v) ? v : null;
+}
+
+async function serveMessages(ws: WebSocket, v: Viewer, req: IncomingMessage) {
+  perUser.set(v.user.id, (perUser.get(v.user.id) ?? 0) + 1);
+  const me = v.user.id;
+  const send = (o: unknown) => { try { ws.send(JSON.stringify(o)); } catch { /* gone */ } };
+  const off = await onLive(async (e) => {
+    if (e.kind !== "message") return;
+    const to = Array.isArray(e.to) ? (e.to as string[]) : [];
+    if (!to.includes(me) && e.from !== me) return;
+    send({ type: "message", incoming: to.includes(me) && e.from !== me, threadId: e.threadId ?? null, unread: await unreadFor(me) });
+  });
+  const recheck = setInterval(async () => {
+    const t = bearerFrom(req.headers.authorization) ?? cookieToken(req);
+    const still = await activeOnly(await viewerFromToken(t)).catch(() => null);
+    if (!still) ws.close(4401, "session ended");
+  }, 60_000);
+  const ping = setInterval(() => { try { ws.ping(); } catch { /* ignore */ } }, 25_000);
+  ws.on("close", () => {
+    off(); clearInterval(recheck); clearInterval(ping);
+    const n = (perUser.get(me) ?? 1) - 1; if (n <= 0) perUser.delete(me); else perUser.set(me, n);
+  });
+  ws.on("message", () => { /* one-way feed */ });
+  send({ type: "unread", unread: await unreadFor(me) });
+}
+
+server.listen(port, host, () => console.log(`[server] http://${host}:${port}  ws:/ws/live,/ws/messages  redis=${redisConfigured() ? "on" : "off"}`));

@@ -26,7 +26,7 @@ export default async function BookTrip({ params }: { params: Promise<{ tripId: s
       <Logo />
       <section className="card p-5">
         <h1 className="text-lg font-semibold">{x.r.origin} → {x.r.destination}</h1>
-        <p className="mt-1 text-sm text-ink/60">{when} WAT · {x.op} · {x.v.seats} seats · fare {formatNaira(fare)}</p>
+        <p className="mt-1 text-sm text-snow/60">{when} WAT · {x.op} · {x.v.seats} seats · fare {formatNaira(fare)}</p>
         {!open || !fare ? <p className="mt-4 text-sm text-alert">This trip is not open for online booking. Buy at the park.</p> : (
           <div className="mt-4"><BookForm tripId={tripId} seats={x.v.seats} taken={taken} holdMinutes={s.holdMinutes} /></div>
         )}

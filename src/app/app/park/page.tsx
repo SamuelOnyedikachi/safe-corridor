@@ -44,11 +44,11 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
       <AutoRefresh seconds={20} />
       {trips.length === 0 && <Empty>No vehicles on the way to your park.</Empty>}
       {trips.map(({ t, r, plate, op, n, out }) => (
-        <div key={t.id} className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" data-testid="park-trip">
+        <div key={t.id} className="rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="park-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "arrived" ? "bg-safe/20 text-safe" : "bg-amber/20 text-amber"}`}>{t.status === "departed" ? `on the way · ${Math.round((t.progress ?? 0) * 100)}%` : `arrived ${hhmm(t.arrivedAt)}`}</span></div>
           <p className="mt-1 text-sm">{r.origin} → {r.destination}</p>
           <p className="text-xs text-snow/50">{plate} · {op} · {t.arrivedBy === "geofence" ? "arrival detected at the park gate" : t.arrivedBy === "staff" ? "arrival marked by staff" : ""}</p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded bg-white/10"><div className="h-full bg-safe" style={{ width: `${n ? Math.round((out / n) * 100) : 0}%` }} /></div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded bg-fg/10"><div className="h-full bg-safe" style={{ width: `${n ? Math.round((out / n) * 100) : 0}%` }} /></div>
           <p className="mt-1 text-xs text-snow/55">{out}/{n} passengers scanned out</p>
           {t.status === "departed" && <form action={parkArrive.bind(null, t.id)} className="mt-2"><button className="btn btn-mint w-full">Mark arrived</button></form>}
         </div>

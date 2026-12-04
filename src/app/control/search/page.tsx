@@ -8,7 +8,7 @@ import { searchIncidents } from "@/lib/ai/search";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ask the control room" };
 
-const EXAMPLES = ["panic alerts near Lokoja last week", "high severity incidents this month", "breakdowns for Demo Corridor Line", "open security incidents near Okene"];
+const EXAMPLES = ["panic alerts near Lokoja last week", "high severity incidents this month", "breakdowns for Garden City Motors", "open security incidents near Okene"];
 
 /** Natural-language search over incidents in the viewer's scope. The model only turns words into filters; the database does the rest. */
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -28,7 +28,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <>
           <Panel>
             <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="e.g. panic alerts near Lokoja last week" className="dark-field flex-1" /><button className="btn btn-mint">Search</button></form>
-            <div className="mt-2 flex flex-wrap gap-1.5">{EXAMPLES.map((e) => <Link key={e} href={`/control/search?q=${encodeURIComponent(e)}`} className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-snow/70 ring-1 ring-line">{e}</Link>)}</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">{EXAMPLES.map((e) => <Link key={e} href={`/control/search?q=${encodeURIComponent(e)}`} className="rounded-full bg-fg/5 px-2.5 py-1 text-xs text-snow/70 ring-1 ring-line">{e}</Link>)}</div>
           </Panel>
           {res && (
             <Panel title="Results" hint={`${res.rows.length}`} right={<span className="text-xs text-snow/50"><span className="ai-pill mr-1">AI</span>{res.ai ? "Filters from AI" : "Filters from keyword rules"}</span>}>

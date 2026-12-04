@@ -18,12 +18,12 @@ type Row = Awaited<ReturnType<typeof departuresFor>>[number];
 function status(r: Row, now: number) {
   const t = r.t;
   if (t.status === "cancelled") return { label: "Cancelled", cls: "bg-alert/15 text-[#FF8A8E]", note: t.cancelReason };
-  if (t.status === "arrived") return { label: "Arrived", cls: "bg-white/5 text-snow/55", note: t.arrivedAt ? `at ${hm(t.arrivedAt)}` : null };
+  if (t.status === "arrived") return { label: "Arrived", cls: "bg-fg/5 text-snow/55", note: t.arrivedAt ? `at ${hm(t.arrivedAt)}` : null };
   if (t.status === "departed") return { label: "Departed", cls: "bg-mint/15 text-mint", note: t.departedAt ? `at ${hm(t.departedAt)}` : null };
   if (t.delayedUntil) return { label: `Delayed · ${hm(t.delayedUntil)}`, cls: "bg-amber/15 text-amber", note: t.delayReason };
   if (t.status === "boarding") return { label: "Boarding", cls: "bg-sky/15 text-sky", note: null };
   if (t.scheduledAt.getTime() < now - 10 * 60_000) return { label: "Late", cls: "bg-amber/15 text-amber", note: "Not departed yet" };
-  return { label: "On time", cls: "bg-white/5 text-snow/80", note: null };
+  return { label: "On time", cls: "bg-fg/5 text-snow/80", note: null };
 }
 
 export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ park?: string; show?: string; tv?: string }> }) {
@@ -45,7 +45,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
     <div className="min-h-screen bg-night text-snow">
       {!big && <StaffHeader v={v} active="/departures" />}
       <AutoRefresh seconds={big ? 20 : 30} />
-      <main className={`mx-auto ${big ? "max-w-none px-8 py-6" : "max-w-6xl px-4 py-6"}`}>
+      <main id="departures-board" data-k="Departures board" className={`mx-auto ${big ? "max-w-none px-8 py-6" : "max-w-6xl px-4 py-6"}`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className={`${big ? "text-4xl" : "text-2xl"} font-semibold`}>Departures</h1>

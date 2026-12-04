@@ -36,10 +36,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   return (
     <AdminPage v={v} active="/admin/staff" title="Staff accounts" subtitle="Create accounts with a temporary password, give roles, reset passwords and suspend access. Drivers are managed on Fleet & routes." wide>
       {demo && demo.total > 0 && (
-        <Panel title={`Demo accounts (${demo.active} of ${demo.total} active)`} hint="Created by npm run db:seed:demo (the *.sc@collab.name.ng accounts). Disabling suspends them all and signs them out; your own account is never touched.">
+        <Panel title={`Sample accounts (${demo.active} of ${demo.total} active)`} hint="Created by npm run db:seed:demo (the *.sc@collab.name.ng accounts). Disabling suspends them all and signs them out; your own account is never touched.">
           <div className="flex flex-wrap gap-2" data-testid="demo-accounts">
-            {demo.active > 0 && <ActionForm action={setDemoAccounts} confirm={`Disable all ${demo.active} active demo accounts?`}><input type="hidden" name="state" value="suspended" /><button className="btn btn-alert btn-sm">Disable all demo accounts</button></ActionForm>}
-            {demo.active < demo.total && <ActionForm action={setDemoAccounts}><input type="hidden" name="state" value="active" /><button className="btn btn-mint btn-sm">Enable demo accounts</button></ActionForm>}
+            {demo.active > 0 && <ActionForm action={setDemoAccounts} confirm={`Disable all ${demo.active} active sample accounts?`}><input type="hidden" name="state" value="suspended" /><button className="btn btn-alert btn-sm">Disable all sample accounts</button></ActionForm>}
+            {demo.active < demo.total && <ActionForm action={setDemoAccounts}><input type="hidden" name="state" value="active" /><button className="btn btn-mint btn-sm">Enable sample accounts</button></ActionForm>}
           </div>
         </Panel>
       )}
@@ -64,7 +64,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           <button className="btn btn-ghost btn-sm">Filter</button>
         </form>}>
         {users.length === 0 ? <Empty>No accounts match.</Empty> : (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-fg/5">
             {users.map((u) => {
               const ms = byUser.get(u.id) ?? [];
               const manage = canManageUser(v, { id: u.id, isSuperAdmin: u.isSuperAdmin, memberships: ms.map((x) => ({ tenantId: x.m.tenantId })) });
@@ -72,7 +72,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 <li key={u.id}>
                   <details className="sc-row group">
                     <summary className="flex flex-wrap items-center gap-2 py-2.5">
-                      <span className="font-medium">{u.displayName}</span><span className="text-sm text-snow/45">@{u.username}</span>{u.isDemo && <Badge tone="mute">demo</Badge>}
+                      <span className="font-medium">{u.displayName}</span><span className="text-sm text-snow/45">@{u.username}</span>{u.isDemo && <Badge tone="mute">sample</Badge>}
                       {u.isSuperAdmin && <Badge tone="info">super admin</Badge>}
                       {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}
                       {u.mustChangePassword && <Badge tone="warn">temp password</Badge>}
@@ -83,13 +83,13 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <div className="grid gap-4 pb-4 pt-1 lg:grid-cols-3">
                       {manage ? (
                         <>
-                          <ActionForm action={updateStaff.bind(null, u.id)} className="grid gap-2 rounded-lg bg-black/20 p-3">
+                          <ActionForm action={updateStaff.bind(null, u.id)} className="grid gap-2 rounded-lg bg-fg/5 p-3">
                             <p className="text-xs font-medium text-snow/60">Details</p>
                             <input name="displayName" defaultValue={u.displayName} className="dark-field" />
                             <input name="phone" defaultValue={u.phone ?? ""} placeholder="Phone" className="dark-field" />
                             <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
                           </ActionForm>
-                          <div className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                          <div className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
                             <p className="text-xs font-medium text-snow/60">Roles</p>
                             {ms.map((x) => (
                               <ActionForm key={x.m.id} action={removeRole.bind(null, x.m.id)} compact confirm={`Remove ${ROLE_LABEL[x.m.role]} at ${x.t.name}?`} className="flex items-center gap-2 text-sm">
@@ -98,7 +98,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                             ))}
                             <ActionForm action={addRole.bind(null, u.id)} className="flex gap-2"><RolePicker options={assignable} /><button className="btn btn-ghost btn-sm">Add</button></ActionForm>
                           </div>
-                          <div className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                          <div className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
                             <p className="text-xs font-medium text-snow/60">Access</p>
                             <ActionForm action={resetStaffPassword.bind(null, u.id)} confirm={`Issue a new temporary password for @${u.username}? They are signed out everywhere.`}><button className="btn btn-ghost btn-sm">Reset password</button></ActionForm>
                             {u.status === "active" ? (

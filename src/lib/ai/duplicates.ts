@@ -29,7 +29,7 @@ export async function findDuplicates(v: Viewer): Promise<Record<DupEntity, DupPa
   const out: Record<DupEntity, DupPair[]> = { vehicle: [], driver: [], passenger: [] };
 
   // Vehicles: same plate once spaces and dashes are removed, or one look-alike character (O/0, I/1, S/5, B/8…) or two swapped
-  // characters apart. Fleet plates in sequence (DEMO-101 / DEMO-102) are not flagged. Same organisation can be merged.
+  // characters apart. Fleet plates in sequence (RSH-482 / RSH-483) are not flagged. Same organisation can be merged.
   const vs = await db.select().from(schema.vehicles).where(tids === null ? undefined : tids.length ? inArray(schema.vehicles.tenantId, tids) : sql`false`);
   const vDone = await decided("vehicle");
   for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) {

@@ -23,7 +23,7 @@ export function DriverInbox({ initial }: { initial: M[] }) {
       <div className="flex gap-2"><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the control room" className="dark-field flex-1" /><button disabled={busy || !text.trim()} onClick={send} className="btn btn-mint">Send</button></div>
       <ul className="space-y-2">
         {rows.map((m) => (
-          <li key={m.id} className={`rounded-2xl p-3 text-sm ring-1 ${m.ackRequired && !m.ackedAt ? "bg-alert/15 ring-alert/40" : m.mine ? "bg-safe/10 ring-safe/20" : "bg-white/[0.04] ring-white/10"}`}>
+          <li key={m.id} className={`rounded-2xl p-3 text-sm ring-1 ${m.ackRequired && !m.ackedAt ? "bg-alert/15 ring-alert/40" : m.mine ? "bg-safe/10 ring-safe/20" : "bg-fg/[0.04] ring-fg/10"}`}>
             <p className="text-xs text-snow/50">{m.from} · {hhmm(m.at)} WAT</p>
             <p className="mt-0.5">{m.body}</p>
             {m.ackRequired && (m.ackedAt ? <p className="mt-1 text-xs text-safe">Acknowledged {hhmm(m.ackedAt)}</p> : <button onClick={() => ack(m.id)} className="btn btn-alert mt-2 w-full">Acknowledge</button>)}

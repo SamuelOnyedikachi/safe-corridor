@@ -13,7 +13,7 @@ export function BookForm({ tripId, seats, taken, holdMinutes }: { tripId: string
         <div className="grid grid-cols-6 gap-2" data-testid="seat-map">
           {Array.from({ length: seats }, (_, i) => i + 1).map((n) => (
             <button type="button" key={n} disabled={t.has(n)} onClick={() => setSeat(n)} aria-pressed={seat === n}
-              className={`h-10 rounded-lg text-sm font-semibold tabular ${t.has(n) ? "bg-black/10 text-ink/30 line-through" : seat === n ? "bg-safe text-night" : "bg-black/5 hover:bg-black/10"}`}>{n}</button>
+              className={`h-10 rounded-lg text-sm font-semibold tabular ${t.has(n) ? "bg-fg/10 text-snow/30 line-through" : seat === n ? "bg-safe text-abyss" : "bg-fg/5 hover:bg-fg/10"}`}>{n}</button>
           ))}
         </div>
         <input type="hidden" name="seat" value={seat ?? ""} />
@@ -29,7 +29,7 @@ export function BookForm({ tripId, seats, taken, holdMinutes }: { tripId: string
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" className="mt-1" /> I agree that the operator and Safe Corridor keep these details for this trip (90 days) and contact my next of kin only if there is a confirmed emergency.</label>
       {state.error && <p className="text-sm text-alert">{state.error}</p>}
       <button disabled={pending || seat == null} className="btn btn-mint w-full">{pending ? "Holding seat…" : seat ? `Hold seat ${seat} and pay` : "Pick a seat"}</button>
-      <p className="text-center text-xs text-ink/50">The seat is held for {holdMinutes} minutes while you pay.</p>
+      <p className="text-center text-xs text-snow/50">The seat is held for {holdMinutes} minutes while you pay.</p>
     </form>
   );
 }

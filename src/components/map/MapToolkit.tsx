@@ -5,6 +5,7 @@ import type { LngLat } from "@/lib/geo";
 import {
   PALETTE, commit, deleteVertex, describe, finishFreehand, fmtArea, fmtDist, fromGeoJSON, handlesFor, history, insertVertex, measureArea, measureLine,
   moveVertex, newId, perimeter, redo, toGeoJSON, undo, type History, type MarkerKind, type TFeature,
+  circleRadius, circleRing,
 } from "@/lib/mapTools";
 
 /**
@@ -12,7 +13,7 @@ import {
  * select + vertex edit + delete, undo/redo, distance/area measuring, GeoJSON import/export and "mark area" from a
  * state / LGA / town name. Everything runs in the browser on our own geometry code; no map vendor API is used.
  */
-export type Tool = "select" | "line" | "polygon" | "freehand" | "text" | "marker" | "measure" | "measure-area";
+export type Tool = "select" | "line" | "circle" | "polygon" | "freehand" | "text" | "marker" | "measure" | "measure-area";
 export interface ToolkitApi {
   features: TFeature[]; selected: TFeature | null;
   load: (fs: TFeature[]) => void; replace: (fs: TFeature[]) => void; add: (fs: TFeature[]) => void; clear: () => void; select: (id: string | null) => void;
@@ -23,6 +24,7 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: "select", label: "Select and edit", key: "V", icon: <path d="M5 3l14 8-6 2-3 6z" /> },
   { id: "line", label: "Line", key: "L", icon: <><path d="M4 18L10 8l5 6 5-9" /><circle cx="4" cy="18" r="1.6" /><circle cx="20" cy="5" r="1.6" /></> },
+  { id: "circle", label: "Circle", key: "C", icon: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="1.3" /><path d="M12 12h8" strokeDasharray="2 1.5" /></> },
   { id: "polygon", label: "Polygon", key: "P", icon: <path d="M5 8l7-4 7 5-2 9H7z" /> },
   { id: "freehand", label: "Freehand", key: "F", icon: <path d="M3 17c3-6 5 2 8-3s4-8 6-5 1 6 4 5" /> },
   { id: "text", label: "Text label", key: "T", icon: <path d="M5 5h14M12 5v14" /> },
@@ -33,6 +35,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 const HINT: Record<Tool, string> = {
   select: "Click a shape to select it. Drag a white handle to move a point, drag a small handle to add one. Delete removes.",
   line: "Click to add points. Double-click or Enter to finish, Esc to cancel, Backspace removes the last point.",
+  circle: "Press on the centre and drag out to the radius, then release. Edit later with the centre (move) and edge (radius) handles.",
   polygon: "Click to add corners. Double-click or Enter to close the shape.",
   freehand: "Hold the mouse button and draw. Release to finish.",
   text: "Type the label below, then click the map to place it.",
@@ -54,8 +57,10 @@ function markerIcon(kind: MarkerKind) {
   return { width: s, height: s, data: new Uint8Array(g.getImageData(0, 0, s, s).data.buffer) };
 }
 
-export default function MapToolkit({ map, storageKey, tools, children, initialOpen = true, onChange, apiRef }: {
+export default function MapToolkit({ map, storageKey, tools, children, initialOpen = true, onChange, apiRef, top = 12 }: {
   apiRef?: { current: ToolkitApi | null };
+  /** Distance of the toolbar from the top of the map, in px (the live map leaves room for its top bar). */
+  top?: number;
   map: MlMap | null; storageKey?: string; tools?: Tool[]; initialOpen?: boolean;
   /** Extra panel content with access to the drawing (e.g. "Save as advisory"). */
   children?: (api: ToolkitApi) => ReactNode;
@@ -115,8 +120,9 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const g = toGeoJSON(hh.present); g.features.forEach((f) => { (f.properties as Record<string, unknown>).sel = f.properties?.id === sel ? 1 : 0; });
     (m.getSource("tk-features") as GeoJSONSource).setData(g);
     const live = hover && d.length && (t === "line" || t === "polygon") ? [...d, hover] : d;
-    const df: GeoJSON.Feature[] = live.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { color: c } }));
-    if (live.length >= 2) df.push({ type: "Feature", geometry: { type: "LineString", coordinates: t === "polygon" && live.length >= 3 ? [...live, live[0]] : live }, properties: { color: c } });
+    const df: GeoJSON.Feature[] = live.slice(0, t === "circle" ? 1 : undefined).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { color: c } }));
+    if (t === "circle" && d.length === 2) { const r = circleRadius({ coords: d }); if (r > 0) { const ring = circleRing(d[0]!, r); df.push({ type: "Feature", geometry: { type: "LineString", coordinates: [...ring, ring[0]!] }, properties: { color: c } }, { type: "Feature", geometry: { type: "LineString", coordinates: d }, properties: { color: c } }); } }
+    else if (live.length >= 2) df.push({ type: "Feature", geometry: { type: "LineString", coordinates: t === "polygon" && live.length >= 3 ? [...live, live[0]] : live }, properties: { color: c } });
     (m.getSource("tk-draft") as GeoJSONSource).setData({ type: "FeatureCollection", features: df });
     const selFeat = hh.present.find((f) => f.id === sel);
     (m.getSource("tk-handles") as GeoJSONSource).setData(t === "select" ? handlesFor(selFeat, { zoom: m.getZoom(), project: (p) => m.project(p) }) : EMPTY);
@@ -155,11 +161,12 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
 
   useEffect(() => {
     const m = map; if (!m) return;
-    const drawing = () => ["line", "polygon", "freehand", "measure", "measure-area"].includes(S.current.tool);
+    const drawing = () => ["line", "circle", "polygon", "freehand", "measure", "measure-area"].includes(S.current.tool);
     const pt = (e: MapMouseEvent): LngLat => [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))];
     const hitLayers = () => ["tk-fill", "tk-line", "tk-pin", "tk-marker", "tk-text"].filter((l) => m.getLayer(l));
     let drag: { id: string; index: number } | null = null;
     let free: LngLat[] | null = null;
+    let circ: LngLat | null = null;
     let lastClick = 0;
     let justDragged = false;
 
@@ -188,6 +195,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const move = (e: MapMouseEvent) => {
       const s = S.current;
       if (drag) { setH((x) => ({ ...x, present: moveVertex(x.present, drag!.id, drag!.index, pt(e)) })); return; }
+      if (circ) { setDraft([circ, pt(e)]); return; }
       if (free) { const p = pt(e); const last = free[free.length - 1]; const a = m.project(last), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) > 4) { free.push(p); setDraft([...free]); } return; }
       if (drawing()) setHover(pt(e)); else setHover((x) => (x ? null : x));
       if (s.tool === "select") {
@@ -199,6 +207,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     const down = (e: MapMouseEvent) => {
       const s = S.current;
       if (s.tool === "freehand") { e.preventDefault(); m.dragPan.disable(); free = [pt(e)]; setDraft([...free]); return; }
+      if (s.tool === "circle") { e.preventDefault(); m.dragPan.disable(); circ = pt(e); setDraft([circ]); return; }
       if (s.tool !== "select" || !s.selId) return;
       const hit = m.queryRenderedFeatures(e.point, { layers: ["tk-handle", "tk-handle-mid"].filter((l) => m.getLayer(l)) })[0];
       if (!hit) return;
@@ -209,8 +218,13 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
       else { setH((x) => commit(x, x.present)); drag = { id: s.selId, index: i }; }
       // Points (text, marker) have a single handle: moving it moves the shape.
     };
-    const up = () => {
+    const up = (e: MapMouseEvent) => {
       if (drag) { drag = null; justDragged = true; m.dragPan.enable(); }
+      if (circ) {
+        const c0 = circ; circ = null; m.dragPan.enable(); setDraft([]);
+        const edge = pt(e); const a = m.project(c0), b = m.project(edge);
+        if (Math.hypot(a.x - b.x, a.y - b.y) >= 6) { const f: TFeature = { id: newId(), kind: "circle", coords: [c0, edge], color: S.current.color }; set([...S.current.h.present, f]); setSelId(f.id); }
+      }
       if (free) {
         const pts = finishFreehand(free); free = null; m.dragPan.enable(); setDraft([]);
         if (pts.length >= 2) { const f: TFeature = { id: newId(), kind: "freehand", coords: pts, color: S.current.color }; set([...S.current.h.present, f]); setSelId(f.id); }
@@ -289,10 +303,10 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
 
   const shown = TOOLS.filter((t) => !tools || tools.includes(t.id));
   const meas = measure && (measure.kind === "line" ? `${fmtDist(measureLine(measure.pts))}${measure.done ? "" : " so far"}` : measure.pts.length >= 3 ? `${fmtArea(measureArea(measure.pts))} · perimeter ${fmtDist(perimeter(measure.pts))}` : "Add at least 3 corners");
-  const btn = "grid h-9 w-9 place-items-center rounded-lg transition hover:bg-white/10";
+  const btn = "grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10";
   return (
     <>
-      <div className="absolute left-3 top-3 z-20 flex flex-col gap-1 rounded-xl bg-night/90 p-1 text-snow shadow-xl ring-1 ring-line backdrop-blur" role="toolbar" aria-label="Map tools">
+      <div data-sc-avoid="map-tools" style={{ top }} className="absolute left-3 z-[35] flex flex-col gap-1 rounded-xl bg-night/90 p-1 text-snow shadow-xl ring-1 ring-line backdrop-blur" role="toolbar" aria-label="Map tools">
         {shown.map((t) => (
           <button key={t.id} title={`${t.label} (${t.key})`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); setDraft([]); setOpen(true); }}
             className={`${btn} ${tool === t.id ? "bg-mint/20 text-mint ring-1 ring-mint/40" : "text-snow/80"}`}>
@@ -305,9 +319,10 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
         <button title={open ? "Hide panel" : "Show panel"} aria-label="Toggle tool panel" onClick={() => setOpen((o) => !o)} className={`${btn} text-snow/60`}><svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8}><path d={open ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} /></svg></button>
       </div>
       {open && (
-        <div className="absolute left-[60px] top-3 z-20 max-h-[calc(100%-24px)] w-[290px] overflow-y-auto rounded-xl bg-night/92 p-3 text-[13px] text-snow shadow-xl ring-1 ring-line backdrop-blur">
+        <div data-sc-avoid="map-tools-panel" style={{ top, maxHeight: `calc(100% - ${top + 12}px)` }} className="absolute left-[60px] z-[35] w-[290px] overflow-y-auto rounded-xl bg-night/92 p-3 text-[13px] text-snow shadow-xl ring-1 ring-line backdrop-blur">
           <div className="flex items-center justify-between"><b className="font-semibold">{TOOLS.find((t) => t.id === tool)?.label}</b><span className="text-[11px] text-snow/40">{features.length} item{features.length === 1 ? "" : "s"}</span></div>
           <p className="mt-1 text-[12px] leading-snug text-snow/55">{HINT[tool]}</p>
+          {tool === "circle" && draft.length === 2 && <div className="mt-2 rounded-lg bg-fg/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">Radius</span><div className="text-base font-semibold tabular">{fmtDist(circleRadius({ coords: draft }))}</div></div>}
           {(tool === "line" || tool === "polygon") && draft.length > 0 && (
             <div className="mt-2 flex gap-2"><button onClick={finishDraft} className="btn btn-sm btn-mint">Finish ({draft.length})</button><button onClick={() => setDraft((d) => d.slice(0, -1))} className="btn btn-sm btn-ghost">Undo point</button><button onClick={() => setDraft([])} className="btn btn-sm btn-ghost">Cancel</button></div>
           )}
@@ -315,17 +330,17 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
           {tool === "marker" && (
             <div className="mt-2 grid grid-cols-3 gap-1">{(["fence", "barricade", "pin"] as MarkerKind[]).map((k) => <button key={k} onClick={() => setMarker(k)} className={`rounded-md px-2 py-1.5 text-xs capitalize ring-1 ${marker === k ? "bg-mint/15 text-mint ring-mint/40" : "ring-line"}`}>{k}</button>)}</div>
           )}
-          {measure && <div className="mt-2 rounded-lg bg-white/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">{measure.kind === "line" ? "Distance" : "Area"}</span><div className="text-base font-semibold tabular">{meas}</div><button onClick={() => setMeasure(null)} className="mt-1 text-[11px] text-snow/50 underline">Clear measurement</button></div>}
+          {measure && <div className="mt-2 rounded-lg bg-fg/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">{measure.kind === "line" ? "Distance" : "Area"}</span><div className="text-base font-semibold tabular">{meas}</div><button onClick={() => setMeasure(null)} className="mt-1 text-[11px] text-snow/50 underline">Clear measurement</button></div>}
 
           <div className="mt-3 flex items-center gap-1.5" aria-label="Colour">
             {PALETTE.map((c) => <button key={c} aria-label={`Colour ${c}`} onClick={() => { setColor(c); if (selected) set(features.map((f) => (f.id === selected.id ? { ...f, color: c } : f))); }} className={`h-6 w-6 rounded-full ring-2 ${color === c ? "ring-white" : "ring-transparent"}`} style={{ background: c }} />)}
           </div>
 
           {selected && (
-            <div className="mt-3 rounded-lg bg-white/5 p-2.5">
+            <div className="mt-3 rounded-lg bg-fg/5 p-2.5">
               <div className="text-[11px] uppercase tracking-wide text-snow/45">Selected</div>
               <div className="mt-0.5 font-medium">{describe(selected)}</div>
-              {(selected.kind === "text" || selected.kind === "polygon" || selected.kind === "marker") && (
+              {(selected.kind === "text" || selected.kind === "polygon" || selected.kind === "circle" || selected.kind === "marker") && (
                 <input value={selected.text ?? ""} placeholder={selected.kind === "text" ? "Label" : "Name (optional)"} onChange={(e) => setH((x) => ({ ...x, present: x.present.map((f) => (f.id === selected.id ? { ...f, text: e.target.value.slice(0, 80) } : f)) }))} onFocus={() => setH((x) => commit(x, x.present))} className="dark-field mt-2" />
               )}
               <div className="mt-2 flex flex-wrap gap-2">
@@ -339,7 +354,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
           <div className="mt-3">
             <div className="text-[11px] uppercase tracking-wide text-snow/45">Mark an area</div>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="State, LGA or town, e.g. Lokoja" className="dark-field mt-1" aria-label="Search area" />
-            {hits.length > 0 && <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg ring-1 ring-line">{hits.map((x) => <li key={x.id}><button onClick={() => markArea(x.id)} className="block w-full px-2.5 py-1.5 text-left text-[12.5px] hover:bg-white/5">{x.label}</button></li>)}</ul>}
+            {hits.length > 0 && <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg ring-1 ring-line">{hits.map((x) => <li key={x.id}><button onClick={() => markArea(x.id)} className="block w-full px-2.5 py-1.5 text-left text-[12.5px] hover:bg-fg/5">{x.label}</button></li>)}</ul>}
             <label className="mt-1 flex items-center gap-2 text-[11px] text-snow/45">Town radius<input type="number" min={1} max={50} value={townKm} onChange={(e) => setTownKm(Math.min(50, Math.max(1, Number(e.target.value) || 5)))} className="dark-field !w-16 !py-0.5" />km</label>
           </div>
 

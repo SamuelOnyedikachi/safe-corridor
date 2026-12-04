@@ -38,3 +38,32 @@ export function vehicleSvg(kind: string, color: string) {
   const win = Array.from({ length: wins }, (_, i) => `<rect x="${x0 + 14 + i * ((W - 34) / wins)}" y="${top + 8}" width="${(W - 34) / wins - 5}" height="${Math.min(18, H * 0.38)}" rx="3" fill="#0B1426" opacity=".82"/>`).join("");
   return `<svg viewBox="0 0 240 100" xmlns="http://www.w3.org/2000/svg"><ellipse cx="120" cy="88" rx="${W / 2 + 6}" ry="5" fill="#000" opacity=".35"/><rect x="${x0}" y="${top}" width="${W}" height="${H + 8}" rx="${k === "car" ? 14 : 9}" fill="${color}"/><rect x="${x0 + W - 22}" y="${top + 8}" width="16" height="${Math.min(22, H * 0.45)}" rx="3" fill="#0B1426" opacity=".9"/>${win}<rect x="${x0}" y="${top + H - 4}" width="${W}" height="5" fill="#07101F" opacity=".35"/><circle cx="${x0 + 30}" cy="${top + H + 9}" r="10" fill="#0B1426"/><circle cx="${x0 + 30}" cy="${top + H + 9}" r="4" fill="#8B95A7"/><circle cx="${x0 + W - 32}" cy="${top + H + 9}" r="10" fill="#0B1426"/><circle cx="${x0 + W - 32}" cy="${top + H + 9}" r="4" fill="#8B95A7"/></svg>`;
 }
+
+/**
+ * Hover heading chevron: a tiny open "^" drawn with a 1 px line (2 px canvas at pixelRatio 2), pointing north so the
+ * symbol layer can rotate it by the vehicle's heading. Drawn with a soft halo so it reads on light and dark maps.
+ */
+export function chevronIcon(color = "#E8EEF6", halo = "rgba(7,16,31,.55)") {
+  const S = 32, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  g.lineCap = "round"; g.lineJoin = "round";
+  const path = () => { g.beginPath(); g.moveTo(9, 20); g.lineTo(16, 12); g.lineTo(23, 20); };
+  g.strokeStyle = halo; g.lineWidth = 4; path(); g.stroke();
+  g.strokeStyle = color; g.lineWidth = 2; path(); g.stroke();
+  return { width: S, height: S, data: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer) };
+}
+
+/** Realistic park marker: a small building with a bus bay roof, for the control room's "realistic" marker style. */
+export function parkIcon(color = "#4EA8FF", dark = true) {
+  const S = 40, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 3; g.shadowOffsetY = 1;
+  rr(g, 7, 12, 26, 20, 3); g.fillStyle = dark ? "#0B1426" : "#ffffff"; g.fill();
+  g.shadowColor = "transparent";
+  g.beginPath(); g.moveTo(5, 14); g.lineTo(20, 5); g.lineTo(35, 14); g.closePath(); g.fillStyle = color; g.fill();
+  g.fillStyle = color; rr(g, 9, 14, 22, 16, 2); g.globalAlpha = 0.22; g.fill(); g.globalAlpha = 1;
+  g.fillStyle = color; for (const x of [11, 18, 25]) rr(g, x, 17, 4.5, 5, 1), g.fill();
+  rr(g, 17, 24, 6, 8, 1); g.fill();
+  g.strokeStyle = color; g.lineWidth = 1.5; rr(g, 7, 12, 26, 20, 3); g.stroke();
+  return { width: S, height: S, data: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer) };
+}

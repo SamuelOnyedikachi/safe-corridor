@@ -4,7 +4,7 @@ import { haversineM, pathLengthM, polygonAreaM2, simplify, type LngLat } from ".
  * Pure model behind the map toolkit (drawing, editing, history, measuring, GeoJSON import/export).
  * Kept free of MapLibre so it can be unit-tested and reused with any map library.
  */
-export type ToolKind = "line" | "polygon" | "freehand" | "text" | "marker";
+export type ToolKind = "line" | "polygon" | "circle" | "freehand" | "text" | "marker";
 export type MarkerKind = "pin" | "fence" | "barricade";
 export interface TFeature { id: string; kind: ToolKind; coords: LngLat[]; color: string; text?: string; marker?: MarkerKind }
 
@@ -13,12 +13,40 @@ let seq = 0;
 export const newId = () => `f${Date.now().toString(36)}${(seq++).toString(36)}`;
 const r6 = (p: LngLat): LngLat => [Number(p[0].toFixed(6)), Number(p[1].toFixed(6))];
 
+/* ---------- Circles: stored as [centre, a point on the edge]; exported as a 64-point polygon with centre and radius ---------- */
+const R_EARTH = 6_371_008.8;
+export const circleRadius = (f: Pick<TFeature, "coords">) => (f.coords.length >= 2 ? haversineM(f.coords[0]!, f.coords[1]!) : 0);
+/** Point at `distM` metres from `c` on bearing `deg` (great circle). */
+export function destination(c: LngLat, distM: number, deg: number): LngLat {
+  const d = distM / R_EARTH, b = (deg * Math.PI) / 180, la = (c[1] * Math.PI) / 180, lo = (c[0] * Math.PI) / 180;
+  const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b));
+  const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
+  return [((lo2 * 180) / Math.PI + 540) % 360 - 180, (la2 * 180) / Math.PI];
+}
+export function circleRing(center: LngLat, radiusM: number, steps = 64): LngLat[] {
+  const out: LngLat[] = [];
+  for (let i = 0; i < steps; i++) out.push(r6(destination(center, radiusM, (360 * i) / steps)));
+  return out;
+}
+/** Moving the centre handle moves the whole circle; moving the edge handle changes the radius. */
+export function moveCircle(f: TFeature, index: number, to: LngLat): TFeature {
+  if (index !== 0 || f.coords.length < 2) return { ...f, coords: f.coords.map((p, i) => (i === index ? r6(to) : p)) };
+  const dx = to[0] - f.coords[0]![0], dy = to[1] - f.coords[0]![1];
+  return { ...f, coords: [r6(to), r6([f.coords[1]![0] + dx, f.coords[1]![1] + dy])] };
+}
+
 export function toGeoJSON(fs: TFeature[]): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
     features: fs.flatMap((f): GeoJSON.Feature[] => {
       const props = { id: f.id, tool: f.kind, color: f.color, ...(f.text ? { text: f.text } : {}), ...(f.marker ? { marker: f.marker } : {}) };
       if (f.kind === "text" || f.kind === "marker") return f.coords[0] ? [{ type: "Feature", geometry: { type: "Point", coordinates: f.coords[0] }, properties: props }] : [];
+      if (f.kind === "circle") {
+        const r = circleRadius(f);
+        if (!(r > 0)) return [];
+        const ring = circleRing(f.coords[0]!, r);
+        return [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]!]] }, properties: { ...props, center: f.coords[0], radiusM: Math.round(r * 10) / 10 } }];
+      }
       if (f.kind === "polygon") return f.coords.length >= 3 ? [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...f.coords, f.coords[0]]] }, properties: props }] : [];
       return f.coords.length >= 2 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: f.coords }, properties: props }] : [];
     }),
@@ -40,6 +68,9 @@ export function fromGeoJSON(input: unknown, defaultColor: string = PALETTE[0]): 
       case "LineString": if (Array.isArray(c) && c.length >= 2 && c.every(isPt)) out.push({ id: newId(), kind: pr.tool === "freehand" ? "freehand" : "line", coords: (c as LngLat[]).map(r6), color, text }); else skipped++; break;
       case "MultiLineString": (c as unknown[]).forEach((l) => visit({ type: "LineString", coordinates: l }, pr)); break;
       case "Polygon": {
+        // A circle we exported (tool: circle, centre and radius) comes back as an editable circle.
+        const cen = pr.center, rad = Number(pr.radiusM);
+        if (pr.tool === "circle" && isPt(cen) && rad > 0 && rad < 2_000_000) { const cc = r6(cen as LngLat); out.push({ id: newId(), kind: "circle", coords: [cc, r6(destination(cc, rad, 90))], color, text }); break; }
         const ring = Array.isArray(c) ? (c[0] as unknown[]) : null;
         if (ring && ring.length >= 4 && ring.every(isPt)) { const pts = (ring as LngLat[]).map(r6); if (pts[0][0] === pts.at(-1)![0] && pts[0][1] === pts.at(-1)![1]) pts.pop(); out.push({ id: newId(), kind: "polygon", coords: pts, color, text }); } else skipped++;
         break;
@@ -74,14 +105,14 @@ export function finishFreehand(pts: LngLat[]): LngLat[] {
 }
 
 export function moveVertex(fs: TFeature[], id: string, index: number, to: LngLat): TFeature[] {
-  return fs.map((f) => (f.id === id ? { ...f, coords: f.coords.map((p, i) => (i === index ? r6(to) : p)) } : f));
+  return fs.map((f) => (f.id === id ? (f.kind === "circle" ? moveCircle(f, index, to) : { ...f, coords: f.coords.map((p, i) => (i === index ? r6(to) : p)) }) : f));
 }
 export function insertVertex(fs: TFeature[], id: string, after: number, at: LngLat): TFeature[] {
-  return fs.map((f) => (f.id === id ? { ...f, coords: [...f.coords.slice(0, after + 1), r6(at), ...f.coords.slice(after + 1)] } : f));
+  return fs.map((f) => (f.id === id && f.kind !== "circle" ? { ...f, coords: [...f.coords.slice(0, after + 1), r6(at), ...f.coords.slice(after + 1)] } : f));
 }
 export function deleteVertex(fs: TFeature[], id: string, index: number): TFeature[] {
   return fs.map((f) => {
-    if (f.id !== id) return f;
+    if (f.id !== id || f.kind === "circle") return f;
     const min = f.kind === "polygon" ? 3 : 2;
     return f.coords.length > min ? { ...f, coords: f.coords.filter((_, i) => i !== index) } : f;
   });
@@ -99,6 +130,8 @@ const EMPTY_HANDLES: GeoJSON.FeatureCollection = { type: "FeatureCollection", fe
 
 export function handlesFor(f: TFeature | undefined, opts?: { zoom?: number; project?: HandleProject }): GeoJSON.FeatureCollection {
   if (!f) return EMPTY_HANDLES;
+  // Circle: a centre handle (moves it) and an edge handle (sets the radius); no midpoints.
+  if (f.kind === "circle") return f.coords.length >= 2 ? { type: "FeatureCollection", features: f.coords.slice(0, 2).map((c, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { i, mid: 0 } })) } : EMPTY_HANDLES;
   const isShape = f.kind === "line" || f.kind === "polygon" || f.kind === "freehand";
   // Markers and labels have a single handle; hiding them at low zoom is not needed.
   if (isShape && opts?.zoom != null && opts.zoom < HANDLE_MIN_ZOOM) return EMPTY_HANDLES;
@@ -153,6 +186,7 @@ export function handlesFor(f: TFeature | undefined, opts?: { zoom?: number; proj
   return { type: "FeatureCollection", features: pts };
 }
 export function describe(f: TFeature): string {
+  if (f.kind === "circle") { const r = circleRadius(f); return `Circle radius ${fmtDist(r)} · area ${fmtArea(Math.PI * r * r)}`; }
   if (f.kind === "polygon") return `Area ${fmtArea(measureArea(f.coords))} · perimeter ${fmtDist(perimeter(f.coords))}`;
   if (f.kind === "line" || f.kind === "freehand") return `Length ${fmtDist(measureLine(f.coords))}`;
   return f.kind === "text" ? `Label “${f.text ?? ""}”` : `${f.marker === "fence" ? "Fence" : f.marker === "barricade" ? "Barricade" : "Pin"} marker`;

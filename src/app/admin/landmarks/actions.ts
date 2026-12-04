@@ -1,4 +1,5 @@
 "use server";
+import { checkStateLga } from "@/lib/ngGeo";
 import { getActiveViewer } from "@/lib/guard";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
@@ -18,7 +19,9 @@ function read(fd: FormData) {
   if (!name || name.length < 2) return { error: "Give the landmark a name." } as const;
   if (!isKind(kind)) return { error: "Pick a type." } as const;
   if (!(lat >= 3.5 && lat <= 14.5 && lon >= 2 && lon <= 15.5)) return { error: "Latitude and longitude must be inside Nigeria (e.g. 7.80, 6.74)." } as const;
-  return { data: { name, kind, lat, lon, state: str(fd, "state", 40), phone: str(fd, "phone", 30), notes: str(fd, "notes", 300), source: str(fd, "source", 200) ?? "manual", verified: fd.get("verified") === "on" } } as const;
+  const geo = checkStateLga(str(fd, "state", 40));
+  if (!geo.ok) return { error: geo.error } as const;
+  return { data: { name, kind, lat, lon, state: geo.state, phone: str(fd, "phone", 30), notes: str(fd, "notes", 300), source: str(fd, "source", 200) ?? "manual", verified: fd.get("verified") === "on" } } as const;
 }
 
 export async function createLandmark(_: ActionResult, fd: FormData): Promise<ActionResult> {

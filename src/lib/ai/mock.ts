@@ -1,3 +1,4 @@
+import { routeQuestion } from "./copilotShared";
 import type { AiProvider, ProviderResult } from "./provider";
 import type { ModelKind } from "./config";
 import { heuristicIntent, heuristicSearch, heuristicTriage, localEmbed } from "./local";
@@ -16,11 +17,11 @@ export function mockVisionAnswer(task: string, prompt: string): string {
   const day = today(prompt);
   const y = Number(day.slice(0, 4));
   if (task === "ticket") return JSON.stringify({
-    operator: "Demo Corridor Line", originPark: "Garison Park Port Harcourt", destinationPark: "Utako Park Abuja", from: "Port Harcourt", to: "Abuja",
-    date: day, time: "06:30", plate: "DEMO 102 SC", seat: "7", fareNaira: 45000, ticketNumber: "GCL-004512", passengerName: "Demo Passenger Two",
+    operator: "Garden City Motor", originPark: "Garison Motor Park Port Harcourt", destinationPark: "Utako Park Abuja", from: "Port Harcourt", to: "Abuja",
+    date: day, time: "06:30", plate: "RSH 517 XA", seat: "7", fareNaira: 45000, ticketNumber: "GCL-004512", passengerName: "Oluwaseun Afolabi",
   });
-  if (task === "id") return JSON.stringify({ fullName: "Amaka Demo Okafor", idType: "voter_card", idNumber: "90F5B1C2345678901", nin: null, dateOfBirth: "1990-04-12" });
-  if (task === "doc") return JSON.stringify({ documentType: "insurance", expiryDate: `${y + 1}-03-31`, plate: "DEMO-101-SC", issuer: "Demo Insurance Plc" });
+  if (task === "id") return JSON.stringify({ fullName: "Amaka Chioma Okafor", idType: "voter_card", idNumber: "90F5B1C2345678901", nin: null, dateOfBirth: "1990-04-12" });
+  if (task === "doc") return JSON.stringify({ documentType: "insurance", expiryDate: `${y + 1}-03-31`, plate: "RSH-482-XA", issuer: "Leadway Assurance" });
   return "{}";
 }
 
@@ -29,6 +30,7 @@ export function mockTextAnswer(task: string, prompt: string): string {
   if (task === "triage") return JSON.stringify(heuristicTriage(input));
   if (task.startsWith("search:")) return JSON.stringify(heuristicSearch(input, task.slice(7) as "incidents" | "audit"));
   if (task === "assistant") return JSON.stringify({ ...heuristicIntent(input), reply: null });
+  if (task === "copilot") return JSON.stringify(routeQuestion(input) ?? { reply: null, links: [] });
   if (task === "brief") {
     const f = JSON.parse(between(prompt, "facts") || "{}") as Record<string, unknown>;
     const lines = [

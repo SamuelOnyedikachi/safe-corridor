@@ -41,7 +41,7 @@ export default async function FinancePage() {
           {flags.length === 0 ? <p className="text-sm text-snow/50">Nothing unusual in the last 7 days.</p> : (
             <ul className="space-y-2 text-sm" data-ai="settlement-flags">
               {flags.slice(0, 20).map((f) => (
-                <li key={`${f.park}-${f.day}-${f.metric}`} className="rounded-lg bg-black/20 p-2.5">
+                <li key={`${f.park}-${f.day}-${f.metric}`} className="rounded-lg bg-fg/5 p-2.5">
                   <div className="flex flex-wrap items-center gap-2"><Badge tone="warn">{f.metric}</Badge><b>{f.park}</b><span className="tabular text-snow/60">{f.day}</span><span className="tabular">{f.value}</span><span className="text-xs text-snow/45">usual {f.usual} · z {f.z}</span></div>
                   <ActionForm action={explainFlagAction.bind(null, JSON.stringify(f))} className="mt-1"><button className="text-xs text-sky underline">Explain (AI)</button></ActionForm>
                 </li>
@@ -55,7 +55,7 @@ export default async function FinancePage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="statements">
             <thead className="text-left text-xs text-snow/50"><tr><th className="py-2">Day</th><th>Operator</th><th className="text-right">Fares</th><th className="text-right">Online</th><th className="text-right">Cash</th><th className="text-right">Fee</th><th className="text-right">Net payout</th><th className="pl-4">Status</th><th className="pl-3">Payout ref</th></tr></thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-fg/5">
               {rows.map(({ s: r, operator }) => (
                 <tr key={r.id}><td className="py-2 tabular">{r.serviceDate}</td><td>{operator}</td><td className="text-right tabular">{r.fares}</td><td className="text-right tabular">{formatNaira(r.onlineGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.cashGrossKobo)}</td><td className="text-right tabular">{formatNaira(r.feeKobo)}</td><td className={`text-right tabular ${r.netPayoutKobo < 0 ? "text-amber" : ""}`}>{formatNaira(r.netPayoutKobo)}</td><td className="pl-4"><Badge tone={r.status === "paid" ? "ok" : r.status === "failed" ? "bad" : "mute"}>{r.status}</Badge></td><td className="pl-3 text-xs text-snow/50">{r.payoutRef ?? "—"}</td></tr>
               ))}

@@ -2,6 +2,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PARK_FACILITIES, type ParkFacility } from "@/db/schema";
 import { normalizeState, parseZone, type Zone } from "./zones";
+import { checkStateLga } from "./ngGeo";
 import { normalizeNgPhone } from "./phone";
 
 export const UNION_VALUES = ["NURTW", "RTEAN"] as const;
@@ -45,7 +46,9 @@ export function parkFromInput(r: Record<string, string | number | null | undefin
   if (!name || name.length < 2) return { error: "Park name is required." };
   const lat = Number(r.lat ?? r.latitude), lon = Number(r.lon ?? r.lng ?? r.longitude);
   if (!inNigeria(lat, lon)) return { error: "Latitude and longitude must be inside Nigeria." };
-  const state = normalizeState(str("state") ?? str("stateName"));
+  const geo = checkStateLga(str("state") ?? str("stateName"), str("lga") ?? str("lgaName"));
+  if (!geo.ok) return { error: geo.error };
+  const state = geo.state ?? normalizeState(null);
   const zone = parseZone(str("zone"), state);
   const radius = Number(r.radiusM ?? r.radius_m ?? fallback?.radiusM ?? 300);
   const cap = r.capacity == null || r.capacity === "" ? null : Number(r.capacity);
@@ -55,7 +58,7 @@ export function parkFromInput(r: Record<string, string | number | null | undefin
   return {
     data: {
       name, lat, lon, radiusM: Number.isFinite(radius) && radius >= 50 && radius <= 5000 ? Math.round(radius) : 300,
-      state, lga: str("lga") ?? str("lgaName"), address: str("address", 300), zone,
+      state, lga: geo.lga, address: str("address", 300), zone,
       managingUnion: parseUnion(str("managingUnion") ?? str("union")),
       managerName: str("managerName") ?? str("parkManagerName"),
       managerPhone: mgrPhone ? (normalizeNgPhone(mgrPhone) ?? mgrPhone.slice(0, 20)) : null,

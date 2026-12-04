@@ -9,7 +9,7 @@ import { NewTripForm } from "./NewTripForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Park" };
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
-const STATUS: Record<string, string> = { scheduled: "bg-black/5", boarding: "bg-amber/20", departed: "bg-safe/15 text-safe", arrived: "bg-black/5 text-ink/50", cancelled: "bg-alert/10 text-alert" };
+const STATUS: Record<string, string> = { scheduled: "bg-fg/5", boarding: "bg-amber/20", departed: "bg-safe/15 text-safe", arrived: "bg-fg/5 text-snow/50", cancelled: "bg-alert/10 text-alert" };
 
 export default async function ParkPage() {
   const v = await requireViewer(undefined, "/park");
@@ -28,26 +28,26 @@ export default async function ParkPage() {
   const defaultAt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(Date.now() + 3_600_000)).replace(" ", "T");
   return (
     <div className="min-h-screen">
-      <StaffHeader v={v} active="/park" dark={false} />
+      <StaffHeader v={v} active="/park" />
       <main className="mx-auto max-w-5xl space-y-6 p-5">
         <section className="card p-5">
           <h1 className="mb-4 text-lg font-semibold">New departure</h1>
           <NewTripForm tenants={tenants} routes={routes} vehicles={vehicles} drivers={drivers} parks={parks} defaultAt={defaultAt} />
         </section>
-        <section className="card overflow-hidden">
-          <h2 className="border-b border-black/5 p-4 font-semibold">Departures, last 2 days</h2>
+        <section id="recent-departures" data-k="Departures, last 2 days" className="card overflow-hidden">
+          <h2 className="border-b border-fg/5 p-4 font-semibold">Departures, last 2 days</h2>
           <ul>
             {trips.map(({ t, route, plate, pax }) => (
-              <li key={t.id} className="border-b border-black/5 last:border-0">
-                <Link href={`/park/trips/${t.id}`} className="flex items-center gap-4 p-4 hover:bg-black/[.02]">
+              <li key={t.id} className="border-b border-fg/5 last:border-0">
+                <Link href={`/park/trips/${t.id}`} className="flex items-center gap-4 p-4 hover:bg-fg/[.02]">
                   <span className="w-24 font-semibold tabular">{t.code}</span>
-                  <span className="flex-1"><span className="font-medium">{route}</span><span className="block text-xs text-ink/50">{plate} · {fmt(t.scheduledAt)} WAT</span></span>
-                  <span className="text-sm tabular text-ink/60">{pax} pax</span>
+                  <span className="flex-1"><span className="font-medium">{route}</span><span className="block text-xs text-snow/50">{plate} · {fmt(t.scheduledAt)} WAT</span></span>
+                  <span className="text-sm tabular text-snow/60">{pax} pax</span>
                   <span className={`pill capitalize ${STATUS[t.status]}`}>{t.status}</span>
                 </Link>
               </li>
             ))}
-            {trips.length === 0 && <li className="p-6 text-center text-ink/50">No departures yet.</li>}
+            {trips.length === 0 && <li className="p-6 text-center text-snow/50">No departures yet.</li>}
           </ul>
         </section>
       </main>

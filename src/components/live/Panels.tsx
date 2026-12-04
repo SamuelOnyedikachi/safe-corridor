@@ -5,6 +5,8 @@ import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { TOWNS } from "@/lib/towns";
 import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
 import type { LngLat } from "./track";
+import { Radar } from "lucide-react";
+import { MessagesButton } from "@/components/messages/MessagesButton";
 
 export type MapStyle = "dark" | "light" | "osm";
 export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean }
@@ -108,7 +110,7 @@ function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => vo
   const choose = (it: Item) => { onPick(it.pick); setOpen(false); setQ(""); input.current?.blur(); };
   return (
     <div className="relative w-full">
-      <div className="sc-glass flex h-11 items-center gap-2 rounded-2xl px-3.5 ring-1 ring-white/10 focus-within:ring-mint/50">
+      <div className="sc-glass flex h-11 items-center gap-2 rounded-2xl px-3.5 ring-1 ring-fg/10 focus-within:ring-mint/50">
         <I n="search" className="h-4 w-4 shrink-0 text-snow/50" />
         <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => {
@@ -119,14 +121,14 @@ function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => vo
           }}
           role="combobox" aria-expanded={open && results.length > 0} aria-controls="sc-search-list" aria-activedescendant={results[i] ? `sc-opt-${i}` : undefined} aria-autocomplete="list"
           placeholder="Search a vehicle, trip code, operator, route or town" aria-label="Search the map" className="h-full w-full min-w-0 bg-transparent text-sm text-snow placeholder:text-snow/40 focus:outline-none" />
-        <kbd className="hidden rounded-md border border-white/15 px-1.5 text-[10px] text-snow/40 md:block">/</kbd>
+        <kbd className="hidden rounded-md border border-fg/15 px-1.5 text-[10px] text-snow/40 md:block">/</kbd>
       </div>
       {open && results.length > 0 && (
-        <ul id="sc-search-list" role="listbox" className="sc-glass absolute left-0 right-0 top-12 z-50 max-h-[60vh] overflow-auto rounded-2xl p-1.5 shadow-2xl ring-1 ring-white/10">
+        <ul id="sc-search-list" role="listbox" className="sc-glass absolute left-0 right-0 top-12 z-50 max-h-[60vh] overflow-auto rounded-2xl p-1.5 shadow-2xl ring-1 ring-fg/10">
           {results.map((it, k) => (
             <li key={it.key} id={`sc-opt-${k}`} role="option" aria-selected={k === i} onMouseDown={(e) => { e.preventDefault(); choose(it); }} onMouseEnter={() => setI(k)}
-              className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 ${k === i ? "bg-white/10" : ""}`}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-mint"><I n={it.icon} /></span>
+              className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 ${k === i ? "bg-fg/10" : ""}`}>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-fg/5 text-mint"><I n={it.icon} /></span>
               <span className="min-w-0"><span className="block truncate text-sm font-semibold"><Hl text={it.label} q={q.trim()} /></span><span className="block truncate text-xs text-snow/50">{it.sub}</span></span>
             </li>
           ))}
@@ -139,13 +141,18 @@ function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => vo
 export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boolean; onPick: (p: SearchPick) => void }) {
   return (
     <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-center gap-2 p-3 md:flex-nowrap md:gap-4">
-      <Link href="/" className="pointer-events-auto sc-glass flex h-11 items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-white/10">
+      <Link href="/" className="pointer-events-auto sc-glass flex h-11 items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-fg/10">
         <Mark />
         <span className="hidden leading-none min-[420px]:block md:block"><span className="block whitespace-nowrap text-[15px] font-semibold">Safe Corridor</span><span className="mt-1 hidden text-[10px] font-medium uppercase leading-none tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
       </Link>
+      {signedIn && (
+        <Link href="/control" data-testid="topbar-control" className="sc-lift pointer-events-auto sc-glass flex h-11 items-center gap-2 rounded-2xl pl-1.5 pr-3 text-sm font-semibold ring-1 ring-fg/10 hover:bg-fg/10">
+          <span className="sc-ico tone-alert"><Radar /></span><span className="hidden sm:inline">Control room</span><span className="sm:hidden">Control</span>
+        </Link>
+      )}
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
       <div className="pointer-events-auto ml-auto flex items-center gap-2 md:ml-0">
-        {signedIn && <Link href="/control" className="sc-glass flex h-11 items-center rounded-2xl px-3 text-sm font-semibold ring-1 ring-white/10 hover:bg-white/10 sm:px-3.5"><span className="sm:hidden">Control</span><span className="hidden sm:inline">Control room</span></Link>}
+        {signedIn && <MessagesButton enabled glass />}
       </div>
     </header>
   );
@@ -159,14 +166,14 @@ const WIDGETS = [
 ] as const;
 type WState = { closed: string[]; collapsed: string[] };
 const WKEY = "sc.widgets.v1";
-export function useWidgetState() {
+export function useWidgetState(key: string = WKEY) {
   const [s, setS] = useState<WState>({ closed: [], collapsed: [] });
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    try { const raw = localStorage.getItem(WKEY); if (raw) setS(JSON.parse(raw)); else if (innerWidth < 768) setS({ closed: ["busiest", "advisories"], collapsed: ["stats"] }); } catch { /* ignore */ }
+    try { const raw = localStorage.getItem(key); if (raw) setS(JSON.parse(raw)); else if (innerWidth < 768) setS({ closed: ["busiest", "advisories"], collapsed: ["stats"] }); } catch { /* ignore */ }
     setReady(true);
   }, []);
-  const save = (n: WState) => { setS(n); try { localStorage.setItem(WKEY, JSON.stringify(n)); } catch { /* ignore */ } };
+  const save = (n: WState) => { setS(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } };
   return {
     ...s, ready,
     toggleCollapse: (id: string) => save({ ...s, collapsed: s.collapsed.includes(id) ? s.collapsed.filter((x) => x !== id) : [...s.collapsed, id] }),
@@ -180,45 +187,45 @@ export type WidgetState = ReturnType<typeof useWidgetState>;
 function Widget({ id, title, icon, badge, state, children }: { id: string; title: string; icon: string; badge?: ReactNode; state: WidgetState; children: ReactNode }) {
   const collapsed = state.collapsed.includes(id);
   return (
-    <section className="sc-glass sc-pop overflow-hidden rounded-2xl ring-1 ring-white/10" aria-label={title}>
+    <section className="sc-glass sc-pop overflow-hidden rounded-2xl ring-1 ring-fg/10" aria-label={title}>
       <div className="flex items-center gap-2 px-3 py-2.5">
         <span className="text-mint"><I n={icon} /></span>
         <button onClick={() => state.toggleCollapse(id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!collapsed}>
           <h2 className="truncate text-[13px] font-semibold">{title}</h2>{badge}
         </button>
-        <button onClick={() => state.toggleCollapse(id)} className="rounded-md p-1 text-snow/50 hover:bg-white/10 hover:text-snow" aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><I n="chev" className={`h-4 w-4 transition-transform ${collapsed ? "-rotate-90" : ""}`} /></button>
-        <button onClick={() => state.close(id)} className="rounded-md p-1 text-snow/50 hover:bg-white/10 hover:text-snow" aria-label={`Close ${title}`}><I n="x" className="h-3.5 w-3.5" /></button>
+        <button onClick={() => state.toggleCollapse(id)} className="rounded-md p-1 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><I n="chev" className={`h-4 w-4 transition-transform ${collapsed ? "-rotate-90" : ""}`} /></button>
+        <button onClick={() => state.close(id)} className="rounded-md p-1 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={`Close ${title}`}><I n="x" className="h-3.5 w-3.5" /></button>
       </div>
-      {!collapsed && <div className="border-t border-white/5 px-3 pb-3 pt-2">{children}</div>}
+      {!collapsed && <div className="border-t border-fg/5 px-3 pb-3 pt-2">{children}</div>}
     </section>
   );
 }
 
-export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void }) {
+export function Widgets({ feed, state, onRoute, onPlace, offsetLeft = false }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void; offsetLeft?: boolean }) {
   if (!state.ready) return null;
   const shown = WIDGETS.filter((w) => !state.closed.includes(w.id));
   if (!shown.length) return null;
   const max = Math.max(1, ...feed.busiest.map((b) => b.count));
   const sev: Record<string, string> = { high: "bg-[#FF5A5F]", medium: "bg-[#F59E3B]", low: "bg-amber" };
   return (
-    <aside className="pointer-events-none absolute left-3 top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]">
+    <aside data-sc-avoid="widgets" className={`pointer-events-none absolute ${offsetLeft ? "left-[64px]" : "left-3"} top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]`}>
       {shown.map((w) => (
         <div key={w.id} className="pointer-events-auto">
           <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
             {w.id === "stats" && (
               <div className="grid grid-cols-2 gap-2">
                 {[["On the road", feed.stats.onRoad], ["Trips today", feed.stats.tripsToday], ["Arrived today", feed.stats.arrivedToday], ["Operators", feed.stats.operators]].map(([l, n]) => (
-                  <div key={l as string} className="rounded-xl bg-white/[.04] px-3 py-2"><div className="tabular text-xl font-semibold">{Number(n).toLocaleString("en-NG")}</div><div className="text-[11px] text-snow/50">{l}</div></div>
+                  <div key={l as string} className="rounded-xl bg-fg/[.04] px-3 py-2"><div className="tabular text-xl font-semibold">{Number(n).toLocaleString("en-NG")}</div><div className="text-[11px] text-snow/50">{l}</div></div>
                 ))}
-                <div className="col-span-2 flex items-center justify-between rounded-xl bg-white/[.04] px-3 py-2 text-[12px]"><span className="text-snow/60">Boarding at parks</span><b className="tabular">{feed.stats.boarding}</b></div>
+                <div className="col-span-2 flex items-center justify-between rounded-xl bg-fg/[.04] px-3 py-2 text-[12px]"><span className="text-snow/60">Boarding at parks</span><b className="tabular">{feed.stats.boarding}</b></div>
               </div>
             )}
             {w.id === "busiest" && (feed.busiest.length ? (
               <ol className="space-y-1">
                 {feed.busiest.slice(0, 5).map((b, k) => (
-                  <li key={b.name}><button onClick={() => onRoute(b.routeIds)} className="group w-full rounded-lg px-1.5 py-1.5 text-left hover:bg-white/5">
+                  <li key={b.name}><button onClick={() => onRoute(b.routeIds)} className="group w-full rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5">
                     <div className="flex items-center justify-between text-[13px]"><span className="truncate"><span className="mr-2 text-snow/35 tabular">{k + 1}</span>{b.name}</span><b className="tabular text-snow/80">{b.count}</b></div>
-                    <div className="mt-1 h-1 rounded-full bg-white/5"><div className="h-1 rounded-full bg-gradient-to-r from-mint/70 to-mint" style={{ width: `${(b.count / max) * 100}%` }} /></div>
+                    <div className="mt-1 h-1 rounded-full bg-fg/5"><div className="h-1 rounded-full bg-gradient-to-r from-mint/70 to-mint" style={{ width: `${(b.count / max) * 100}%` }} /></div>
                   </button></li>
                 ))}
               </ol>
@@ -226,7 +233,7 @@ export function Widgets({ feed, state, onRoute, onPlace }: { feed: Feed; state: 
             {w.id === "advisories" && (feed.advisories.length ? (
               <ul className="space-y-1">
                 {feed.advisories.slice(0, 6).map((a) => (
-                  <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-white/5">
+                  <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5">
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.color ? "" : sev[a.severity]}`} style={a.color ? { background: a.color } : undefined} />
                     <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.kind === "zone" ? (a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory") : a.kindLabel} · {a.area}{a.hours ? ` · ${a.hours}` : ""}{a.until ? ` · until ${new Date(a.until).toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}</span></span>
                   </button></li>
@@ -259,9 +266,9 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
   ];
   if (v.code) rows.unshift(["Trip code", v.code]);
   return (
-    <aside className="sc-glass sc-slide absolute inset-x-2 bottom-[94px] z-30 max-h-[52vh] overflow-y-auto rounded-3xl ring-1 ring-white/10 md:inset-x-auto md:bottom-auto md:right-3 md:top-[70px] md:max-h-[calc(100%-170px)] md:w-[340px]" aria-label="Vehicle details">
+    <aside className="sc-glass sc-slide absolute inset-x-2 bottom-[94px] z-30 max-h-[52vh] overflow-y-auto rounded-3xl ring-1 ring-fg/10 md:inset-x-auto md:bottom-auto md:right-3 md:top-[70px] md:max-h-[calc(100%-170px)] md:w-[340px]" aria-label="Vehicle details">
       <div className="relative overflow-hidden rounded-t-3xl px-4 pb-3 pt-4" style={{ background: `radial-gradient(120% 90% at 85% 0%, ${color}33, transparent 60%)` }}>
-        <button onClick={onClose} className="absolute right-3 top-3 rounded-full bg-black/30 p-1.5 text-snow/70 hover:text-snow" aria-label="Close details"><I n="x" className="h-4 w-4" /></button>
+        <button onClick={onClose} className="absolute right-3 top-3 rounded-full bg-fg/5 p-1.5 text-snow/70 hover:text-snow" aria-label="Close details"><I n="x" className="h-4 w-4" /></button>
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider">
           <span className="rounded-full px-2 py-0.5" style={{ background: color + "26", color }}>{v.state === "alert" ? "Alarm" : v.state === "stale" ? "Signal lost" : STATUS_LABEL[v.status]}</span>
         </div>
@@ -271,17 +278,17 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between text-[11px] font-semibold uppercase tracking-wide text-snow/50"><span>{v.origin}</span><span className="tabular text-snow">{Math.round(p * 100)}%</span><span>{v.destination}</span></div>
-        <div className="relative mt-1.5 h-1.5 rounded-full bg-white/10"><div className="h-1.5 rounded-full" style={{ width: `${p * 100}%`, background: color }} /><span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B1426]" style={{ left: `${p * 100}%`, background: color }} /></div>
-        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/5 text-[13px]">
+        <div className="relative mt-1.5 h-1.5 rounded-full bg-fg/10"><div className="h-1.5 rounded-full" style={{ width: `${p * 100}%`, background: color }} /><span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B1426]" style={{ left: `${p * 100}%`, background: color }} /></div>
+        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-fg/5 text-[13px]">
           {rows.map(([k, val]) => (<div key={k} className="bg-[#0D1729]/80 px-3 py-2.5"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">{k}</dt><dd className="mt-0.5 truncate font-semibold" title={val}>{val}</dd></div>))}
         </dl>
         <div className="mt-3 grid grid-cols-3 gap-2">
-          <button onClick={onFollow} className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold ring-1 ${follow ? "bg-mint text-night ring-mint" : "bg-white/5 ring-white/10 hover:bg-white/10"}`}><I n="eye" />{follow ? "Following" : "Follow"}</button>
-          <button onClick={onRoute} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="route" />Whole route</button>
+          <button onClick={onFollow} className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold ring-1 ${follow ? "bg-mint text-abyss ring-mint" : "bg-fg/5 ring-fg/10 hover:bg-fg/10"}`}><I n="eye" />{follow ? "Following" : "Follow"}</button>
+          <button onClick={onRoute} className="flex flex-col items-center gap-1 rounded-xl bg-fg/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-fg/10 hover:bg-fg/10"><I n="route" />Whole route</button>
           {live && v.code ? (
-            <Link href={`/status/${v.code}`} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="share" />Family link</Link>
+            <Link href={`/status/${v.code}`} className="flex flex-col items-center gap-1 rounded-xl bg-fg/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-fg/10 hover:bg-fg/10"><I n="share" />Family link</Link>
           ) : (
-            <button onClick={() => { navigator.clipboard?.writeText(`${location.origin}/?v=${v.id}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }} className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/10"><I n="share" />{copied ? "Copied" : "Share"}</button>
+            <button onClick={() => { navigator.clipboard?.writeText(`${location.origin}/?v=${v.id}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }} className="flex flex-col items-center gap-1 rounded-xl bg-fg/5 px-2 py-2 text-[11px] font-semibold ring-1 ring-fg/10 hover:bg-fg/10"><I n="share" />{copied ? "Copied" : "Share"}</button>
           )}
         </div>
         <p className="mt-3 text-[11px] leading-snug text-snow/45">
@@ -295,15 +302,15 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
 
 /* ---------- right controls, dock, footer ---------- */
 function RoundBtn({ n, label, onClick }: { n: string; label: string; onClick: () => void }) {
-  return <button onClick={onClick} title={label} aria-label={label} className="sc-glass grid h-10 w-10 place-items-center rounded-full ring-1 ring-white/10 hover:bg-white/10"><I n={n} /></button>;
+  return <button onClick={onClick} title={label} aria-label={label} className="sc-glass grid h-10 w-10 place-items-center rounded-full ring-1 ring-fg/10 hover:bg-fg/10"><I n={n} /></button>;
 }
 export function MapControls({ shifted, onZoom, onHome, onLocate, onFullscreen }: { shifted: boolean; onZoom: (d: number) => void; onHome: () => void; onLocate: () => void; onFullscreen: () => void }) {
   return (
-    <div className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 flex-col gap-2 transition-[right] md:flex ${shifted ? "md:right-[356px]" : ""}`}>
-      <div className="sc-glass flex flex-col overflow-hidden rounded-full ring-1 ring-white/10">
-        <button onClick={() => onZoom(1)} aria-label="Zoom in" title="Zoom in" className="grid h-10 w-10 place-items-center hover:bg-white/10"><I n="plus" /></button>
-        <span className="mx-2 h-px bg-white/10" />
-        <button onClick={() => onZoom(-1)} aria-label="Zoom out" title="Zoom out" className="grid h-10 w-10 place-items-center hover:bg-white/10"><I n="minus" /></button>
+    <div data-sc-avoid="map-controls" className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 flex-col gap-2 transition-[right] md:flex ${shifted ? "md:right-[356px]" : ""}`}>
+      <div className="sc-glass flex flex-col overflow-hidden rounded-full ring-1 ring-fg/10">
+        <button onClick={() => onZoom(1)} aria-label="Zoom in" title="Zoom in" className="grid h-10 w-10 place-items-center hover:bg-fg/10"><I n="plus" /></button>
+        <span className="mx-2 h-px bg-fg/10" />
+        <button onClick={() => onZoom(-1)} aria-label="Zoom out" title="Zoom out" className="grid h-10 w-10 place-items-center hover:bg-fg/10"><I n="minus" /></button>
       </div>
       <RoundBtn n="locate" label="My location" onClick={onLocate} />
       <RoundBtn n="home" label="Whole country" onClick={onHome} />
@@ -314,18 +321,21 @@ export function MapControls({ shifted, onZoom, onHome, onLocate, onFullscreen }:
 
 function Pop({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return (
-    <div className="sc-glass sc-pop absolute bottom-[94px] left-1/2 z-40 w-[min(320px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl p-3 shadow-2xl ring-1 ring-white/10">
-      <div className="mb-2 flex items-center justify-between"><h3 className="text-[13px] font-semibold">{title}</h3><button onClick={onClose} className="rounded-md p-1 text-snow/50 hover:bg-white/10" aria-label="Close"><I n="x" className="h-3.5 w-3.5" /></button></div>
+    <div data-sc-avoid="dock-pop" className="sc-glass sc-pop absolute bottom-[94px] left-1/2 z-40 w-[min(320px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl p-3 shadow-2xl ring-1 ring-fg/10">
+      <div className="mb-2 flex items-center justify-between"><h3 className="text-[13px] font-semibold">{title}</h3><button onClick={onClose} className="rounded-md p-1 text-snow/50 hover:bg-fg/10" aria-label="Close"><I n="x" className="h-3.5 w-3.5" /></button></div>
       {children}
     </div>
   );
 }
 function Chip({ on, onClick, children, color }: { on: boolean; onClick: () => void; children: ReactNode; color?: string }) {
-  return <button onClick={onClick} aria-pressed={on} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-white/5 text-snow/70 ring-white/10 hover:bg-white/10"}`}>{color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}{children}</button>;
+  return <button onClick={onClick} aria-pressed={on} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-fg/5 text-snow/70 ring-fg/10 hover:bg-fg/10"}`}>{color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}{children}</button>;
 }
 
-export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, onDemo }: {
-  feed: Feed; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState; onDemo: () => Promise<void>;
+export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, onDemo, markers, setMarkers, kinds = KINDS.filter((k) => k !== "truck"), statuses = STATUS_LABEL, widgetList = WIDGETS, className = "" }: {
+  feed?: Pick<Feed, "demo"> & { viewer: Pick<Feed["viewer"], "superAdmin"> }; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState; onDemo?: () => Promise<void>;
+  /** Control room: symbol markers (dots and arrows) or realistic ones (vehicle and building icons). */
+  markers?: "symbol" | "realistic"; setMarkers?: (m: "symbol" | "realistic") => void;
+  kinds?: readonly string[]; statuses?: Record<string, string>; widgetList?: readonly { id: string; title: string; icon: string }[]; className?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -333,7 +343,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
   const nFilters = filters.kinds.length + filters.statuses.length + (filters.operator ? 1 : 0);
   const btn = (id: string, icon: string, label: string, extra?: ReactNode, onClick?: () => void) => (
     <button onClick={onClick ?? (() => setOpen(open === id ? null : id))} aria-expanded={open === id}
-      className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold md:min-w-[66px] ${open === id ? "bg-white/12 text-snow" : "text-snow/70 hover:bg-white/8 hover:text-snow"}`}>
+      className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold md:min-w-[66px] ${open === id ? "bg-fg/12 text-snow" : "text-snow/70 hover:bg-fg/8 hover:text-snow"}`}>
       <I n={icon} className="h-[18px] w-[18px]" />{label}{extra}
     </button>
   );
@@ -343,7 +353,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
         <Pop title="Map style" onClose={() => setOpen(null)}>
           <div className="grid grid-cols-3 gap-2">
             {([["dark", "Night", "Our map"], ["light", "Day", "Our map"], ["osm", "OSM", "Public tiles"]] as const).map(([id, l, s]) => (
-              <button key={id} onClick={() => setStyle(id)} className={`rounded-xl p-2 text-left ring-1 ${style === id ? "bg-mint/15 ring-mint/50" : "bg-white/5 ring-white/10 hover:bg-white/10"}`}>
+              <button key={id} onClick={() => setStyle(id)} className={`rounded-xl p-2 text-left ring-1 ${style === id ? "bg-mint/15 ring-mint/50" : "bg-fg/5 ring-fg/10 hover:bg-fg/10"}`}>
                 <MapThumb kind={id} />
                 <span className="block text-xs font-semibold">{l}</span><span className="block text-[10px] text-snow/50">{s}</span>
               </button>
@@ -355,9 +365,9 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
       {open === "filters" && (
         <Pop title="Filters" onClose={() => setOpen(null)}>
           <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Vehicle type</p>
-          <div className="flex flex-wrap gap-1.5">{KINDS.filter((k) => k !== "truck").map((k) => <Chip key={k} on={filters.kinds.includes(k)} onClick={() => setFilters({ ...filters, kinds: tog(filters.kinds, k) })}>{KIND_LABEL[k]}</Chip>)}</div>
+          <div className="flex flex-wrap gap-1.5">{kinds.map((k) => <Chip key={k} on={filters.kinds.includes(k)} onClick={() => setFilters({ ...filters, kinds: tog(filters.kinds, k) })}>{KIND_LABEL[k]}</Chip>)}</div>
           <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Status</p>
-          <div className="flex flex-wrap gap-1.5">{Object.keys(STATUS_LABEL).map((s) => <Chip key={s} color={STATUS_COLOR[s]} on={filters.statuses.includes(s)} onClick={() => setFilters({ ...filters, statuses: tog(filters.statuses, s) })}>{STATUS_LABEL[s]}</Chip>)}</div>
+          <div className="flex flex-wrap gap-1.5">{Object.keys(statuses).map((s) => <Chip key={s} color={STATUS_COLOR[s]} on={filters.statuses.includes(s)} onClick={() => setFilters({ ...filters, statuses: tog(filters.statuses, s) })}>{statuses[s]}</Chip>)}</div>
           <p className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">Operator</p>
           <OperatorSelect value={filters.operator} options={operators} onChange={(v) => setFilters({ ...filters, operator: v })} />
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -370,27 +380,41 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
       {open === "widgets" && (
         <Pop title="Widgets" onClose={() => setOpen(null)}>
           <ul className="space-y-1">
-            {WIDGETS.map((w) => { const on = !widgets.closed.includes(w.id); return (
-              <li key={w.id}><button onClick={() => (on ? widgets.close(w.id) : widgets.open(w.id))} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-white/5">
+            {widgetList.map((w) => { const on = !widgets.closed.includes(w.id); return (
+              <li key={w.id}><button onClick={() => (on ? widgets.close(w.id) : widgets.open(w.id))} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-fg/5">
                 <span className="flex items-center gap-2"><span className="text-mint"><I n={w.icon} /></span>{w.title}</span>
-                <span className={`h-5 w-9 rounded-full p-0.5 transition ${on ? "bg-mint" : "bg-white/15"}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${on ? "translate-x-4" : ""}`} /></span>
+                <span className={`h-5 w-9 rounded-full p-0.5 transition ${on ? "bg-mint" : "bg-fg/15"}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${on ? "translate-x-4" : ""}`} /></span>
               </button></li>
             ); })}
           </ul>
           <button onClick={widgets.restoreAll} className="mt-2 text-xs font-semibold text-mint">Restore all</button>
         </Pop>
       )}
-      <nav className="sc-glass absolute bottom-[34px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl p-1 shadow-2xl ring-1 ring-white/10" aria-label="Map tools">
+      {open === "markers" && markers && setMarkers && (
+        <Pop title="Markers" onClose={() => setOpen(null)}>
+          <div className="grid grid-cols-2 gap-2" data-testid="marker-toggle">
+            {([["symbol", "Symbols", "Dots and arrows"], ["realistic", "Realistic", "Vehicles and buildings"]] as const).map(([id, l, d]) => (
+              <button key={id} onClick={() => setMarkers(id)} aria-pressed={markers === id} className={`rounded-xl p-2.5 text-left ring-1 ${markers === id ? "bg-mint/15 ring-mint/50" : "bg-fg/5 ring-fg/10 hover:bg-fg/10"}`}>
+                <span className="mb-1.5 flex h-8 items-center gap-1.5">{id === "symbol" ? <><span className="h-2.5 w-2.5 rounded-full bg-mint ring-2 ring-night" /><svg viewBox="0 0 12 12" className="h-3.5 w-3.5 text-sky"><path d="M6 1l4 9-4-2-4 2z" fill="currentColor" /></svg><span className="h-2 w-2 rounded-full bg-snow/70" /></> : <><span dangerouslySetInnerHTML={{ __html: vehicleSvg("bus", STATUS_COLOR.on_route) }} className="h-7 w-7 [&>svg]:h-7 [&>svg]:w-7" /><I n="building" className="h-5 w-5 text-sky" /></>}</span>
+                <span className="block text-xs font-semibold">{l}</span><span className="block text-[10px] text-snow/50">{d}</span>
+              </button>
+            ))}
+          </div>
+        </Pop>
+      )}
+      <nav data-sc-avoid="dock" className={`sc-glass absolute bottom-[34px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl p-1 shadow-2xl ring-1 ring-fg/10 ${className}`} aria-label="Map tools">
         {btn("style", "layers", "Map")}
-        {btn("filters", "filter", "Filters", nFilters ? <span className="absolute right-1.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint px-1 text-[9px] font-semibold text-night">{nFilters}</span> : null)}
+        {btn("filters", "filter", "Filters", nFilters ? <span className="absolute right-1.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint px-1 text-[9px] font-semibold text-abyss">{nFilters}</span> : null)}
         {btn("widgets", "grid", "Widgets", widgets.closed.length ? <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber" /> : null)}
-        {feed.viewer.superAdmin && (
+        {markers && setMarkers && btn("markers", markers === "realistic" ? "bus" : "pin", "Markers")}
+        {feed?.viewer.superAdmin && onDemo && (
           <>
-            <span className="mx-1 h-8 w-px bg-white/10" />
+            <span className="mx-1 h-8 w-px bg-fg/10" />
             <button disabled={busy} onClick={async () => { setBusy(true); setOpen(null); try { await onDemo(); } finally { setBusy(false); } }} aria-pressed={feed.demo}
-              title={feed.demo ? "Remove all demo vehicles and trips" : "Add demo operators, vehicles and moving trips"}
-              className={`flex min-w-[66px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold ${feed.demo ? "bg-violet-500/25 text-violet-100" : "text-snow/70 hover:bg-white/8 hover:text-snow"} disabled:opacity-60`}>
-              <I n="spark" className={`h-[18px] w-[18px] ${busy ? "animate-spin" : ""}`} />{busy ? "Working…" : feed.demo ? "Demo on" : "Demo off"}
+              title={feed.demo ? "Stop the simulation (removes simulated vehicles and trips)" : "Start the simulation (adds simulated operators, vehicles and moving trips)"} data-testid="simulation-toggle"
+              className={`relative flex min-w-[66px] flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold ${feed.demo ? "bg-violet/20 text-violet" : "text-snow/70 hover:bg-fg/8 hover:text-snow"} disabled:opacity-60`}>
+              <I n="spark" className={`h-[18px] w-[18px] ${busy ? "animate-spin" : ""}`} />{busy ? "Working…" : "Simulation"}
+              {feed.demo && !busy && <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-violet" aria-label="on" />}
             </button>
           </>
         )}
@@ -408,7 +432,7 @@ export function Footer({ offline }: { offline: boolean }) {
   }, []);
   const h = offline ? "down" : health;
   return (
-    <footer className="absolute inset-x-0 bottom-0 z-20 flex h-[26px] items-center gap-3 overflow-x-auto whitespace-nowrap bg-[#07101F]/80 px-3 text-[11px] text-snow/50 backdrop-blur">
+    <footer className="absolute inset-x-0 bottom-0 z-20 flex h-[26px] items-center gap-3 overflow-x-auto whitespace-nowrap bg-deep/80 px-3 text-[11px] text-snow/50 backdrop-blur">
       <span>© {new Date().getFullYear()} Safe Corridor</span>
       <Link href="/about" className="hover:text-snow">About</Link>
       <Link href="/about#privacy" className="hover:text-snow">Privacy &amp; NDPA</Link>
@@ -483,16 +507,16 @@ function OperatorSelect({ value, options, onChange }: { value: string; options: 
   return (
     <div ref={root} className="relative" onKeyDown={onKey}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Operator"
-        className={`flex w-full items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-left text-sm ring-1 transition ${open ? "ring-mint/50 bg-white/10" : "ring-white/10 hover:bg-white/10"}`}>
+        className={`flex w-full items-center justify-between gap-2 rounded-xl bg-fg/5 px-3 py-2 text-left text-sm ring-1 transition ${open ? "ring-mint/50 bg-fg/10" : "ring-fg/10 hover:bg-fg/10"}`}>
         <span className={`truncate ${value ? "text-snow" : "text-snow/80"}`}>{label}</span>
         <I n="chev" className={`h-4 w-4 shrink-0 text-snow/50 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <ul ref={list} role="listbox" aria-label="Operator"
-          className="sc-glass sc-slide absolute inset-x-0 bottom-[calc(100%+6px)] z-50 max-h-60 overflow-y-auto rounded-xl p-1 ring-1 ring-white/10 [scrollbar-width:thin]">
+          className="sc-glass sc-slide absolute inset-x-0 bottom-[calc(100%+6px)] z-50 max-h-60 overflow-y-auto rounded-xl p-1 ring-1 ring-fg/10 [scrollbar-width:thin]">
           {all.map((o, i) => (
             <li key={o.v || "_all"} role="option" aria-selected={o.v === value} onPointerEnter={() => setHi(i)} onClick={() => pick(o.v)}
-              className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm ${i === hi ? "bg-white/10 text-snow" : "text-snow/75"} ${o.v === value ? "font-semibold text-mint" : ""}`}>
+              className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm ${i === hi ? "bg-fg/10 text-snow" : "text-snow/75"} ${o.v === value ? "font-semibold text-mint" : ""}`}>
               <span className="truncate">{o.l}</span>
               {o.v === value && <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
             </li>

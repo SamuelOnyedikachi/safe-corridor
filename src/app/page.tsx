@@ -3,6 +3,8 @@ import { isStaff } from "@/lib/permissions";
 import { mapFeed, type Feed } from "@/lib/liveMap";
 import { mapClientConfig } from "@/lib/map/config";
 import { publicDelayMinutes } from "@/lib/publicStatus";
+import { getSettings } from "@/lib/settings";
+import { canUseLiveDrawTools } from "@/lib/drawGate";
 import LiveHome from "@/components/live/LiveHome";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +18,12 @@ const empty = (superAdmin: boolean, staff: boolean): Feed => ({
 export default async function Home() {
   const v = await getViewer();
   const staff = isStaff(v);
-  const initial = await mapFeed(v).catch((e) => { console.error("[home] feed", e); return empty(!!v?.isSuperAdmin, staff); });
+  const [initial, settings] = await Promise.all([
+    mapFeed(v).catch((e) => { console.error("[home] feed", e); return empty(!!v?.isSuperAdmin, staff); }),
+    getSettings(),
+  ]);
+  // Drawing tools: only for roles the super admin allowed (none by default); never for signed-out visitors.
+  const drawTools = canUseLiveDrawTools(v, settings.liveDrawRoles);
   // Google stays a staff-only view in the control room, so the public home never gets a Google key.
-  return <LiveHome config={mapClientConfig({ staff: false })} initial={JSON.parse(JSON.stringify(initial))} signedIn={staff} />;
+  return <LiveHome config={mapClientConfig({ staff: false })} initial={JSON.parse(JSON.stringify(initial))} signedIn={staff} drawTools={drawTools} />;
 }

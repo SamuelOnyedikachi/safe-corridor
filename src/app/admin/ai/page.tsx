@@ -38,7 +38,7 @@ export default async function AiAdminPage() {
   return (
     <AdminPage v={v} active="/admin/ai" title="AI assistance" subtitle="AI only suggests: people confirm anything that changes a manifest, raises an incident or reaches an agency. Manual forms always work."
       actions={<Link href="/admin/settings" className="btn btn-ghost btn-sm">Platform settings</Link>}>
-      <Panel title="Provider" right={<Badge tone={provider === "off" ? "mute" : provider === "mock" ? "warn" : "ok"}>{provider === "off" ? "AI off" : provider === "mock" ? "mock (demo)" : "Replicate"}</Badge>}>
+      <Panel title="Provider" right={<Badge tone={provider === "off" ? "mute" : provider === "mock" ? "warn" : "ok"}>{provider === "off" ? "AI off" : provider === "mock" ? "mock (testing)" : "Replicate"}</Badge>}>
         <div className="grid gap-2 text-sm sm:grid-cols-2">
           <p><span className="text-snow/50">Vision / text:</span> <code>{models.vision}</code>{models.text !== models.vision && <> · <code>{models.text}</code></>}</p>
           <p><span className="text-snow/50">Embeddings:</span> <code>{models.embed}</code></p>
@@ -53,7 +53,7 @@ export default async function AiAdminPage() {
         <Panel title="Features" hint="Switches take effect within seconds. All are on by default once a provider is set.">
           <div className="grid gap-2 sm:grid-cols-2">
             {AI_FEATURE_KEYS.map((k) => (
-              <label key={k} className="flex items-start gap-2 rounded-lg bg-black/20 p-2.5 text-sm">
+              <label key={k} className="flex items-start gap-2 rounded-lg bg-fg/5 p-2.5 text-sm">
                 <input type="checkbox" name={`f_${k}`} defaultChecked={s.features[k]} className="mt-1" />
                 <span><b>{AI_FEATURES[k].label}</b> <span className="text-xs text-snow/45">({KIND[AI_FEATURES[k].kind]})</span><span className="block text-xs text-snow/55">{AI_FEATURES[k].help}</span></span>
               </label>

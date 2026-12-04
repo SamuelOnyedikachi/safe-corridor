@@ -80,7 +80,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   }
   const ai = await aiFlags("agencyBrief", "triage");
   const brief = await getBrief(i.id);
-  const statusColor = i.status === "open" ? "bg-alert text-white" : i.status === "confirmed" ? "bg-amber text-night" : i.status === "acknowledged" ? "bg-slate2 text-snow" : "bg-safe/20 text-safe";
+  const statusColor = i.status === "open" ? "bg-alert text-white" : i.status === "confirmed" ? "bg-amber text-abyss" : i.status === "acknowledged" ? "bg-slate2 text-snow" : "bg-safe/20 text-safe";
   return (
     <div className="flex min-h-screen flex-col bg-night text-snow">
       <StaffHeader v={v} active="/control" />
@@ -116,7 +116,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                   {Object.entries(help!).filter(([, ls]) => ls.length).map(([k, ls]) => ls.map((l, n) => (
                     <li key={l.id} className="flex items-center gap-3 rounded-lg bg-night px-3 py-2 text-sm">
                       <span className="w-16 shrink-0 text-[11px] uppercase tracking-wide text-snow/45">{n === 0 ? LANDMARK_KINDS[k as keyof typeof LANDMARK_KINDS] : ""}</span>
-                      <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">DEMO</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : ""}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate">{l.name}{l.isDemo && <span className="ml-1.5 rounded bg-amber/15 px-1 text-[10px] text-amber">Simulated</span>}</span><span className="text-xs text-snow/45 tabular">{formatDistance(l.distanceM)} straight line{l.verified ? " · verified" : ""}</span></span>
                       {l.phone && <a href={`tel:${l.phone}`} className="btn btn-ghost btn-sm shrink-0">Call</a>}
                     </li>
                   )))}

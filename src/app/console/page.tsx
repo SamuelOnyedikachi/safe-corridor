@@ -39,7 +39,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
   return (
     <AdminPage v={v} active="/console" title={tenant.name} subtitle="Routes, vehicles, drivers and parks. Retiring keeps history; retired items cannot be picked for new trips." wide
       actions={<div className="flex flex-wrap items-center gap-2">
-        {owned.length > 1 && <form><select name="t" defaultValue={tenant.id} className="dark-field !w-56 !py-1">{owned.map((o) => <option key={o.id} value={o.id}>{o.name}{o.isDemo ? " (demo)" : ""}</option>)}</select><button className="btn btn-ghost btn-sm ml-2">Open</button></form>}
+        {owned.length > 1 && <form><select name="t" defaultValue={tenant.id} className="dark-field !w-56 !py-1">{owned.map((o) => <option key={o.id} value={o.id}>{o.name}{o.isDemo ? " (sample)" : ""}</option>)}</select><button className="btn btn-ghost btn-sm ml-2">Open</button></form>}
         <Link href={q(all ? {} : { show: "all" })} className="btn btn-ghost btn-sm">{all ? "Hide retired" : `Show retired (${retired})`}</Link>
         <Link href={`/admin/orgs/${tenant.id}`} className="btn btn-ghost btn-sm">Organisation & alarm rules</Link>
       </div>}>
@@ -48,7 +48,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       </section>
 
       <Panel title="Routes" hint="Road geometry is stored here; deviation and replay run on it.">
-        <ul className="mb-4 divide-y divide-white/5 text-sm">
+        <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(routes, (r) => r.active).map((r) => (
             <li key={r.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${r.active ? "" : "text-snow/40 line-through"}`}>{r.name}</span>{!r.active && <Badge>retired</Badge>}
@@ -76,7 +76,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       </Panel>
 
       <Panel title="Vehicles and trackers">
-        <ul className="mb-4 divide-y divide-white/5 text-sm">
+        <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(vehicles, (x) => x.v.active).map(({ v: veh, d }) => (
             <li key={veh.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${veh.active ? "" : "text-snow/40 line-through"}`}>{veh.plate}</span><span className="text-snow/55">{veh.model} · {veh.seats} seats</span>{!veh.active && <Badge>retired</Badge>}
@@ -120,14 +120,14 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       </Panel>
 
       <Panel title="Drivers" hint="Drivers sign in to the driver app. PINs cancel a panic (cancel PIN) or silently raise one (duress PIN).">
-        <ul className="mb-4 divide-y divide-white/5 text-sm">
+        <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(drivers, (x) => x.u.status === "active").map(({ u, d }) => (
             <li key={u.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${u.status === "active" ? "" : "text-snow/40 line-through"}`}>{u.displayName}</span><span className="text-snow/45">@{u.username}</span>
               {u.status !== "active" && <Badge>{u.status}</Badge>}{u.mustChangePassword && <Badge tone="warn">temp password</Badge>}
               <span className="ml-auto text-xs text-snow/50">{u.phone ?? ""}{d.licenseNo ? ` · licence ${d.licenseNo}` : ""}</span></summary>
               <div className="grid gap-3 pb-3 lg:grid-cols-3">
-                <ActionForm action={A.updateDriver.bind(null, u.id)} className="grid gap-2 rounded-lg bg-black/20 p-3">
+                <ActionForm action={A.updateDriver.bind(null, u.id)} className="grid gap-2 rounded-lg bg-fg/5 p-3">
                   <input name="displayName" defaultValue={u.displayName} className="dark-field" />
                   <input name="phone" defaultValue={u.phone ?? ""} placeholder="Phone" className="dark-field" />
                   <input name="licenseNo" defaultValue={d.licenseNo ?? ""} placeholder="Licence no." className="dark-field" />
@@ -138,13 +138,13 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                   <input name="nokPhone" placeholder="Next of kin phone" className="dark-field" />
                   <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
                 </ActionForm>
-                <ActionForm action={A.resetDriverPins.bind(null, u.id)} resetOnOk className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                <ActionForm action={A.resetDriverPins.bind(null, u.id)} resetOnOk className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
                   <p className="text-xs text-snow/55">Reset PINs (tell the driver in person)</p>
                   <input name="cancelPin" inputMode="numeric" placeholder="New cancel PIN" className="dark-field" />
                   <input name="duressPin" inputMode="numeric" placeholder="New duress PIN" className="dark-field" />
                   <button className="btn btn-ghost btn-sm justify-self-start">Reset PINs</button>
                 </ActionForm>
-                <div className="grid content-start gap-2 rounded-lg bg-black/20 p-3">
+                <div className="grid content-start gap-2 rounded-lg bg-fg/5 p-3">
                   <ActionForm action={A.resetDriverPassword.bind(null, u.id)} confirm={`Issue a new temporary password for @${u.username}?`}><button className="btn btn-ghost btn-sm">Reset password</button></ActionForm>
                   <ActionForm action={A.setDriverActive.bind(null, u.id, u.status !== "active")} confirm={u.status === "active" ? `Retire ${u.displayName}? They are signed out.` : undefined}><button className={`btn btn-sm ${u.status === "active" ? "btn-ghost" : "btn-mint"}`}>{u.status === "active" ? "Retire driver" : "Restore driver"}</button></ActionForm>
                 </div>
@@ -167,7 +167,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       </Panel>
 
       <Panel title="Parks" hint="Long stops inside a park's radius never raise an alarm. The shared national list is under Admin → Motor parks.">
-        <ul className="mb-4 divide-y divide-white/5 text-sm">
+        <ul className="mb-4 divide-y divide-fg/5 text-sm">
           {keep(parks, (x) => x.active).map((pk) => (
             <li key={pk.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${pk.active ? "" : "text-snow/40 line-through"}`}>{pk.name}</span>{!pk.active && <Badge>closed</Badge>}

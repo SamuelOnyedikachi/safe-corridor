@@ -165,11 +165,12 @@ export async function addDemo(now = new Date()) {
   }
   for (let i = 0; i < pos.length; i += 2000) await db.insert(schema.positions).values(pos.slice(i, i + 2000));
 
+  await renameLegacySimulation();
   const existing = new Set((await db.select({ name: schema.riskCorridors.name }).from(schema.riskCorridors)).map((c) => c.name));
   const corr = [
-    { name: "Abuja–Kaduna highway (demo)", severity: "high" as const, polygon: band([7.33, 9.33], [7.42, 10.18], 0.09), signalLossMin: 5, longStopMin: 5, notes: "Demo advisory." },
-    { name: "Okene–Lokoja stretch (demo)", severity: "high" as const, polygon: band(town("Okene").at, town("Lokoja").at), signalLossMin: 8, longStopMin: 8, activeFromHour: 17, activeToHour: 7, notes: "Demo advisory. Night travel." },
-    { name: "Benin–Ore expressway (demo)", severity: "medium" as const, polygon: band(town("Benin City").at, town("Ore").at), signalLossMin: 10, longStopMin: 12, notes: "Demo advisory." },
+    { name: "Abuja–Kaduna highway", severity: "high" as const, polygon: band([7.33, 9.33], [7.42, 10.18], 0.09), signalLossMin: 5, longStopMin: 5, notes: "Simulated risk zone." },
+    { name: "Okene–Lokoja stretch", severity: "high" as const, polygon: band(town("Okene").at, town("Lokoja").at), signalLossMin: 8, longStopMin: 8, activeFromHour: 17, activeToHour: 7, notes: "Simulated risk zone. Night travel." },
+    { name: "Benin–Ore expressway", severity: "medium" as const, polygon: band(town("Benin City").at, town("Ore").at), signalLossMin: 10, longStopMin: 12, notes: "Simulated risk zone." },
   ].filter((c) => !existing.has(c.name)).map((c) => ({ ...c, isDemo: true }));
   if (corr.length) await db.insert(schema.riskCorridors).values(corr);
   await addDemoMapData();
@@ -210,16 +211,30 @@ export async function removeDemo() {
 
 /**
  * Made-up landmarks and advisories so the "nearest help" panel and the advisory layers have something to show in a demo.
- * Every name starts with "DEMO", the source says it is invented, and removeDemo() deletes them. They are not real facilities.
+ * They are flagged is_demo (the UI marks them "Simulated"), the source and notes say they are invented, and removeDemo()
+ * deletes them. They are not real facilities.
  */
+/**
+ * Older simulations labelled rows "… (demo)" / "DEMO …". Renames them in place. Only is_demo rows are touched, so real
+ * corridors, landmarks and advisories never change. Called when the simulation starts and by `npm run db:seed:demo`.
+ */
+export async function renameLegacySimulation() {
+  await db.execute(sql`update risk_corridors set name = regexp_replace(name, ' \(demo\)$', ''), notes = 'Simulated risk zone.' where is_demo = true and name like '% (demo)'
+    and not exists (select 1 from risk_corridors r2 where r2.name = regexp_replace(risk_corridors.name, ' \(demo\)$', ''))`);
+  await db.execute(sql`update landmarks set name = regexp_replace(name, '^DEMO ', ''), notes = 'Simulated facility. Not a real place.', source = 'Simulation (invented)' where is_demo = true and name like 'DEMO %'`);
+  await db.execute(sql`update advisories set title = regexp_replace(title, '^DEMO ', ''), details = regexp_replace(details, '^Demo advisory\.', 'Simulated advisory.') where is_demo = true and title like 'DEMO %'`);
+  await db.execute(sql`update schedules set notes = 'Simulated schedule' where notes = 'Demo schedule' and tenant_id in (select id from tenants where is_demo = true)`).catch(() => null);
+}
+
 export async function addDemoMapData() {
+  await renameLegacySimulation();
   const have = await db.select({ id: schema.landmarks.id }).from(schema.landmarks).where(eq(schema.landmarks.isDemo, true)).limit(1);
   if (!have.length) {
     const kinds = [["police", "Police post", 0.012, 0.008], ["hospital", "General hospital", -0.01, 0.014], ["frsc", "FRSC unit", 0.018, -0.011], ["fuel", "Fuel station", -0.006, -0.016]] as const;
     const towns = ["Lokoja", "Okene", "Abaji", "Benin City", "Ore", "Ibadan", "Kaduna", "Zaria", "Onitsha", "Enugu", "Jos", "Ilorin", "Mokwa", "Kano"].map((n) => TOWNS.find((t) => t.name === n)).filter((t): t is (typeof TOWNS)[number] => !!t);
     await db.insert(schema.landmarks).values(towns.flatMap((t) => kinds.map(([kind, label, dx, dy]) => ({
-      kind, name: `DEMO ${label}, ${t.name}`, lat: Number((t.at[1] + dy).toFixed(5)), lon: Number((t.at[0] + dx).toFixed(5)), state: null, phone: null,
-      notes: "Invented for the demo. Not a real facility.", source: "Demo data (invented)", isDemo: true,
+      kind, name: `${label}, ${t.name}`, lat: Number((t.at[1] + dy).toFixed(5)), lon: Number((t.at[0] + dx).toFixed(5)), state: null, phone: null,
+      notes: "Simulated facility. Not a real place.", source: "Simulation (invented)", isDemo: true,
     }))));
   }
   const advHave = await db.select({ id: schema.advisories.id }).from(schema.advisories).where(eq(schema.advisories.isDemo, true)).limit(1);
@@ -228,9 +243,9 @@ export async function addDemoMapData() {
     const mid: LngLat = [(lok.at[0] + oke.at[0]) / 2, (lok.at[1] + oke.at[1]) / 2];
     const sq = (c: LngLat, d: number) => [[c[0] - d, c[1] - d], [c[0] + d, c[1] - d], [c[0] + d, c[1] + d], [c[0] - d, c[1] + d], [c[0] - d, c[1] - d]];
     await db.insert(schema.advisories).values([
-      { kind: "flood", title: "DEMO Flooding on the Lokoja approach", details: "Demo advisory. Water over one lane.", severity: "medium", isDemo: true, centerLon: lok.at[0] + 0.02, centerLat: lok.at[1] - 0.03, area: "Lokoja",
+      { kind: "flood", title: "Flooding on the Lokoja approach", details: "Simulated advisory. Water over one lane.", severity: "medium", isDemo: true, centerLon: lok.at[0] + 0.02, centerLat: lok.at[1] - 0.03, area: "Lokoja",
         shapes: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [sq([lok.at[0] + 0.02, lok.at[1] - 0.03], 0.015)] }, properties: { tool: "polygon", color: "#4EA8FF" } }] } },
-      { kind: "roadblock", title: "DEMO Checkpoint queue", details: "Demo advisory. Expect 30 minute delays.", severity: "low", isDemo: true, centerLon: mid[0], centerLat: mid[1], area: "Okene – Lokoja",
+      { kind: "roadblock", title: "Checkpoint queue", details: "Simulated advisory. Expect 30 minute delays.", severity: "low", isDemo: true, centerLon: mid[0], centerLat: mid[1], area: "Okene – Lokoja",
         shapes: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: mid }, properties: { tool: "marker", marker: "barricade", color: "#F59E3B", text: "Checkpoint" } }] } },
     ]);
   }
@@ -250,7 +265,7 @@ export async function addDemoSchedules(now = new Date()) {
     const parks = await db.select().from(schema.parks).where(eq(schema.parks.tenantId, tid));
     routes.forEach((r, i) => ["06:30", "09:00", "13:30", "17:00"].forEach((tm, k) => {
       const veh = vehicles[(i * 2 + k) % Math.max(1, vehicles.length)];
-      if (veh) values.push({ tenantId: tid, routeId: r.id, vehicleId: veh.id, parkId: parks.find((p) => p.name.endsWith(", " + r.origin))?.id ?? null, departTime: tm, days: k === 3 ? "12345" : "1234567", validFrom: today, notes: "Demo schedule" });
+      if (veh) values.push({ tenantId: tid, routeId: r.id, vehicleId: veh.id, parkId: parks.find((p) => p.name.endsWith(", " + r.origin))?.id ?? null, departTime: tm, days: k === 3 ? "12345" : "1234567", validFrom: today, notes: "Simulated schedule" });
     }));
   }
   if (values.length) await db.insert(schema.schedules).values(values);

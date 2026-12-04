@@ -66,7 +66,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
 
   const num = (k: keyof typeof zone, v: string) => setZone((f) => ({ ...f, [k]: v === "" ? null : Number(v) }));
   const live = advisories.filter((a) => a.live), ended = advisories.filter((a) => !a.live);
-  const tabBtn = (id: typeof tab, label: string, n: number) => <button onClick={() => { setTab(id); setErr(null); setOk(null); }} className={`flex-1 rounded-lg px-3 py-1.5 text-[13px] font-medium ${tab === id ? "bg-white/10 text-snow" : "text-snow/55 hover:text-snow"}`}>{label} <span className="text-snow/40">{n}</span></button>;
+  const tabBtn = (id: typeof tab, label: string, n: number) => <button onClick={() => { setTab(id); setErr(null); setOk(null); }} className={`flex-1 rounded-lg px-3 py-1.5 text-[13px] font-medium ${tab === id ? "bg-fg/10 text-snow" : "text-snow/55 hover:text-snow"}`}>{label} <span className="text-snow/40">{n}</span></button>;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -150,7 +150,7 @@ export default function CorridorEditor({ config, corridors, routes, advisories, 
         </>)}
       </aside>
       <section className="relative flex-1">
-        <MapView config={config} variant="dark" fitTo={fit} onReady={setMap}
+        <MapView config={config} fitTo={fit} onReady={setMap}
           data={{
             corridors: corridors.filter((c) => c.active && c.id !== zoneEdit),
             routes: routes.map((r) => ({ id: r.id, path: r.path })),

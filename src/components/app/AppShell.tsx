@@ -26,13 +26,13 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [] }: 
   const a = { ...base, tabs };
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-night text-snow" data-app={slug}>
-      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-white/5 bg-night/95 px-4 py-3 backdrop-blur" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-fg/5 bg-night/95 px-4 py-3 backdrop-blur" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/icons/apps/${slug}-192.png`} alt="" className="h-7 w-7 rounded-lg" />
         <div className="min-w-0 leading-tight"><p className="text-[11px] uppercase tracking-wider text-snow/45">{a.short}</p><h1 className="truncate text-base font-semibold">{title ?? a.name}</h1></div>
       </header>
       <main className="flex-1 space-y-3 p-4 pb-28">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid max-w-md border-t border-white/10 bg-[#0E1930]/95 backdrop-blur" style={{ gridTemplateColumns: `repeat(${a.tabs.length}, 1fr)`, paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App">
+      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid max-w-md border-t border-fg/10 bg-panel/95 backdrop-blur" style={{ gridTemplateColumns: `repeat(${a.tabs.length}, 1fr)`, paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App">
         {a.tabs.map(([k, label]) => {
           const on = k === tab;
           return (
@@ -50,8 +50,8 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [] }: 
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <section className={`rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10 ${className}`}>{children}</section>;
+  return <section className={`rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10 ${className}`}>{children}</section>;
 }
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl bg-white/[0.03] p-6 text-center text-sm text-snow/50 ring-1 ring-white/5">{children}</p>;
+  return <p className="rounded-2xl bg-fg/[0.03] p-6 text-center text-sm text-snow/50 ring-1 ring-fg/5">{children}</p>;
 }

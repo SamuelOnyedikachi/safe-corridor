@@ -35,3 +35,18 @@ export function safeEqual(a: string, b: string) {
 /** Signed, unguessable token for a passenger's ticket link. */
 export function ticketToken(passengerId: string) { return hmac(passengerId, "ticket").slice(0, 24); }
 export function checkTicketToken(passengerId: string, token: string) { return safeEqual(ticketToken(passengerId), token); }
+
+/** AES-256-GCM for binary data (message attachments). Layout: "SC1" | iv(12) | tag(16) | ciphertext. */
+export function encryptBytes(plain: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key(), iv);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([Buffer.from("SC1"), iv, c.getAuthTag(), ct]);
+}
+export function decryptBytes(blob: Buffer): Buffer {
+  if (blob.subarray(0, 3).toString() !== "SC1") throw new Error("Unknown cipher version");
+  const iv = blob.subarray(3, 15), tag = blob.subarray(15, 31), ct = blob.subarray(31);
+  const d = createDecipheriv("aes-256-gcm", key(), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(ct), d.final()]);
+}

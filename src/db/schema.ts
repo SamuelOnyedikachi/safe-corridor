@@ -59,6 +59,8 @@ export const users = pgTable("users", {
   isDemo: boolean("is_demo").notNull().default(false),
   /** staff | passenger. Passenger accounts sign in to /app/passenger only. */
   accountType: text("account_type").notNull().default("staff"),
+  /** Personal preferences (map style / site theme, sound on or off). Small JSON object, parsed defensively in lib/prefs. */
+  prefs: jsonb("prefs").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -80,6 +82,8 @@ export type ParkFacility = (typeof PARK_FACILITIES)[number];
 
 export const parks = pgTable("parks", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key for rows created by the demo seed, so re-running it updates them in place (never set on real data). */
+  seedKey: text("seed_key"),
   /** Null means a platform-wide shared park that any operator can use as an origin or destination. */
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
@@ -108,6 +112,8 @@ export const parks = pgTable("parks", {
 
 export const routes = pgTable("routes", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key for rows created by the demo seed, so re-running it updates them in place (never set on real data). */
+  seedKey: text("seed_key"),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   origin: text("origin").notNull(),
@@ -164,6 +170,8 @@ export const corridorVersions = pgTable("corridor_versions", {
 
 export const vehicles = pgTable("vehicles", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key for rows created by the demo seed, so re-running it updates them in place (never set on real data). */
+  seedKey: text("seed_key"),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   plate: text("plate").notNull(),
   kind: text("kind").notNull().default("bus"),
@@ -207,6 +215,8 @@ export const drivers = pgTable("drivers", {
 
 export const trips = pgTable("trips", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key for rows created by the demo seed, so re-running it updates them in place (never set on real data). */
+  seedKey: text("seed_key"),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
   driverUserId: uuid("driver_user_id").references(() => users.id),
@@ -481,6 +491,8 @@ export const messages = pgTable("messages", {
   /** Alerts (proximity) stay as a banner on the driver app until the driver taps Acknowledge. */
   ackRequired: boolean("ack_required").notNull().default(false),
   ackedAt: timestamp("acked_at", { withTimezone: true }),
+  /** Attachment metadata ({ id, name, mime, size, kind }); the bytes live encrypted in message_attachments. */
+  attachments: jsonb("attachments").$type<MessageAttachmentMeta[]>().notNull().default([]),
 }, (t) => [index("messages_to").on(t.toUserId, t.createdAt), index("messages_thread").on(t.threadId), index("messages_tenant").on(t.tenantId, t.createdAt)]);
 
 /** Self-reported travels from a passenger account, for parks that do not register a manifest with us. */
@@ -772,6 +784,35 @@ export const duplicateDecisions = pgTable("duplicate_decisions", {
 }, (t) => [uniqueIndex("duplicate_pair").on(t.entity, t.aId, t.bId)]);
 
 /** ID photos kept only when the super admin switches "keep ID images" on (default off). Encrypted; deleted by retention. */
+export type MessageAttachmentMeta = { id: string; name: string; mime: string; size: number; kind: "image" | "audio" | "pdf" | "file" };
+
+/** Files attached to messages, AES-GCM encrypted at rest. Downloaded only through /api/messages/attachments/[id] (access checked). */
+export const messageAttachments = pgTable("message_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  threadId: uuid("thread_id"),
+  uploaderUserId: uuid("uploader_user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  kind: text("kind").notNull().default("file"),
+  dataEnc: bytea("data_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("message_attachments_thread").on(t.threadId), index("message_attachments_uploader").on(t.uploaderUserId, t.createdAt)]);
+
+/** Staff AI assistant chats, one row per session (messages are PII-masked before they are stored). */
+export const aiChatSessions = pgTable("ai_chat_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull().default("New chat"),
+  messages: jsonb("messages").$type<CopilotMessage[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ai_chat_sessions_user").on(t.userId, t.updatedAt)]);
+export type CopilotLink = { href: string; label: string };
+export type CopilotResult = { tool: string; title: string; summary: string; total: number; columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: CopilotLink | null };
+export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; steps?: string[]; refused?: boolean };
+
 export const aiImages = pgTable("ai_images", {
   id: uuid("id").primaryKey().defaultRandom(),
   kind: text("kind").notNull(),

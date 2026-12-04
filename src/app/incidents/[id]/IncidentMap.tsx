@@ -33,7 +33,7 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
   }
   return (
     <>
-      <MapView config={config} variant="dark" fitTo={fit} data={{
+      <MapView config={config} fitTo={fit} data={{
         routes: route.length ? [{ id: "r", path: route }] : [], lines,
         points: [
           ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const })),

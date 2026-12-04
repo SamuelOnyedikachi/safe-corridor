@@ -53,7 +53,7 @@ export default async function DashboardPage() {
         <Panel title="Parks by zone">
           <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             {ZONES.map((z) => (
-              <li key={z} className="rounded-lg bg-black/20 p-3"><div className="text-lg font-semibold tabular">{zoneMap.get(z) ?? 0}</div><div className="text-xs text-snow/50">{ZONE_LABEL[z]}</div></li>
+              <li key={z} className="rounded-lg bg-fg/5 p-3"><div className="text-lg font-semibold tabular">{zoneMap.get(z) ?? 0}</div><div className="text-xs text-snow/50">{ZONE_LABEL[z]}</div></li>
             ))}
           </ul>
         </Panel>

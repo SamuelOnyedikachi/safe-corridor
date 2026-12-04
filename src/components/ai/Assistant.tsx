@@ -29,15 +29,15 @@ export function Assistant({ voice }: { voice: boolean }) {
     <div className="grid gap-3" data-ai="assistant">
       <div className="grid gap-2">
         {msgs.map((m, i) => (
-          <div key={i} className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${m.from === "me" ? "ml-auto bg-white/15" : "bg-white/[0.06] ring-1 ring-white/10"}`}>
+          <div key={i} className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${m.from === "me" ? "ml-auto bg-fg/15" : "bg-fg/[0.06] ring-1 ring-fg/10"}`}>
             {m.text}
             {m.offerReport && <div className="mt-2"><button type="button" className="btn btn-sm btn-alert" onClick={() => report(i)}>Send report</button></div>}
             {m.sent && <p className="mt-1 text-xs text-safe">{m.sent}</p>}
           </div>
         ))}
-        {busy && <div className="w-16 rounded-2xl bg-white/[0.06] px-3 py-2 text-sm">…</div>}
+        {busy && <div className="w-16 rounded-2xl bg-fg/[0.06] px-3 py-2 text-sm">…</div>}
       </div>
-      <div className="flex flex-wrap gap-1.5">{STARTERS.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs ring-1 ring-white/10">{s}</button>)}</div>
+      <div className="flex flex-wrap gap-1.5">{STARTERS.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="rounded-full bg-fg/[0.06] px-2.5 py-1 text-xs ring-1 ring-fg/10">{s}</button>)}</div>
       <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="flex gap-2">
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} className="dark-field flex-1" placeholder="Type your message…" />
         <button className="btn btn-sm btn-ink" disabled={busy}>Send</button>

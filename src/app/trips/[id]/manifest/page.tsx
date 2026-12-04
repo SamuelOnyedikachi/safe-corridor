@@ -36,7 +36,7 @@ export default async function ManifestPage({ params, searchParams }: { params: P
     await audit(v.user.id, "manifest_denied", "trip", id, null, ip);
     return (
       <div className="min-h-screen"><StaffHeader v={v} dark={false} />
-        <main className="mx-auto max-w-lg p-6"><div className="card p-6"><h1 className="text-lg font-semibold">Manifest locked</h1><p className="mt-2 text-sm text-ink/70">Passenger details for {row.t.code} open only to the operator, or to the central room and agencies during an active incident. This attempt was logged.</p><Link href="/control" className="btn btn-ink mt-4">Back</Link></div></main>
+        <main className="mx-auto max-w-lg p-6"><div className="card p-6"><h1 className="text-lg font-semibold">Manifest locked</h1><p className="mt-2 text-sm text-snow/70">Passenger details for {row.t.code} open only to the operator, or to the central room and agencies during an active incident. This attempt was logged.</p><Link href="/control" className="btn btn-ink mt-4">Back</Link></div></main>
       </div>
     );
   }
@@ -49,31 +49,31 @@ export default async function ManifestPage({ params, searchParams }: { params: P
       <main className="mx-auto max-w-5xl p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm text-ink/60">{row.tenant} · {row.plate} · Driver {row.driver ?? "—"}</p>
+            <p className="text-sm text-snow/60">{row.tenant} · {row.plate} · Driver {row.driver ?? "—"}</p>
             <h1 className="text-2xl font-semibold">Manifest {row.t.code}</h1>
-            <p className="text-sm text-ink/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>
+            <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>
           </div>
-          <div className="space-y-1 text-right"><p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-ink">Your view was recorded in the audit log. Do not copy or share passenger data.</p>{row.t.manifestSha256 && <p className="text-xs text-ink/60">Sealed {row.t.manifestClosedAt?.toISOString().slice(0, 16).replace("T", " ")} UTC · SHA-256 {row.t.manifestSha256.slice(0, 16)}… · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>PDF</a></p>}</div>
+          <div className="space-y-1 text-right"><p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-snow">Your view was recorded in the audit log. Do not copy or share passenger data.</p>{row.t.manifestSha256 && <p className="text-xs text-snow/60">Sealed {row.t.manifestClosedAt?.toISOString().slice(0, 16).replace("T", " ")} UTC · SHA-256 {row.t.manifestSha256.slice(0, 16)}… · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>PDF</a></p>}</div>
         </div>
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-black/[.03] text-left text-xs uppercase tracking-wider text-ink/50"><tr><th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">NIN</th><th className="p-3">Verified</th><th className="p-3">Boarding</th></tr></thead>
+            <thead className="bg-fg/[.03] text-left text-xs uppercase tracking-wider text-snow/50"><tr><th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">NIN</th><th className="p-3">Verified</th><th className="p-3">Boarding</th></tr></thead>
             <tbody>
               {pax.map((p) => {
                 const lv = levelInfo(p.verificationLevel);
                 return (
-                  <tr key={p.id} className="border-t border-black/5">
+                  <tr key={p.id} className="border-t border-fg/5">
                     <td className="p-3 font-semibold tabular">{p.seatNo}</td>
-                    <td className="p-3"><div className="font-semibold">{decrypt(p.nameEnc)}</div><div className="text-xs text-ink/50">{p.ageBand ?? ""}{p.guardianSeat ? ` · with seat ${p.guardianSeat}` : ""}</div></td>
-                    <td className="p-3 tabular">{decrypt(p.phoneEnc) || <span className="text-ink/40">no phone</span>}</td>
-                    <td className="p-3"><div>{decrypt(p.nokNameEnc)} <span className="text-xs text-ink/50">{p.nokRelationship}</span></div><div className="tabular text-ink/70">{decrypt(p.nokPhoneEnc)}</div></td>
-                    <td className="p-3 tabular">{p.ninEnc ? maskNin(decrypt(p.ninEnc)) : <span className="text-ink/40">—</span>}</td>
-                    <td className="p-3"><span className={`pill ${p.verificationLevel >= 2 ? "bg-safe/15 text-safe" : p.verificationLevel === 1 ? "bg-amber/20 text-ink" : "bg-black/5 text-ink/60"}`}>{lv.code} {lv.label}</span><div className="mt-1 text-[11px] text-ink/55">{checksDone(p.checks ?? {}, !!p.ninEnc).join(" · ") || "no checks"}</div></td>
+                    <td className="p-3"><div className="font-semibold">{decrypt(p.nameEnc)}</div><div className="text-xs text-snow/50">{p.ageBand ?? ""}{p.guardianSeat ? ` · with seat ${p.guardianSeat}` : ""}</div></td>
+                    <td className="p-3 tabular">{decrypt(p.phoneEnc) || <span className="text-snow/40">no phone</span>}</td>
+                    <td className="p-3"><div>{decrypt(p.nokNameEnc)} <span className="text-xs text-snow/50">{p.nokRelationship}</span></div><div className="tabular text-snow/70">{decrypt(p.nokPhoneEnc)}</div></td>
+                    <td className="p-3 tabular">{p.ninEnc ? maskNin(decrypt(p.ninEnc)) : <span className="text-snow/40">—</span>}</td>
+                    <td className="p-3"><span className={`pill ${p.verificationLevel >= 2 ? "bg-safe/15 text-safe" : p.verificationLevel === 1 ? "bg-amber/20 text-snow" : "bg-fg/5 text-snow/60"}`}>{lv.code} {lv.label}</span><div className="mt-1 text-[11px] text-snow/55">{checksDone(p.checks ?? {}, !!p.ninEnc).join(" · ") || "no checks"}</div></td>
                     <td className="p-3 capitalize">{p.boardingStatus.replace("_", " ")}</td>
                   </tr>
                 );
               })}
-              {pax.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-ink/50">No passengers recorded.</td></tr>}
+              {pax.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-snow/50">No passengers recorded.</td></tr>}
             </tbody>
           </table>
         </div>

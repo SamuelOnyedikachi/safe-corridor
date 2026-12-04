@@ -10,6 +10,12 @@ import { ackIncident } from "@/app/incidents/actions";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { MessageCompose } from "@/components/ops/MessageCompose";
 import { useLive } from "@/lib/client/useLive";
+import { Dock, useWidgetState, type Filters } from "@/components/live/Panels";
+import { useMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
+import { KINDS } from "@/components/live/icons";
+
+const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
+const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" }, { id: "legend", title: "Map legend", icon: "layers" }] as const;
 
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
@@ -38,6 +44,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const [pending, start] = useTransition();
   const search = useRef<HTMLInputElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
+  const prefs = useMapPrefs();
+  const widgets = useWidgetState("sc.widgets.control.v1");
+  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -55,7 +64,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const selected = snap.trips.find((t) => t.id === sel) ?? null;
   const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
   const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
-  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"] }));
+  const shownTrip = (t: Trip) => (!filters.kinds.length || filters.kinds.includes(t.vehicleKind ?? "bus")) && (!filters.statuses.length || filters.statuses.includes(t.state)) && (!filters.operator || t.operator === filters.operator);
+  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.vehicleKind ?? "bus" }));
+  const operators = [...new Set(snap.trips.map((t) => t.operator))].sort();
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
   const stats = [
     ["On the road", snap.trips.filter((t) => t.status === "departed").length, "text-snow"],
@@ -69,8 +80,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const pickInc = (i: Inc) => { if (i.tripId) setSel(i.tripId); if (i.lat != null && i.lon != null) setFit([[i.lon, i.lat]]); };
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-[360px] shrink-0 flex-col border-r border-line bg-panel text-snow">
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside id="live-trips" data-k="Live trips and alarms" className="flex max-h-[42vh] w-full shrink-0 flex-col border-b border-line bg-panel text-snow md:max-h-none md:w-[360px] md:border-b-0 md:border-r">
         <div className="border-b border-line p-3">
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
@@ -83,7 +94,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           </div>
           {(aiX.flags.triage || aiX.flags.nlSearch || aiX.movement.length > 0) && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-ai="control-strip">
-              {aiX.flags.triage && <Link href="/control/reports" className="rounded-md bg-night px-2 py-1 ring-1 ring-line hover:bg-slate2">Field reports {aiX.reports > 0 && <span className="ml-1 rounded-full bg-amber px-1.5 text-night">{aiX.reports}</span>}</Link>}
+              {aiX.flags.triage && <Link href="/control/reports" className="rounded-md bg-night px-2 py-1 ring-1 ring-line hover:bg-slate2">Field reports {aiX.reports > 0 && <span className="ml-1 rounded-full bg-amber px-1.5 text-abyss">{aiX.reports}</span>}</Link>}
               {aiX.flags.nlSearch && <Link href="/control/search" className="rounded-md bg-night px-2 py-1 ring-1 ring-line hover:bg-slate2"><span aria-hidden>✦</span> Ask in plain words</Link>}
               {aiX.movement.length > 0 && <button onClick={() => setTab("trips")} className="rounded-md bg-amber/15 px-2 py-1 text-amber ring-1 ring-amber/30">{aiX.movement.length} unusual movement</button>}
             </div>
@@ -128,23 +139,33 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           ))}
         </div>
       </aside>
-      <section className="relative min-w-0 flex-1">
-        <MapView config={config} variant="dark" data={{
-          vehicles, corridors: snap.corridors as never,
-          routes: snap.trips.map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })),
+      <section id="control-map" data-k="Control room map" className="relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
+        <MapView noteTop={64} config={config} data={{
+          vehicles, corridors: (filters.advisories ? snap.corridors : []) as never,
+          routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true })),
           points: [
             ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),
             ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const })),
             ...(snap.nearby ?? []).filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: `n-${n.id}`, lat: n.lat!, lon: n.lon!, label: `${n.plate} warned`, kind: "nearby" as const })),
           ],
-          shapes: { type: "FeatureCollection", features: (snap.advisories ?? []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
+          shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
         <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} />
-        <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 gap-2">
+        {widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
           {stats.map(([l, n, c]) => (
-            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line"><div className={`text-lg font-semibold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
+            <div key={l} className="rounded-lg bg-night/90 px-3 py-2 ring-1 ring-line backdrop-blur"><div className={`text-lg font-semibold leading-none tabular ${c}`}>{n}</div><div className="mt-1 text-[11px] text-snow/50">{l}</div></div>
           ))}
-        </div>
+        </div>}
+        {widgets.ready && !widgets.closed.includes("legend") && (
+          <div data-sc-avoid="legend" className="sc-fade absolute bottom-14 left-3 z-10 hidden rounded-xl bg-night/90 px-3 py-2 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block" data-testid="control-legend">
+            <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b><button onClick={() => widgets.close("legend")} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button></div>
+            {Object.entries(CONTROL_STATES).map(([k, l]) => <div key={k} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${STATE_DOT[k]}`} />{l}</div>)}
+            <div className="mt-1 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-alert ring-2 ring-alert/30" />Incident</div>
+            <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-snow/70" />{prefs.markers === "realistic" ? "Park (building icon)" : "Park"}</div>
+          </div>
+        )}
+        <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
+          kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} className="!bottom-4" />
         {selected && (
           <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
             <div className="flex items-start justify-between">

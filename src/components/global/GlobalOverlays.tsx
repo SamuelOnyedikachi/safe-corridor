@@ -1,0 +1,44 @@
+"use client";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { MessagesDrawer } from "@/components/messages/MessagesDrawer";
+import { messages } from "@/components/messages/store";
+import { Copilot } from "@/components/copilot/Copilot";
+import { CopilotLauncher } from "@/components/copilot/Launcher";
+import { flashAnchor } from "@/lib/client/anchor";
+import { setMapStyle, setMarkers } from "@/lib/client/mapStyle";
+import { MARKERS_KEY, STYLE_KEY, isMapStyle } from "@/lib/theme";
+
+type Me = { signedIn: boolean; ai: boolean; messages: boolean; prefs?: { mapStyle?: string; markers?: string } };
+
+/** A new device (nothing saved locally yet) takes the style saved on the account. */
+function adoptAccountPrefs(p: Me["prefs"]) {
+  try {
+    if (p?.mapStyle && isMapStyle(p.mapStyle) && !localStorage.getItem(STYLE_KEY)) setMapStyle(p.mapStyle, { remote: false });
+    if ((p?.markers === "symbol" || p?.markers === "realistic") && !localStorage.getItem(MARKERS_KEY)) setMarkers(p.markers, { remote: false });
+  } catch { /* private mode */ }
+}
+/** Hidden on print views and kiosk-like screens. */
+const QUIET = /^\/(ticket\/[^/]+\/print|login|app\/[^/]+\/login)/;
+
+/**
+ * Overlays that live in the root layout and so survive client-side navigation: the assistant (panel + launcher), the
+ * messages drawer, and the #anchor highlighter used by assistant deep links.
+ */
+export function GlobalOverlays() {
+  const path = usePathname();
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    let off = false;
+    fetch("/api/me", { cache: "no-store" }).then((r) => r.json()).then((j: Me) => { if (!off) { setMe(j); if (j.signedIn) adoptAccountPrefs(j.prefs); if (j.messages) messages.enable(); } }).catch(() => {});
+    return () => { off = true; };
+  }, [path === "/login" ? "login" : "app"]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (location.hash.length > 1) flashAnchor(location.hash); }, [path]);
+  if (!me?.signedIn || QUIET.test(path)) return null;
+  return (
+    <>
+      {me.messages && <MessagesDrawer />}
+      {me.ai && <><Copilot /><CopilotLauncher /></>}
+    </>
+  );
+}

@@ -1,12 +1,12 @@
 import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
-import { envDefaults, getSettings, getVerificationSettings, LIMITS, VERIFICATION_STEPS } from "@/lib/settings";
+import { DRAW_ROLES, envDefaults, getSettings, getVerificationSettings, LIMITS, VERIFICATION_STEPS } from "@/lib/settings";
 import { STEP_LABEL, ninProvider } from "@/lib/verification";
 import { providerName, providerProblems } from "@/lib/payments";
 import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
-import { AdminPage, Panel, Field, fmtWat } from "@/components/admin/ui";
+import { AdminPage, Panel, Field, fmtWat, ROLE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { savePlatformSettings, saveCistechRead, saveVerification } from "../actions";
 
@@ -28,7 +28,7 @@ export default async function SettingsPage() {
     </Field>
   );
   const check = (k: "escalateToCentral" | "pageManagers" | "require2fa" | "proximityEnabled" | "agencyAutoFeed", label: string, help: string) => (
-    <label className="flex items-start gap-3 rounded-lg bg-black/20 p-3 text-sm">
+    <label className="flex items-start gap-3 rounded-lg bg-fg/5 p-3 text-sm">
       <input type="checkbox" name={k} defaultChecked={s[k]} className="mt-1 h-4 w-4 accent-[#3DDC97]" />
       <span><span className="font-medium">{label}</span><span className="block text-xs text-snow/50">{help} Default {d[k] ? "on" : "off"}.</span></span>
     </label>
@@ -94,6 +94,16 @@ export default async function SettingsPage() {
             {num("publicDelayMin", "Public delay", "minutes")}
             <p className="self-center text-xs text-snow/50">Now {s.publicDelayMin} min. Visitors who are not signed in see vehicles this far behind, rounded to about 2 km.</p>
           </div>
+          <fieldset id="live-draw-roles" data-k="Drawing tools on the live map" className="mt-4 rounded-xl bg-fg/5 p-3 ring-1 ring-line">
+            <legend className="px-1 text-xs font-semibold text-snow/80">Drawing tools on the live map</legend>
+            <input type="hidden" name="liveDrawRolesShown" value="1" />
+            <p className="mb-2 text-[11px] text-snow/50">Who gets the vertical drawing toolbar (select, line, circle, polygon, measure) on the live map. Off for everyone by default. You always have it; signed-out visitors never do.</p>
+            <div className="grid gap-1.5 sm:grid-cols-3">
+              {DRAW_ROLES.map((r) => (
+                <label key={r} className="flex items-center gap-2 text-xs text-snow/75"><input type="checkbox" name="liveDrawRoles" value={r} defaultChecked={s.liveDrawRoles.includes(r)} className="accent-[var(--color-mint)]" />{ROLE_LABEL[r] ?? r}</label>
+              ))}
+            </div>
+          </fieldset>
         </Panel>
         <Panel title="Alarm escalation ladder" hint="Applies to alarms nobody has acknowledged.">
           <div className="grid gap-3 sm:grid-cols-2">

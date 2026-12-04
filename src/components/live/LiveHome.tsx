@@ -5,8 +5,12 @@ import type { Map as MlMap, GeoJSONSource, MapLayerMouseEvent } from "maplibre-g
 import type { MapClientConfig } from "@/lib/map/config";
 import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { makeTrack, pointAt, sliceTrack, bounds, type Track, type LngLat } from "./track";
-import { STATUS_COLOR, KINDS, kindKey, vehicleIcon } from "./icons";
-import { TopBar, Widgets, DetailPanel, Dock, Footer, MapControls, useWidgetState, type Filters, type MapStyle, type SearchPick } from "./Panels";
+import { STATUS_COLOR, KINDS, kindKey, vehicleIcon, chevronIcon } from "./icons";
+import { TopBar, Widgets, DetailPanel, Dock, Footer, MapControls, useWidgetState, type Filters, type SearchPick } from "./Panels";
+import { setMapStyle, useMapStyle } from "@/lib/client/mapStyle";
+import dynamic from "next/dynamic";
+
+const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
 
 if (typeof window !== "undefined") maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
@@ -16,7 +20,7 @@ const colorKey = (v: FeedVehicle) => (v.state && v.state !== "ok" ? v.state : v.
 
 interface Anim { base: number; rate: number; ageSec: number; t0: number; from: number; shown: number; routeId: string }
 
-export default function LiveHome({ config, initial, signedIn }: { config: MapClientConfig; initial: Feed; signedIn: boolean }) {
+export default function LiveHome({ config, initial, signedIn, drawTools = false }: { config: MapClientConfig; initial: Feed; signedIn: boolean; drawTools?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const [feed, setFeed] = useState<Feed>(initial);
@@ -28,7 +32,11 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
   const [follow, setFollow] = useState(false);
   const followRef = useRef(false); followRef.current = follow;
   const [hlRoutes, setHlRoutes] = useState<string[]>([]);
-  const [style, setStyle] = useState<MapStyle>("dark");
+  const [style] = useMapStyle();
+  const setStyle = setMapStyle;
+  const [mapObj, setMapObj] = useState<MlMap | null>(null);
+  const [toolTop, setToolTop] = useState(70);
+  useEffect(() => { const f = () => setToolTop(innerWidth < 768 ? 122 : 74); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
   const filtersRef = useRef(filters); filtersRef.current = filters;
   const [note, setNote] = useState<string | null>(null);
@@ -91,6 +99,7 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
     const src = (id: string) => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: fc([]) }); };
     ["sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-me"].forEach(src);
     const halo = dark ? "#07101F" : "#ffffff";
+    if (!m.hasImage("sc-chev")) m.addImage("sc-chev", dark ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
     m.addLayer({ id: "sc-adv-fill", type: "fill", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
     m.addLayer({ id: "sc-adv-line", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-dasharray": [2, 2] } });
     m.addLayer({ id: "sc-adv-road", type: "line", source: "sc-adv", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.5, "line-opacity": 0.85 } });
@@ -103,6 +112,8 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
     m.addLayer({ id: "sc-parks-label", type: "symbol", source: "sc-parks", minzoom: 10, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.1], "text-anchor": "top", "text-font": ["Noto Sans Regular"] }, paint: { "text-color": dark ? "#C9D4E3" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.4 } });
     m.addLayer({ id: "sc-veh-sel", type: "circle", source: "sc-veh", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 15, 12, 24], "circle-color": "#3DDC97", "circle-opacity": 0.18, "circle-stroke-color": "#3DDC97", "circle-stroke-width": 1.5 } });
     m.addLayer({ id: "sc-veh", type: "symbol", source: "sc-veh", layout: { "icon-image": ["get", "icon"], "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.62, 7, 0.85, 12, 1.25] }, paint: { "icon-opacity": ["case", ["==", ["get", "mode"], "live"], 1, 0.9] } });
+    // Heading chevron shown only for the vehicle under the pointer: offset "ahead" of the icon, rotated with it.
+    m.addLayer({ id: "sc-veh-hover", type: "symbol", source: "sc-veh", filter: ["==", ["get", "id"], "__none__"], layout: { "icon-image": "sc-chev", "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-offset": [0, -26], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 12, 1.1] } });
     m.addLayer({ id: "sc-veh-label", type: "symbol", source: "sc-veh", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
     m.addLayer({ id: "sc-me", type: "circle", source: "sc-me", paint: { "circle-radius": 6, "circle-color": "#4C9BFF", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
   }, [style]);
@@ -125,9 +136,11 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
     });
     m.on("click", "sc-veh", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id) { setSelected(String(id)); } });
     m.on("mouseenter", "sc-veh", () => { m.getCanvas().style.cursor = "pointer"; });
-    m.on("mouseleave", "sc-veh", () => { m.getCanvas().style.cursor = ""; });
+    m.on("mousemove", "sc-veh", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id && m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], String(id)]); });
+    m.on("mouseleave", "sc-veh", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("dragstart", () => setFollow(false));
-    return () => { clearTimeout(timer); m.remove(); map.current = null; };
+    setMapObj(m);
+    return () => { clearTimeout(timer); setMapObj(null); m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [style, config.styleUrl, config.fallbackStyleUrl]);
 
@@ -232,19 +245,20 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
 
   const toggleDemo = async () => {
     const action = feed.demo ? "remove" : "add";
-    setToast(action === "add" ? "Adding demo activity…" : "Removing demo activity…");
+    setToast(action === "add" ? "Starting the simulation…" : "Stopping the simulation…");
     const r = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setToast(j.error ?? "Demo change failed"); return; }
-    setToast(action === "add" ? `Demo activity added: ${j.result?.trips ?? 0} trips on the road.` : "Demo activity removed.");
+    if (!r.ok) { setToast(j.error ?? "The simulation could not be changed."); return; }
+    setToast(action === "add" ? `Simulation running: ${j.result?.trips ?? 0} trips on the road.` : "Simulation stopped.");
     const f = await fetch("/api/public/live", { cache: "no-store" }); if (f.ok) setFeed(await f.json());
   };
 
   return (
-    <div className="sc-live fixed inset-0 overflow-hidden bg-[#07101F] text-snow">
+    <div className="sc-live fixed inset-0 overflow-hidden bg-deep text-snow">
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
-      <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} />
+      {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} />}
+      <Widgets offsetLeft={drawTools} feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} />
       {sel && (
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}
           onRoute={() => fit(feed.routes[sel.routeId]?.path ?? [])} onClose={() => { setSelected(null); setFollow(false); }} />
@@ -254,7 +268,7 @@ export default function LiveHome({ config, initial, signedIn }: { config: MapCli
         onFullscreen={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})} />
       <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} onDemo={toggleDemo} />
       <Footer offline={offline} />
-      {note && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-night shadow">{note}</div>}
+      {note && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}
       {toast && <div role="status" className="absolute bottom-[96px] left-1/2 z-40 -translate-x-1/2 rounded-full sc-glass px-4 py-2 text-sm font-medium shadow-xl">{toast}</div>}
     </div>
   );

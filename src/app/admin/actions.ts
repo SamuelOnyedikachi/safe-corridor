@@ -1,4 +1,5 @@
 "use server";
+import { checkStateLga } from "@/lib/ngGeo";
 import { getActiveViewer } from "@/lib/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { clientIp, hashPassword, revokeSessions, tempPassword, type Role, type V
 import { canAdminTenant, canAssignRole, canManageUser, isSuper, type TenantType } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { normalizeNgPhone } from "@/lib/phone";
-import { LIMITS, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
+import { drawRolesOr, LIMITS, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
 import { ninProviderConfigured } from "@/lib/verification";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
@@ -41,6 +42,8 @@ export async function createOrg(_: ActionResult, fd: FormData): Promise<ActionRe
   const p = Org.safeParse(Object.fromEntries(fd));
   if (!p.success || !p.data.type) return fail(p.success ? "Pick a type." : p.error.issues[0].message);
   const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Duty phone is not a valid Nigerian number.");
+  const geo = checkStateLga(p.data.state); if (!geo.ok) return fail(geo.error);
+  p.data.state = geo.state ?? undefined;
   let slug = slugify(p.data.name);
   const clash = await db.select({ s: schema.tenants.slug }).from(schema.tenants).where(sql`${schema.tenants.slug} like ${slug + "%"}`);
   if (clash.some((c) => c.s === slug)) slug = `${slug}-${clash.length + 1}`;
@@ -56,6 +59,8 @@ export async function updateOrg(id: string, _: ActionResult, fd: FormData): Prom
   const p = Org.safeParse(Object.fromEntries(fd));
   if (!p.success) return fail(p.error.issues[0].message);
   const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Duty phone is not a valid Nigerian number.");
+  const geo = checkStateLga(p.data.state); if (!geo.ok) return fail(geo.error);
+  p.data.state = geo.state ?? undefined;
   const [cur] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
   if (!cur) return fail("Not found.");
   await db.update(schema.tenants).set({ name: p.data.name, state: p.data.state || null, phone: ph.value, controlRoom: cur.type === "agency" || cur.type === "platform" ? cur.controlRoom : p.data.controlRoom ?? cur.controlRoom, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
@@ -246,6 +251,7 @@ export async function savePlatformSettings(_: ActionResult, fd: FormData): Promi
   if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return fail("Sender ID: 3–11 letters or digits (an NCC-registered ID).");
   vals.smsSenderId = sender || null;
   for (const k of ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed"]) vals[k] = fd.get(k) === "on";
+  if (fd.get("liveDrawRolesShown") === "1") vals.liveDrawRoles = drawRolesOr(fd.getAll("liveDrawRoles").map(String), []);
   await saveSettings(vals, v.user.id);
   await audit(v.user.id, "settings_update", "platform_settings", null, JSON.stringify(vals), await clientIp());
   revalidatePath("/admin/settings"); revalidatePath("/about");
@@ -304,7 +310,9 @@ export async function saveAgencyProfile(id: string, _: ActionResult, fd: FormDat
   if (!t || t.type !== "agency") return fail("Not an agency.");
   const kind = String(fd.get("agencyKind") ?? "");
   if (kind && !["nscdc", "police", "frsc", "nema", "other"].includes(kind)) return fail("Pick an agency kind.");
-  const states = String(fd.get("coverageStates") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+  const rawStates = String(fd.get("coverageStates") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+  const states: string[] = [];
+  for (const r of rawStates) { const g = checkStateLga(r); if (!g.ok) return fail(g.error); if (g.state && !states.includes(g.state)) states.push(g.state); }
   await db.update(schema.tenants).set({ agencyKind: kind || null, coverageStates: states, updatedAt: new Date() }).where(eq(schema.tenants.id, id));
   await audit(v.user.id, "agency_feed_update", "tenant", id, `${kind || "none"} [${states.join(", ")}]`, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);

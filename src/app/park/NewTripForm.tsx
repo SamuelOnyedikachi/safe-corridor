@@ -8,7 +8,7 @@ export function NewTripForm({ tenants, routes, vehicles, drivers, parks, default
   const [tenantId, setTenant] = useState(tenants[0]?.id ?? "");
   const f = (xs: Opt[]) => xs.filter((x) => !x.tenantId || x.tenantId === tenantId);
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2">
+    <form id="new-departure" data-k="New departure" action={action} className="grid gap-3 sm:grid-cols-2">
       <div className={tenants.length > 1 ? "" : "hidden"}><label className="label">Operator</label><select name="tenantId" value={tenantId} onChange={(e) => setTenant(e.target.value)} className="field">{tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
       <div><label className="label">Route</label><select name="routeId" required className="field">{f(routes).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
       <div><label className="label">Vehicle</label><select name="vehicleId" required className="field">{f(vehicles).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>

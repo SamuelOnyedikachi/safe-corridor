@@ -30,7 +30,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         {rows.length === 0 && <Empty>No {all ? "" : "new "}reports.</Empty>}
         <ul className="space-y-3">
           {rows.map((r) => (
-            <li key={r.id} className="rounded-lg bg-black/20 p-3 text-sm" data-ai="report-row">
+            <li key={r.id} className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="report-row">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={r.source === "driver" ? "info" : "mute"}>{SRC[r.source] ?? r.source}{r.via === "voice" ? " · voice" : r.via === "assistant" ? " · assistant" : ""}</Badge>
                 <span className="text-snow/60">{r.code ?? "no trip"}{r.plate ? ` · ${r.plate}` : ""}{r.operator ? ` · ${r.operator}` : ""}</span>

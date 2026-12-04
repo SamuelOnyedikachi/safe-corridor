@@ -92,7 +92,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {alarms.byTrigger.length === 0 ? <Empty>No alarms in this period.</Empty> : (
             <ul className="space-y-2 text-sm">{alarms.byTrigger.map((t) => (
               <li key={t.trigger}><div className="flex justify-between"><span>{TRIGGER_LABEL[t.trigger as Trigger] ?? t.trigger}</span><span className="tabular text-snow/60">{t.n} · {t.falseAlarms} false · ack {secs(t.ackP50)}</span></div>
-                <div className="mt-1 h-1.5 rounded bg-white/5"><div className="h-1.5 rounded bg-gradient-to-r from-amber/70 to-alert" style={{ width: `${(t.n / maxTrig) * 100}%` }} /></div></li>
+                <div className="mt-1 h-1.5 rounded bg-fg/5"><div className="h-1.5 rounded bg-gradient-to-r from-amber/70 to-alert" style={{ width: `${(t.n / maxTrig) * 100}%` }} /></div></li>
             ))}</ul>
           )}
         </Panel>

@@ -46,7 +46,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
               let name = "—";
               try { name = maskName(decrypt(r.nameEnc)); } catch { /* */ }
               return (
-                <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-black/20 p-3">
+                <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-fg/5 p-3">
                   <span className="font-medium">{name}</span>
                   <span className="text-snow/50">{r.travelDate} · {r.plate ?? "no plate"}{r.seat ? ` · seat ${r.seat}` : ""}</span>
                   <Badge tone="warn">self-reported</Badge>

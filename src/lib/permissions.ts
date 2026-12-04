@@ -94,3 +94,9 @@ export const canSeeReports = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.m
 /** Roles that must use two-step sign-in when the platform requires it. */
 export const TWO_FACTOR_ROLES: Role[] = ["owner_admin", "control_operator", "central_operator", "corridor_admin", "agency_officer"];
 export const needs2fa = (v: Viewer) => v.isSuperAdmin || v.memberships.some((m) => TWO_FACTOR_ROLES.includes(m.role));
+
+/** Plain role names (shared by server code; the admin UI has its own copy for display). */
+export const ROLE_LABEL_PLAIN: Record<string, string> = {
+  owner_admin: "Operator admin", control_operator: "Control operator", park_clerk: "Park clerk", driver: "Driver",
+  agency_officer: "Agency officer", central_operator: "Central 24/7", corridor_admin: "Corridor admin", park_manager: "Destination park manager", finance: "Finance",
+};

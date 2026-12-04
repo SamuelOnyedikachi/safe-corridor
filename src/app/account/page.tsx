@@ -12,6 +12,9 @@ import { decrypt } from "@/lib/crypto";
 import { otpauthUrl } from "@/lib/totp";
 import { getSettings } from "@/lib/settings";
 import { needs2fa } from "@/lib/permissions";
+import { logout } from "@/app/login/actions";
+import { LogOut } from "lucide-react";
+import { Appearance } from "./Appearance";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My account" };
@@ -25,7 +28,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const mustChange = u.mustChangePassword;
   const required = (await getSettings()).require2fa && needs2fa(v);
   return (
-    <AdminPage v={v} title="My account" subtitle={<>@{u.username} · {v.isSuperAdmin ? "Super admin" : v.memberships.map((m) => `${ROLE_LABEL[m.role]} at ${m.tenantName}`).join(" · ") || "No roles"}</>}>
+    <AdminPage v={v} title="My account" actions={
+      <form id="sign-out" data-k="Sign out" action={logout}><button className="btn btn-ghost btn-sm" data-testid="sign-out"><LogOut className="h-4 w-4" />Sign out</button></form>
+    } subtitle={<>@{u.username} · {v.isSuperAdmin ? "Super admin" : v.memberships.map((m) => `${ROLE_LABEL[m.role]} at ${m.tenantName}`).join(" · ") || "No roles"}</>}>
       {force === "2fa" && !u.totpEnabledAt && !mustChange && (
         <div className="rounded-xl bg-amber/15 p-4 text-sm text-amber ring-1 ring-amber/30">Two-step sign-in is required for your role. Set it up below to continue.</div>
       )}
@@ -56,6 +61,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <Panel title="Devices" hint={`${sessions} active session${sessions === 1 ? "" : "s"}, including this one`}>
             <ActionForm action={signOutOthers} className="flex items-center gap-3"><button className="btn btn-ghost btn-sm">Sign out other devices</button><span className="text-xs text-snow/45">Sessions last 12 hours.</span></ActionForm>
             <p className="mt-3 text-xs text-snow/45">Last sign-in {fmtWat(u.lastLoginAt)} WAT. {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}</p>
+          </Panel>
+        )}
+        {!mustChange && (
+          <Panel title="Appearance" hint="The map style also sets the site theme: Night is dark, Day and OSM are light.">
+            <Appearance />
           </Panel>
         )}
         {!mustChange && <TwoFactorPanel u={u} account={u.username} required={required} force={force === "2fa"} next={safeNext(next, "") || null} />}
@@ -94,7 +104,7 @@ async function TwoFactorPanel({ u, account, required, force, next }: { u: typeof
           <img src={qr!} alt="QR code for your authenticator app" width={200} height={200} className="rounded-lg" />
           <div className="space-y-3">
             <p className="text-sm text-snow/70">1. In your authenticator app, add an account and scan this code.</p>
-            <p className="text-xs text-snow/50">Cannot scan? Enter this key: <code className="select-all break-all rounded bg-black/30 px-1.5 py-0.5 font-mono text-snow">{pending.match(/.{1,4}/g)!.join(" ")}</code></p>
+            <p className="text-xs text-snow/50">Cannot scan? Enter this key: <code className="select-all break-all rounded bg-fg/5 px-1.5 py-0.5 font-mono text-snow">{pending.match(/.{1,4}/g)!.join(" ")}</code></p>
             <p className="text-sm text-snow/70">2. Enter the 6-digit code it shows.</p>
             <TwoFactorConfirm next={force ? next : null} />
             <ActionForm action={cancelTwoFactorSetup} compact><button className="text-xs text-snow/50 underline">Cancel set-up</button></ActionForm>

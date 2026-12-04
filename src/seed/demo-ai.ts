@@ -3,16 +3,19 @@
  * - Arrived history trips with positions on both demo routes, so route movement profiles and arrival predictions have data.
  * - The shuttle trip on the road is moving slowly (about 25 km/h) so an "unusual movement" advisory appears.
  * - Five night-time incidents near Auchi–Okene (outside the demo risk zones), so a hotspot suggestion appears.
- * - A vehicle typed as "DEMO 102 SC" (duplicate of DEMO-102-SC) and a double entry on the on-road trip, for /admin/duplicates.
+ * - A vehicle typed as "RSH 517 XA" (duplicate of RSH-517-XA) and a double entry on the on-road trip, for /admin/duplicates.
  * - Cash fares on history trips with one unusually low day, for the Finance flags.
  * - One driver report waiting in the control room's report queue.
- * Idempotent: history is created once (codes SC-DEMO-H…); the rest is upserted.
+ * Idempotent: history is created once (seed_key hist-NNN, ordinary trip codes); the rest is upserted.
  */
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { encrypt, hmac } from "@/lib/crypto";
 import { pointAlong, nearestOnPath, bearing, type LngLat } from "@/lib/geo";
 import { TOWNS } from "@/lib/towns";
+import { tripCode } from "@/lib/codes";
+
+const FARE_NAMES = ["Chiamaka Obi", "Sadiq Abubakar", "Tolu Adebayo", "Ebere Nwachukwu", "Danladi Yakubu", "Ronke Balogun", "Ikenna Ezeh", "Hauwa Bello", "Femi Oladipo", "Ngozi Uche", "Aliyu Sule"];
 
 type Ctx = {
   tid: Record<string, string>; uid: Record<string, string>; routeA: string; routeB: string; v1: string; v2: string; v3: string;
@@ -25,7 +28,13 @@ function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525
 
 export async function seedDemoAi(c: Ctx) {
   const now = Date.now();
-  const have = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(like(schema.trips.code, "SC-DEMO-H%"));
+  const have = await db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).where(like(schema.trips.seedKey, "hist-%"));
+  // Re-run: the (fictional) fare passengers on history trips get the current names, replacing older "Demo Fare n" rows.
+  if ((have[0]?.n ?? 0) > 0) {
+    const histPax = await db.select({ id: schema.passengers.id, seatNo: schema.passengers.seatNo }).from(schema.passengers)
+      .innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).where(and(like(schema.trips.seedKey, "hist-%"), inArray(schema.trips.tenantId, [c.tid["sc-demo-lines"]!, c.tid["sc-demo-shuttle"]!])));
+    for (const p of histPax) await db.update(schema.passengers).set({ nameEnc: encrypt(FARE_NAMES[((p.seatNo ?? 1) - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt("Next of kin on file") }).where(eq(schema.passengers.id, p.id));
+  }
   if ((have[0]?.n ?? 0) === 0) {
     const r = rng(42);
     const mk = async (k: number, tenant: string, routeId: string, vehicleId: string, driver: string, daysAgo: number, cashPax: number) => {
@@ -33,7 +42,7 @@ export async function seedDemoAi(c: Ctx) {
       const minutes = 560 + Math.round(r() * 80);
       const arr = new Date(dep.getTime() + minutes * 60_000);
       const [t] = await db.insert(schema.trips).values({ tenantId: c.tid[tenant], routeId, vehicleId, driverUserId: c.uid[driver], parkId: c.garrison, destParkId: c.utako, fareKobo: 4_500_000,
-        code: `SC-DEMO-H${String(k).padStart(3, "0")}`, scheduledAt: dep, departedAt: dep, arrivedAt: arr, status: "arrived", arrivedBy: "geofence", manifestClosedAt: dep, missingCheckedAt: arr }).returning();
+        code: tripCode(), seedKey: `hist-${String(k).padStart(3, "0")}`, scheduledAt: dep, departedAt: dep, arrivedAt: arr, status: "arrived", arrivedBy: "geofence", manifestClosedAt: dep, missingCheckedAt: arr }).returning();
       const pts = [];
       for (let i = 0; i <= 40; i++) {
         const f = i / 40;
@@ -43,7 +52,7 @@ export async function seedDemoAi(c: Ctx) {
       }
       await db.insert(schema.positions).values(pts);
       for (let s = 1; s <= cashPax; s++) {
-        await db.insert(schema.passengers).values({ tripId: t.id, seatNo: s, nameEnc: encrypt(`Demo Fare ${s}`), nokNameEnc: encrypt("Demo next of kin"), nokPhoneEnc: encrypt("2348030009999"),
+        await db.insert(schema.passengers).values({ tripId: t.id, seatNo: s, nameEnc: encrypt(FARE_NAMES[(s - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt("Next of kin on file"), nokPhoneEnc: encrypt("2348030009999"),
           farePaidKobo: 4_500_000, paymentMethod: "cash", boardingStatus: "boarded", source: "staff" });
       }
       return t;
@@ -56,15 +65,15 @@ export async function seedDemoAi(c: Ctx) {
 
     // Night incidents near Auchi–Okene over the last two months (closed, not false alarms).
     const mid = nearestOnPath([(town("Auchi")[0] + town("Okene")[0]) / 2, (town("Auchi")[1] + town("Okene")[1]) / 2], c.path).progress;
-    const hist = await db.select({ id: schema.trips.id, vehicleId: schema.trips.vehicleId, tenantId: schema.trips.tenantId }).from(schema.trips).where(like(schema.trips.code, "SC-DEMO-H%")).limit(5);
+    const hist = await db.select({ id: schema.trips.id, vehicleId: schema.trips.vehicleId, tenantId: schema.trips.tenantId }).from(schema.trips).where(like(schema.trips.seedKey, "hist-%")).orderBy(schema.trips.seedKey).limit(5);
     const triggers = ["security", "panic", "security", "long_stop", "security"] as const;
     for (let i = 0; i < hist.length; i++) {
       const at = pointAlong(c.path, mid + (i - 2) * 0.006);
       const when = new Date(now - (8 + i * 11) * 86_400_000);
       when.setUTCHours(20 + (i % 3), 15 * i, 0, 0); // 21:00–23:45 WAT
       await db.insert(schema.incidents).values({ tenantId: hist[i]!.tenantId, tripId: hist[i]!.id, vehicleId: hist[i]!.vehicleId, trigger: triggers[i]!, severity: triggers[i] === "long_stop" ? "medium" : "high",
-        status: "closed", ackDeadline: new Date(when.getTime() + 120_000), ackAt: new Date(when.getTime() + 60_000), closedAt: new Date(when.getTime() + 3_600_000), outcome: "Demo: resolved",
-        description: "Demo history: men flagging down vehicles at night", lat: at[1], lon: at[0], createdAt: when });
+        status: "closed", ackDeadline: new Date(when.getTime() + 120_000), ackAt: new Date(when.getTime() + 60_000), closedAt: new Date(when.getTime() + 3_600_000), outcome: "Resolved: patrol attended, road reopened",
+        description: "Men flagging down vehicles at night near the Auchi–Okene stretch", lat: at[1], lon: at[0], createdAt: when });
     }
   }
 
@@ -80,11 +89,12 @@ export async function seedDemoAi(c: Ctx) {
   }
 
   // Duplicates: the same bus typed with spaces, and a passenger entered twice on the on-road trip.
-  await db.insert(schema.vehicles).values({ tenantId: c.tid["sc-demo-lines"], plate: "DEMO 102 SC", model: "Toyota Hiace", seats: 14, kind: "bus", color: "White" }).onConflictDoNothing();
+  await db.insert(schema.vehicles).values({ tenantId: c.tid["sc-demo-lines"], plate: "RSH 517 XA", model: "Toyota Hiace", seats: 14, kind: "bus", color: "White" }).onConflictDoNothing();
   const [seat7] = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(and(eq(schema.passengers.tripId, c.trip2.id), eq(schema.passengers.seatNo, 7)));
+  if (seat7) await db.update(schema.passengers).set({ nameEnc: encrypt("Ifeanyi Ugwu.") }).where(eq(schema.passengers.id, seat7.id));
   if (!seat7) {
-    const phone = "2348030009202"; // same as seat 2 ("Demo Rider 2")
-    await db.insert(schema.passengers).values({ tripId: c.trip2.id, seatNo: 7, nameEnc: encrypt("Demo Rider Two"), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"), nokNameEnc: encrypt("Next of kin of 2"), nokPhoneEnc: encrypt("2348030009902"), nokRelationship: "sibling", ageBand: "adult", farePaidKobo: 4_500_000, paymentMethod: "cash" });
+    const phone = "2348030009202"; // same person as seat 2 (Ifeanyi Ugwu), typed slightly differently
+    await db.insert(schema.passengers).values({ tripId: c.trip2.id, seatNo: 7, nameEnc: encrypt("Ifeanyi Ugwu."), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"), nokNameEnc: encrypt("Next of kin of 2"), nokPhoneEnc: encrypt("2348030009902"), nokRelationship: "sibling", ageBand: "adult", farePaidKobo: 4_500_000, paymentMethod: "cash" });
   }
 
   // One driver report waiting for the control room (triaged by keyword rules if AI is off when seeding).

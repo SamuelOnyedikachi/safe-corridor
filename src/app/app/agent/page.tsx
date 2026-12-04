@@ -46,10 +46,10 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
           <p className="text-sm text-snow/60">{b.veh.plate} · {b.pax.length}/{b.veh.seats} seats · driver {b.driver ?? "not assigned"} · <span className="capitalize">{b.t.status}</span></p>
           <p className="mt-1 text-xs text-snow/45">Minimum verification L{b.minL}{b.required.length ? ` · required: ${b.required.join(", ")}` : " · no checks required"}</p>
           {b.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/60">Manifest sealed · SHA-256 {b.t.manifestSha256?.slice(0, 12)}…</p>}
-          <div className="mt-3 rounded-xl bg-paper p-3 text-ink"><TripControls tripId={b.t.id} status={b.t.status} /></div>
+          <div className="mt-3 rounded-xl bg-night p-3 text-snow"><TripControls tripId={b.t.id} status={b.t.status} /></div>
         </Card>
-        {b.open && <section className="rounded-2xl bg-paper p-4 text-ink"><h2 className="mb-3 font-semibold">Add passenger</h2><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
-        <section className="rounded-2xl bg-paper p-2 text-ink"><PaxList rows={b.rows} open={b.open} modes={b.modes} /></section>
+        {b.open && <section className="rounded-2xl bg-night p-4 text-snow"><h2 className="mb-3 font-semibold">Add passenger</h2><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
+        <section className="rounded-2xl bg-night p-2 text-snow"><PaxList rows={b.rows} open={b.open} modes={b.modes} /></section>
       </AppShell>
     );
   }
@@ -62,7 +62,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
     <AppShell slug="agent" tab="trips" title="Today's trips">
       {trips.length === 0 && <Empty>No trips boarding. Create one on the park desk or from a schedule.</Empty>}
       {trips.map(({ t, r, plate, seats, n }) => (
-        <Link key={t.id} href={`/app/agent?trip=${t.id}`} className="block rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" data-testid="agent-trip">
+        <Link key={t.id} href={`/app/agent?trip=${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="agent-trip">
           <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "boarding" ? "bg-safe/20 text-safe" : "bg-slate2"}`}>{t.status}</span></div>
           <p className="mt-1 text-sm">{r.origin} → {r.destination}</p>
           <p className="text-xs text-snow/50">{hhmm(t.scheduledAt)} WAT · {plate} · {n}/{seats} seats</p>

@@ -17,7 +17,7 @@ export default async function MyTravelsPage() {
         <Logo />
         <div className="card mt-5 p-5">
           <h1 className="text-lg font-semibold">My travels</h1>
-          <p className="mt-1 text-sm text-ink/60">Sign in with your phone to add a journey when the park did not register a manifest with us, or to see travels you have already added.</p>
+          <p className="mt-1 text-sm text-snow/60">Sign in with your phone to add a journey when the park did not register a manifest with us, or to see travels you have already added.</p>
           <div className="mt-4"><PaxAuth /></div>
         </div>
       </main>
@@ -34,25 +34,25 @@ export default async function MyTravelsPage() {
       <div className="flex items-center justify-between"><Logo /><PaxLogout /></div>
       <section className="card p-5">
         <h1 className="text-lg font-semibold">Add a travel</h1>
-        <p className="mt-1 text-sm text-ink/60">Use this when you travelled with a park that does not file a manifest here. A clerk will confirm it. Do not add a trip that already has a ticket from the park.</p>
+        <p className="mt-1 text-sm text-snow/60">Use this when you travelled with a park that does not file a manifest here. A clerk will confirm it. Do not add a trip that already has a ticket from the park.</p>
         <div className="mt-4"><TravelForm parks={parks} operators={operators} ai={{ ticket: ticketAi }} /></div>
       </section>
       <section className="card overflow-hidden">
-        <h2 className="border-b border-black/5 p-4 font-semibold">Your reports</h2>
+        <h2 className="border-b border-fg/5 p-4 font-semibold">Your reports</h2>
         <ul>
           {reports.map((r) => {
             let name = "";
             try { name = decrypt(r.nameEnc); } catch { /* */ }
             return (
-              <li key={r.id} className="flex flex-wrap items-center gap-2 border-b border-black/5 p-4 text-sm last:border-0">
+              <li key={r.id} className="flex flex-wrap items-center gap-2 border-b border-fg/5 p-4 text-sm last:border-0">
                 <span className="font-medium">{r.travelDate}</span>
                 <span>{r.plate ?? "—"}{r.seat ? ` · seat ${r.seat}` : ""}</span>
                 <span className={`pill ${r.status === "confirmed" ? "bg-safe/15 text-safe" : r.status === "rejected" ? "bg-alert/10 text-alert" : "bg-amber/15 text-amber"}`}>{r.status.replace("_", " ")}</span>
-                {r.rejectReason && <span className="text-xs text-ink/50">{r.rejectReason}</span>}
+                {r.rejectReason && <span className="text-xs text-snow/50">{r.rejectReason}</span>}
               </li>
             );
           })}
-          {reports.length === 0 && <li className="p-6 text-center text-ink/50">No travels added yet.</li>}
+          {reports.length === 0 && <li className="p-6 text-center text-snow/50">No travels added yet.</li>}
         </ul>
       </section>
     </main>

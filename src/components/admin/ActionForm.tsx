@@ -27,7 +27,7 @@ export function Result({ s }: { s: ActionResult }) {
       {s.ok && <p className="text-sm text-mint">{s.ok}</p>}
       <p className="mt-1 text-xs text-snow/60">{s.secretLabel ?? "Shown once. Share it in person or by phone, never by SMS or chat."}</p>
       <div className="mt-2 flex items-center gap-2">
-        <code className="select-all whitespace-pre-wrap rounded bg-black/30 px-2 py-1 font-mono text-sm text-snow">{s.secret}</code>
+        <code className="select-all whitespace-pre-wrap rounded bg-fg/5 px-2 py-1 font-mono text-sm text-snow">{s.secret}</code>
         <button type="button" className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => navigator.clipboard?.writeText(s.secret!)}>Copy</button>
       </div>
     </div>

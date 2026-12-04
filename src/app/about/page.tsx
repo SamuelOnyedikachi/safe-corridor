@@ -9,7 +9,7 @@ export const metadata = { title: "About and privacy" };
 export default async function About() {
   const PUBLIC_DELAY_MIN = await publicDelay();
   return (
-    <main className="min-h-screen bg-[#07101F] text-snow">
+    <main className="min-h-screen bg-deep text-snow">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5">
         <Link href="/"><Logo light /></Link>
         <Link href="/" className="btn btn-ghost text-sm">Back to the map</Link>

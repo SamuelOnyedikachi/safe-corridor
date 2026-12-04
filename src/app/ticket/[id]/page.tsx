@@ -30,24 +30,24 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
             <h1 className="mt-1 text-2xl font-semibold tabular">{row.trip.code}</h1>
             <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination}</p>
           </div>
-          <div className="grid grid-cols-3 border-b border-dashed border-black/15 text-center text-sm">
+          <div className="grid grid-cols-3 border-b border-dashed border-fg/15 text-center text-sm">
             <div className="p-3"><p className="label">Seat</p><b className="text-xl tabular">{row.p.seatNo}</b></div>
             <div className="col-span-2 p-3"><p className="label">Departs</p><b>{fmt(row.trip.scheduledAt)}</b></div>
           </div>
-          <div className="border-b border-black/5 p-5 text-center" data-testid="boarding-qr">
+          <div className="border-b border-fg/5 p-5 text-center" data-testid="boarding-qr">
             <p className="label">Boarding pass: show to the clerk</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={boardQr} alt="Boarding QR code" className="mx-auto mt-2 h-44 w-44" />
-            <p className="mt-1 text-xs text-ink/50">{row.p.boardedAt ? "Boarded" : "Not boarded yet"}{row.p.disembarkedAt ? " · arrived and scanned out" : ""} · <a className="underline" href={`/ticket/${id}/print?t=${t}`}>Print</a></p>
+            <p className="mt-1 text-xs text-snow/50">{row.p.boardedAt ? "Boarded" : "Not boarded yet"}{row.p.disembarkedAt ? " · arrived and scanned out" : ""} · <a className="underline" href={`/ticket/${id}/print?t=${t}`}>Print</a></p>
           </div>
           <div className="p-5 text-center">
             <p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={qr} alt="QR code for trip status" className="mx-auto mt-3 h-44 w-44" />
-            <p className="mt-2 text-xs text-ink/60">Family can scan this to see the trip status (town level, 30 min delay).</p>
+            <p className="mt-2 text-xs text-snow/60">Family can scan this to see the trip status (town level, 30 min delay).</p>
           </div>
-          <div className="border-t border-black/5 p-5"><Sos pid={id} t={t} live={row.trip.status === "departed"} /></div>
-          <p className="border-t border-black/5 p-4 text-center text-xs text-ink/50">Operator line {row.phone ?? "—"} · Emergency 112 · FRSC 122</p>
+          <div className="border-t border-fg/5 p-5"><Sos pid={id} t={t} live={row.trip.status === "departed"} /></div>
+          <p className="border-t border-fg/5 p-4 text-center text-xs text-snow/50">Operator line {row.phone ?? "—"} · Emergency 112 · FRSC 122</p>
         </div>
       </div>
     </main>

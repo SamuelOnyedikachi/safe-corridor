@@ -9,6 +9,7 @@ import { savePark, setParkActiveAdmin } from "./actions";
 import { ZONE_LABEL, ZONES } from "@/lib/zones";
 import { PARK_FACILITIES } from "@/db/schema";
 import { FACILITY_LABEL, UNION_VALUES } from "@/lib/parks";
+import { StateLgaPicker } from "@/components/geo/StatePicker";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Motor parks" };
@@ -40,7 +41,7 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
       </Panel>
       {[...grouped.entries()].map(([z, items]) => (
         <Panel key={z} title={z in ZONE_LABEL ? ZONE_LABEL[z as keyof typeof ZONE_LABEL] : "Unzoned"} hint={`${items.length}`}>
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-fg/5">
             {items.map((p) => (
               <li key={p.id} className="py-3">
                 <details>
@@ -67,10 +68,10 @@ export default async function ParksPage({ searchParams }: { searchParams: Promis
 function ParkForm({ ops, platform, park, authorities = [] }: { ops: { id: string; name: string }[]; platform: boolean; park?: typeof schema.parks.$inferSelect; authorities?: { id: string; name: string }[] }) {
   const d = park;
   return (
+    <div className="grid gap-2">
     <ActionForm action={savePark.bind(null, park?.id ?? null)} className="grid gap-2 sm:grid-cols-4">
       <Field label="Name" className="sm:col-span-2"><input name="name" required defaultValue={d?.name ?? ""} className="dark-field" /></Field>
-      <Field label="State"><input name="state" defaultValue={d?.state ?? ""} className="dark-field" /></Field>
-      <Field label="LGA"><input name="lga" defaultValue={d?.lga ?? ""} className="dark-field" /></Field>
+      <div className="sm:col-span-2"><StateLgaPicker defaultState={d?.state} defaultLga={d?.lga} /></div>
       <Field label="Address" className="sm:col-span-2"><input name="address" defaultValue={d?.address ?? ""} className="dark-field" /></Field>
       <Field label="Latitude"><input name="lat" type="number" step="0.0001" required defaultValue={d?.lat ?? ""} className="dark-field" /></Field>
       <Field label="Longitude"><input name="lon" type="number" step="0.0001" required defaultValue={d?.lon ?? ""} className="dark-field" /></Field>
@@ -93,8 +94,10 @@ function ParkForm({ ops, platform, park, authorities = [] }: { ops: { id: string
       </fieldset>
       <div className="flex items-end gap-2 sm:col-span-4">
         <button className="btn btn-mint btn-sm">{park ? "Save" : "Add park"}</button>
-        {park && <ActionForm action={setParkActiveAdmin.bind(null, park.id, !park.active)}><button className="btn btn-ghost btn-sm">{park.active ? "Close" : "Restore"}</button></ActionForm>}
       </div>
     </ActionForm>
+    {/* Separate form: forms cannot be nested. */}
+    {park && <ActionForm action={setParkActiveAdmin.bind(null, park.id, !park.active)}><button className="btn btn-ghost btn-sm">{park.active ? "Close park" : "Restore park"}</button></ActionForm>}
+    </div>
   );
 }

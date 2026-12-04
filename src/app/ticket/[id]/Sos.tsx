@@ -13,7 +13,7 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
     if (r.ok) { setState("sent"); setMsg(`Silent alert sent. Reference ${j.ref}. The control room is checking. Stay calm and keep your phone hidden.`); }
     else { setState("error"); setMsg(j.error ?? "Could not send. Call 112."); }
   };
-  if (!live) return <p className="text-center text-xs text-ink/50">The SOS button works while the trip is on the road.</p>;
+  if (!live) return <p className="text-center text-xs text-snow/50">The SOS button works while the trip is on the road.</p>;
   return (
     <div className="text-center">
       <button
@@ -24,7 +24,7 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
         className={`h-24 w-24 select-none rounded-full text-lg font-semibold text-white shadow-lg transition ${state === "holding" ? "scale-95 bg-alert pulse" : state === "sent" ? "bg-mute" : "bg-alert"}`}>
         SOS
       </button>
-      <p className="mt-2 text-xs text-ink/60">{state === "holding" ? "Keep holding…" : "Hold for 3 seconds to send a silent alert"}</p>
+      <p className="mt-2 text-xs text-snow/60">{state === "holding" ? "Keep holding…" : "Hold for 3 seconds to send a silent alert"}</p>
       {msg && <p className={`mt-2 text-sm font-medium ${state === "sent" ? "text-safe" : "text-alert"}`}>{msg}</p>}
     </div>
   );

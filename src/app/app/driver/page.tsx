@@ -50,7 +50,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   }
   return (
     <AppShell slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
-      <div className="-mx-4 -mt-4 bg-paper text-ink"><DriverApp trip={trip} config={mapClientConfig({ staff: false })} /></div>
+      <div className="-mx-4 -mt-4 bg-night text-snow"><DriverApp trip={trip} config={mapClientConfig({ staff: false })} /></div>
       {ai.triage && <Card><p className="mb-2 text-sm font-semibold">Report a problem (not an emergency)</p><ReportProblem voice={ai.voice} /></Card>}
     </AppShell>
   );

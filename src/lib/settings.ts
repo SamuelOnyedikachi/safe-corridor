@@ -26,6 +26,16 @@ export interface PlatformSettings {
   feeBps: number;              // platform fee in basis points (500 = 5%)
   holdMinutes: number;         // online booking seat hold
   missingAfterMin: number;     // minutes after arrival before un-scanned passengers raise missing_passenger
+  /** Staff roles that get the drawing tools on the public live map (super admin always; signed-out visitors never). Default none. */
+  liveDrawRoles: DrawRole[];
+}
+
+export const DRAW_ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
+export type DrawRole = (typeof DRAW_ROLES)[number];
+export function drawRolesOr(raw: unknown, def: DrawRole[]): DrawRole[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : null;
+  if (!list) return def;
+  return [...new Set(list.map((x) => String(x).trim()).filter((x): x is DrawRole => (DRAW_ROLES as readonly string[]).includes(x)))];
 }
 
 export type ManifestRead = "always" | "incident_only";
@@ -74,6 +84,7 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
     feeBps: intOr(env.PLATFORM_FEE_BPS, 500, ...LIMITS.feeBps),
     holdMinutes: intOr(env.BOOKING_HOLD_MINUTES, 10, ...LIMITS.holdMinutes),
     missingAfterMin: intOr(env.MISSING_PASSENGER_MINUTES, 30, ...LIMITS.missingAfterMin),
+    liveDrawRoles: drawRolesOr(env.LIVE_DRAW_ROLES ?? "", []),
   };
 }
 
@@ -99,6 +110,7 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
     feeBps: has("feeBps") ? intOr(saved.feeBps, d.feeBps, ...LIMITS.feeBps) : d.feeBps,
     holdMinutes: has("holdMinutes") ? intOr(saved.holdMinutes, d.holdMinutes, ...LIMITS.holdMinutes) : d.holdMinutes,
     missingAfterMin: has("missingAfterMin") ? intOr(saved.missingAfterMin, d.missingAfterMin, ...LIMITS.missingAfterMin) : d.missingAfterMin,
+    liveDrawRoles: saved.liveDrawRoles !== undefined && saved.liveDrawRoles !== null ? drawRolesOr(saved.liveDrawRoles, d.liveDrawRoles) : d.liveDrawRoles,
   };
 }
 

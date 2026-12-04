@@ -21,7 +21,7 @@ export default async function MockPay({ params }: { params: Promise<{ ref: strin
       <section className="card space-y-4 p-5 text-center">
         <p className="pill mx-auto w-fit bg-amber/15 text-amber">Test payment: no money moves</p>
         <h1 className="text-2xl font-semibold tabular">{formatNaira(b.amountKobo)}</h1>
-        <p className="text-sm text-ink/60">Booking {b.reference} · seat {b.seatNo}</p>
+        <p className="text-sm text-snow/60">Booking {b.reference} · seat {b.seatNo}</p>
         {b.status === "held" ? (
           <div className="grid gap-2">
             <form action={mockPay.bind(null, ref, true)}><button className="btn btn-mint w-full">Pay (test)</button></form>

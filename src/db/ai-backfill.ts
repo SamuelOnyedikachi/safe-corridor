@@ -1,5 +1,5 @@
 /**
- * Embeds every park, operator, vehicle and route (re-embeds only rows whose text changed) and learns the route movement
+ * Embeds every park, operator, vehicle and route, plus the assistant's site knowledge index (re-embeds only rows whose text changed) and learns the route movement
  * profiles and hotspot suggestions once. Run after switching AI on, or after changing AI_EMBED_MODEL:
  *   npm run ai:backfill            (all)
  *   npm run ai:backfill -- park    (one entity: park | operator | vehicle | route)
@@ -23,6 +23,12 @@ async function main() {
       if (r.failed) return 1;
       if (r.written < 500) break;
     }
+  }
+  if (!only.length) {
+    const { syncKnowledge } = await import("@/lib/ai/knowledge/embed");
+    const k = await syncKnowledge();
+    total += k;
+    console.log(`[ai:backfill] assistant knowledge index: ${k} entr${k === 1 ? "y" : "ies"} embedded`);
   }
   const { learnRouteProfiles } = await import("@/lib/ai/movement");
   console.log(`[ai:backfill] route profiles learned for ${await learnRouteProfiles()} route(s)`);

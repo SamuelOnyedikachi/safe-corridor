@@ -10,6 +10,7 @@ import { AGENCY_KINDS } from "@/lib/agency";
 import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile } from "../../actions";
+import { StatePicker, StateMultiPicker } from "@/components/geo/StatePicker";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisation" };
@@ -35,7 +36,7 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
         <Panel title="Details">
           <ActionForm action={updateOrg.bind(null, t.id)} className="grid gap-3 sm:grid-cols-2">
             <Field label="Name" className="sm:col-span-2"><input name="name" defaultValue={t.name} required className="dark-field" /></Field>
-            <Field label="State"><input name="state" defaultValue={t.state ?? ""} className="dark-field" /></Field>
+            <Field label="State"><StatePicker defaultValue={t.state} /></Field>
             <Field label="Duty phone (gets escalation SMS)"><input name="phone" defaultValue={t.phone ?? ""} className="dark-field" /></Field>
             {operator && (
               <Field label="Who answers this operator's alarms" className="sm:col-span-2">
@@ -66,13 +67,13 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
           <Panel title="Agency alert feed" hint="High-severity incidents of the matching kind, in the covered states, are shared with this agency automatically (incident-scoped).">
             <ActionForm action={saveAgencyProfile.bind(null, t.id)} className="grid gap-3 sm:grid-cols-3">
               <Field label="Agency kind"><select name="agencyKind" defaultValue={t.agencyKind ?? ""} className="dark-field"><option value="">Not set (no automatic feed)</option>{Object.entries(AGENCY_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-              <Field label="States covered (comma-separated, blank = national)"><input name="coverageStates" defaultValue={(t.coverageStates ?? []).join(", ")} className="dark-field" placeholder="FCT, Kogi, Niger" /></Field>
+              <Field label="States covered (blank = national)"><StateMultiPicker name="coverageStates" defaultValue={t.coverageStates ?? []} /></Field>
               <div className="flex items-end"><button className="btn btn-mint btn-sm">Save</button></div>
             </ActionForm>
           </Panel>
         )}
         <Panel title={`People (${staff.length})`} right={<Link href={`/admin/staff?org=${t.id}`} className="text-xs underline">Manage on Staff accounts</Link>}>
-          <ul className="divide-y divide-white/5 text-sm">
+          <ul className="divide-y divide-fg/5 text-sm">
             {staff.slice(0, 30).map(({ u, role }) => (
               <li key={u.id + role} className="flex items-center gap-2 py-2"><span className="font-medium">{u.displayName}</span><span className="text-snow/45">@{u.username}</span><span className="ml-auto"><Badge tone={u.status === "active" ? "mute" : "bad"}>{ROLE_LABEL[role]}{u.status !== "active" ? ` · ${u.status}` : ""}</Badge></span></li>
             ))}

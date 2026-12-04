@@ -87,7 +87,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
     if (r.ok) { setPanic("idle"); setPin(""); setPinMsg(j.message); } else setPinMsg(j.error);
   };
 
-  if (!trip) return <div className="p-6 text-center">{alerts.map((a) => <div key={a.id} data-testid="proximity-banner" className="mb-4 rounded-xl bg-alert p-4 text-left text-white"><p className="text-sm font-semibold">{a.body}</p><button onClick={() => ack(a.id)} className="btn mt-2 w-full bg-white text-alert">Acknowledge</button></div>)}<h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-ink/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
+  if (!trip) return <div className="p-6 text-center">{alerts.map((a) => <div key={a.id} data-testid="proximity-banner" className="mb-4 rounded-xl bg-alert p-4 text-left text-white"><p className="text-sm font-semibold">{a.body}</p><button onClick={() => ack(a.id)} className="btn mt-2 w-full bg-white text-alert">Acknowledge</button></div>)}<h1 className="text-xl font-semibold">No trip assigned</h1><p className="mt-2 text-snow/60">Your park clerk assigns trips. Pull down to refresh.</p></div>;
   return (
     <div className="flex flex-1 flex-col">
       {alerts.length > 0 && (
@@ -106,11 +106,11 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
         <p className="text-sm text-snow/70">{trip.origin} → {trip.destination}</p>
       </div>
       <div className="relative h-56 shrink-0">
-        <MapView config={config} variant="light" showToggle={false} data={{ routes: [{ id: "r", path: trip.path, highlight: true }], points: last ? [{ id: "me", lat: last.lat, lon: last.lon, label: "You", kind: "me" }] : [] }} fitTo={trip.path} />
+        <MapView config={config} showToggle={false} data={{ routes: [{ id: "r", path: trip.path, highlight: true }], points: last ? [{ id: "me", lat: last.lat, lon: last.lon, label: "You", kind: "me" }] : [] }} fitTo={trip.path} />
       </div>
       <div className="flex-1 space-y-4 p-4">
         <div className="card flex items-center justify-between p-4">
-          <div><p className="font-semibold">{sharing ? "Sharing location" : "Location off"}</p><p className="text-xs text-ink/60">{last ? `Last fix ${new Date(last.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos" })}` : "Turn on before departure"}{queued ? ` · ${queued} waiting for signal` : ""}</p></div>
+          <div><p className="font-semibold">{sharing ? "Sharing location" : "Location off"}</p><p className="text-xs text-snow/60">{last ? `Last fix ${new Date(last.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos" })}` : "Turn on before departure"}{queued ? ` · ${queued} waiting for signal` : ""}</p></div>
           {!sharing ? <button onClick={start} className="btn btn-safe">Start</button> : <span className="h-3 w-3 rounded-full bg-safe pulse" />}
         </div>
         {panic === "idle" && (
@@ -118,7 +118,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
         )}
         {panic === "counting" && (
           <div className="card p-5 text-center">
-            <p className="text-sm text-ink/60">Sending silent alarm in</p>
+            <p className="text-sm text-snow/60">Sending silent alarm in</p>
             <p className="text-5xl font-semibold text-alert tabular">{count}</p>
             <button onClick={() => setPanic("idle")} className="btn btn-ink mt-3 w-full">Stop. It was a mistake</button>
           </div>
@@ -126,19 +126,19 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
         {panic === "sent" && (
           <div className="card space-y-3 p-5">
             <p className="text-center font-semibold">Alarm sent</p>
-            <p className="text-center text-xs text-ink/60">To cancel, enter your PIN.</p>
+            <p className="text-center text-xs text-snow/60">To cancel, enter your PIN.</p>
             <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} className="field text-center text-2xl tracking-[.5em]" />
             <button onClick={cancelWithPin} disabled={pin.length < 4} className="btn btn-ink w-full">Cancel alarm</button>
           </div>
         )}
-        {pinMsg && <p className="text-center text-sm text-ink/70">{pinMsg}</p>}
+        {pinMsg && <p className="text-center text-sm text-snow/70">{pinMsg}</p>}
         <div className="card p-4">
           <p className="font-semibold">Messages</p>
           <ul className="mt-2 max-h-40 space-y-2 overflow-auto text-sm">
-            {msgs.length === 0 && <li className="text-ink/50">No messages yet.</li>}
+            {msgs.length === 0 && <li className="text-snow/50">No messages yet.</li>}
             {msgs.slice().reverse().map((m) => (
               <li key={m.id} className={m.mine ? "text-right" : ""}>
-                <span className="text-xs text-ink/45">{m.mine ? "You" : (m.from ?? "Control")} · {new Date(m.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}</span>
+                <span className="text-xs text-snow/45">{m.mine ? "You" : (m.from ?? "Control")} · {new Date(m.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}</span>
                 <div>{m.body}</div>
               </li>
             ))}
@@ -148,7 +148,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
             <button type="button" className="btn btn-ink btn-sm" disabled={!reply.trim()} onClick={sendReply}>Send</button>
           </div>
         </div>
-        <p className="text-center text-xs text-ink/50">Under threat? Enter your duress PIN on the cancel screen. It looks like a normal cancel.</p>
+        <p className="text-center text-xs text-snow/50">Under threat? Enter your duress PIN on the cancel screen. It looks like a normal cancel.</p>
       </div>
     </div>
   );

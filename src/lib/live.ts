@@ -49,7 +49,7 @@ export async function liveSnapshot(v: Viewer) {
     if (!ors.length) ors.push(sql`false`);
     tripWhere.push(ors.length === 1 ? ors[0] : sql`(${sql.join(ors, sql` or `)})`);
   }
-  const trips = await db.select({ t: schema.trips, plate: schema.vehicles.plate, tenant: schema.tenants.name, route: schema.routes })
+  const trips = await db.select({ t: schema.trips, plate: schema.vehicles.plate, vehicleKind: schema.vehicles.kind, tenant: schema.tenants.name, route: schema.routes })
     .from(schema.trips).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
     .where(and(...tripWhere)).orderBy(schema.trips.scheduledAt).limit(500);
@@ -84,12 +84,12 @@ export async function liveSnapshot(v: Viewer) {
     ai,
     at: new Date().toISOString(),
     nearby,
-    trips: trips.map(({ t, plate, tenant, route }) => {
+    trips: trips.map(({ t, plate, vehicleKind, tenant, route }) => {
       const stale = t.lastFixAt ? now - t.lastFixAt.getTime() > 10 * 60_000 : true;
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, operator: tenant, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
+        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: tenant, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),

@@ -42,13 +42,13 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
     <div className="min-h-screen">
       <StaffHeader v={v} active="/park" dark={false} />
       <main className="mx-auto max-w-5xl space-y-5 p-5">
-        <Link href="/park" className="text-sm text-ink/60">← All departures</Link>
+        <Link href="/park" className="text-sm text-snow/60">← All departures</Link>
         <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
-            <p className="text-sm text-ink/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
-            <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-ink/60">{row.r.origin} → {row.r.destination}</span></h1>
-            <p className="text-sm text-ink/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
-            {row.t.manifestClosedAt && <p className="mt-1 text-xs text-ink/60">Manifest closed {fmt(row.t.manifestClosedAt)} WAT · SHA-256 <code className="tabular">{row.t.manifestSha256?.slice(0, 16)}…</code> · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>Sealed PDF</a></p>}
+            <p className="text-sm text-snow/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
+            <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-snow/60">{row.r.origin} → {row.r.destination}</span></h1>
+            <p className="text-sm text-snow/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span> · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
+            {row.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/60">Manifest closed {fmt(row.t.manifestClosedAt)} WAT · SHA-256 <code className="tabular">{row.t.manifestSha256?.slice(0, 16)}…</code> · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>Sealed PDF</a></p>}
           </div>
           <TripControls tripId={id} status={row.t.status} />
         </section>
@@ -58,16 +58,16 @@ export default async function BoardingPage({ params }: { params: Promise<{ id: s
           const fare = row.t.fareKobo ?? row.r.fareKobo;
           return (
             <section className="grid gap-3 sm:grid-cols-4">
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{boarded.length}</div><div className="text-xs text-ink/50">Passengers</div></div>
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{Math.max(0, row.veh.seats - boarded.length)}</div><div className="text-xs text-ink/50">Seats left</div></div>
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(revenue)}</div><div className="text-xs text-ink/50">Revenue</div></div>
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(fare)}</div><div className="text-xs text-ink/50">Trip fare</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{boarded.length}</div><div className="text-xs text-snow/50">Passengers</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{Math.max(0, row.veh.seats - boarded.length)}</div><div className="text-xs text-snow/50">Seats left</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(revenue)}</div><div className="text-xs text-snow/50">Revenue</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(fare)}</div><div className="text-xs text-snow/50">Trip fare</div></div>
             </section>
           );
         })()}
         {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
-        <section className="card overflow-hidden"><h2 className="border-b border-black/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} modes={modes} /></section>
+        <section className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={rows} open={open} modes={modes} /></section>
       </main>
     </div>
   );

@@ -6,6 +6,7 @@ import { adminTenantIds, canAdminister } from "@/lib/permissions";
 import { AdminPage, Panel, Badge, Field, Empty, TYPE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { createOrg } from "../actions";
+import { StatePicker } from "@/components/geo/StatePicker";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Organisations" };
@@ -29,7 +30,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
           <ActionForm action={createOrg} resetOnOk className="grid gap-3 sm:grid-cols-6">
             <Field label="Name" className="sm:col-span-2"><input name="name" required placeholder="e.g. Kogo Express" className="dark-field" /></Field>
             <Field label="Type"><select name="type" className="dark-field" defaultValue="company">{["company", "park", "fleet", "agency"].map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></Field>
-            <Field label="State"><input name="state" placeholder="Lagos" className="dark-field" /></Field>
+            <Field label="State"><StatePicker /></Field>
             <Field label="Duty phone"><input name="phone" placeholder="0803 000 0000" className="dark-field" /></Field>
             <Field label="Alarms go to"><select name="controlRoom" className="dark-field" defaultValue="auto"><option value="auto">Auto</option><option value="own">Own room</option><option value="central">Central room</option></select></Field>
             <div className="sm:col-span-6"><button className="btn btn-mint btn-sm">Create organisation</button></div>
@@ -45,7 +46,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
             <thead><tr><th>Name</th><th>Type</th><th>Alarms</th><th>Staff</th><th>Drivers</th><th>Vehicles</th><th>Status</th></tr></thead>
             <tbody>{list.map(({ t, staff, drivers, vehicles }) => (
               <tr key={t.id}>
-                <td><Link href={`/admin/orgs/${t.id}`} className="font-medium hover:underline">{t.name}</Link>{t.isDemo && <span className="ml-2"><Badge tone="info">demo</Badge></span>}<div className="text-xs text-snow/45">{t.state ?? "—"}{t.phone ? ` · ${t.phone}` : ""}</div></td>
+                <td><Link href={`/admin/orgs/${t.id}`} className="font-medium hover:underline">{t.name}</Link>{t.isDemo && <span className="ml-2"><Badge tone="info">sample</Badge></span>}<div className="text-xs text-snow/45">{t.state ?? "—"}{t.phone ? ` · ${t.phone}` : ""}</div></td>
                 <td className="text-snow/70">{TYPE_LABEL[t.type]}</td>
                 <td className="text-xs text-snow/60">{t.type === "agency" || t.type === "platform" ? "—" : ROOM[t.controlRoom] ?? t.controlRoom}</td>
                 <td className="tabular">{staff}</td><td className="tabular">{drivers}</td><td className="tabular">{vehicles}</td>

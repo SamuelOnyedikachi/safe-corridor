@@ -35,7 +35,7 @@ export function AiSnap({ kind, extra, dark = false, className = "" }: { kind: Ki
     finally { setBusy(false); if (input.current) input.current.value = ""; }
   }
 
-  const tone = dark ? "bg-amber/10 text-amber ring-amber/30" : "bg-amber/10 text-ink ring-amber/40";
+  const tone = dark ? "bg-amber/10 text-amber ring-amber/30" : "bg-amber/10 text-snow ring-amber/40";
   return (
     <div ref={ref} className={`rounded-lg p-3 ring-1 ${tone} ${className}`} data-ai-snap={kind}>
       <div className="flex flex-wrap items-center gap-2">

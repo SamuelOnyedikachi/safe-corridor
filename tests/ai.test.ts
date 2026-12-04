@@ -110,8 +110,8 @@ describe("local heuristics (pure)", () => {
   });
   it("matches spelling variants of park and operator names", () => {
     expect(normName("G.U.O. Transport Co. Ltd")).toBe("guo");
-    expect(nameSimilarity("Garison Park Port Harcourt", "Garrison Park (demo)")).toBeGreaterThan(0.5);
-    expect(nameSimilarity("Demo Corridor Line", "Demo Corridor Lines")).toBeGreaterThan(0.85);
+    expect(nameSimilarity("Garison Park Port Harcourt", "Garrison Motor Park, Port Harcourt")).toBeGreaterThan(0.5);
+    expect(nameSimilarity("Garden City Motor", "Garden City Motors")).toBeGreaterThan(0.85);
     expect(nameSimilarity("Utako", "Garrison")).toBeLessThan(0.3);
     expect(normPlate("demo 102-sc")).toBe("DEMO102SC");
     expect(cosine(localEmbed("Utako Motor Park"), localEmbed("Utako Park Abuja"))).toBeGreaterThan(cosine(localEmbed("Utako Motor Park"), localEmbed("Garrison Park")));
@@ -214,17 +214,17 @@ describe("AI flows (DB, mock provider)", () => {
     await db.execute(rawSql`truncate tenants, users, audit_log, outbox, otp_codes, platform_settings, ai_calls, ai_embeddings, hotspot_suggestions, duplicate_decisions, ai_images restart identity cascade`);
     invalidateSettings(); invalidateAiSettings();
     setProvider("mock");
-    lines = (await db.insert(schema.tenants).values({ name: "Demo Corridor Lines", slug: "ai-lines", type: "company" }).returning())[0]!.id;
+    lines = (await db.insert(schema.tenants).values({ name: "Garden City Motors", slug: "ai-lines", type: "company" }).returning())[0]!.id;
     shuttle = (await db.insert(schema.tenants).values({ name: "Eastern Shuttle", slug: "ai-shuttle", type: "company" }).returning())[0]!.id;
     agency = (await db.insert(schema.tenants).values({ name: "Police", slug: "ai-police", type: "agency" }).returning())[0]!.id;
     staffId = (await db.insert(schema.users).values({ username: "aistaff", displayName: "AI Staff", passwordHash: "x", isSuperAdmin: true }).returning())[0]!.id;
     actor.userId = staffId;
     driverId = (await db.insert(schema.users).values({ username: "aidriver", displayName: "AI Driver", passwordHash: "x" }).returning())[0]!.id;
-    parkA = (await db.insert(schema.parks).values({ tenantId: lines, name: "Garrison Park (demo)", lat: 4.8, lon: 7.0, state: "Rivers" }).returning())[0]!.id;
-    parkB = (await db.insert(schema.parks).values({ tenantId: lines, name: "Utako Motor Park (demo)", lat: 9.07, lon: 7.43, state: "FCT" }).returning())[0]!.id;
+    parkA = (await db.insert(schema.parks).values({ tenantId: lines, name: "Garrison Motor Park, Port Harcourt", lat: 4.8, lon: 7.0, state: "Rivers" }).returning())[0]!.id;
+    parkB = (await db.insert(schema.parks).values({ tenantId: lines, name: "Utako Motor Park, Abuja", lat: 9.07, lon: 7.43, state: "FCT" }).returning())[0]!.id;
     routeId = (await db.insert(schema.routes).values({ tenantId: lines, name: "G–U", origin: "Garrison", destination: "Utako", originParkId: parkA, destParkId: parkB, path, expectedMinutes: 600 }).returning())[0]!.id;
-    vehA = (await db.insert(schema.vehicles).values({ tenantId: lines, plate: "DEMO-102-SC", seats: 14 }).returning())[0]!.id;
-    await db.insert(schema.vehicles).values({ tenantId: lines, plate: "DEMO 102 SC", seats: 14 });
+    vehA = (await db.insert(schema.vehicles).values({ tenantId: lines, plate: "RSH-517-XA", seats: 14 }).returning())[0]!.id;
+    await db.insert(schema.vehicles).values({ tenantId: lines, plate: "RSH 517 XA", seats: 14 });
     // History for the route profile: 4 arrived trips at ~68 km/h.
     for (let k = 0; k < 4; k++) {
       const dep = new Date(Date.now() - (k + 1) * 86_400_000);
@@ -353,7 +353,7 @@ describe("AI flows (DB, mock provider)", () => {
     const [m] = await matchNames("park", ["Utako Park Abuja"], actor);
     expect(m![0]!.id).toBe(parkB);
     expect(m![0]!.semantic).not.toBeNull();
-    const n = await nearest("operator", localEmbed("Demo Corridor Line, road transport operator"), "mock:ibm-granite/granite-embedding-278m-multilingual");
+    const n = await nearest("operator", localEmbed("Garden City Motor, road transport operator"), "mock:ibm-granite/granite-embedding-278m-multilingual");
     expect(n[0]!.id).toBe(lines);
   });
 
@@ -388,7 +388,7 @@ describe("AI flows (DB, mock provider)", () => {
     expect(d.passenger.some((p) => p.context === "same trip" && p.score >= 95)).toBe(true);
     expect(d.passenger.every((p) => !/Okafor/.test(p.a + p.b))).toBe(true);
     const pair = d.vehicle[0]!;
-    const keep = (await db.select().from(schema.vehicles).where(eq(schema.vehicles.plate, "DEMO-102-SC")))[0]!.id;
+    const keep = (await db.select().from(schema.vehicles).where(eq(schema.vehicles.plate, "RSH-517-XA")))[0]!.id;
     const drop = pair.aId === keep ? pair.bId : pair.aId;
     expect((await mergeVehicles(staff(), keep, drop)).ok).toBeTruthy();
     expect((await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, drop)))[0]!.active).toBe(false);
@@ -399,7 +399,7 @@ describe("AI flows (DB, mock provider)", () => {
 
   it("CSV import gets 'did you mean' hints for unknown parks", async () => {
     const res = await annotateImport("routes", { dryRun: true, kind: "routes", created: 0, updated: 0, skipped: 0, errors: 1, preview: [{ row: 2, action: "error", key: "x", message: "Park not found: Garison Park" }] }, actor, null);
-    expect(res.preview[0]!.message).toMatch(/Did you mean "Garrison Park \(demo\)/);
+    expect(res.preview[0]!.message).toMatch(/Did you mean "Garrison Motor Park, Port Harcourt/);
   });
 });
 

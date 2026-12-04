@@ -25,7 +25,7 @@ export default async function HotspotsPage() {
         {open.length === 0 ? <Empty>No suggestions. Incidents are either rare or already inside risk zones.</Empty> : (
           <ul className="space-y-3">
             {open.map((h) => (
-              <li key={h.id} className="rounded-lg bg-black/20 p-3 text-sm" data-ai="hotspot-row">
+              <li key={h.id} className="rounded-lg bg-fg/5 p-3 text-sm" data-ai="hotspot-row">
                 <div className="flex flex-wrap items-center gap-2"><b>{h.name}</b><Badge tone={h.severity === "high" ? "bad" : "warn"}>{h.severity}</Badge>{h.activeFromHour != null && <Badge tone="info">night only {h.activeFromHour}:00–{String(h.activeToHour).padStart(2, "0")}:00</Badge>}<span className="ml-auto text-xs text-snow/45">updated {fmtWat(h.updatedAt)} WAT</span></div>
                 <p className="mt-1 text-snow/70">{h.explanation}</p>
                 <p className="mt-1 text-xs text-snow/45">Centre {h.center[1].toFixed(4)}, {h.center[0].toFixed(4)} · <a className="underline" target="_blank" href={`/?lat=${h.center[1]}&lon=${h.center[0]}&z=10`}>view on map</a></p>

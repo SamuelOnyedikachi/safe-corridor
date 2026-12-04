@@ -14,6 +14,7 @@ export const AI_FEATURES = {
   hotspots: { label: "Hotspot suggestions", help: "Clusters past incidents to suggest risk corridors and night-only hours for admins to approve.", kind: "local" },
   eta: { label: "Arrival time prediction", help: "Predicts arrival from past journeys on the route. Staff only; the public view stays coarse and delayed.", kind: "local" },
   settlementFlags: { label: "Settlement anomaly flags", help: "Flags unusual cash totals or post-payment cancellations per park in Finance.", kind: "local" },
+  copilot: { label: "Staff assistant (overlay)", help: "A floating helper for staff on every page: finds pages and the exact section or field (deep links), explains screens, and answers questions about data the account can already see (operators, delayed trips, incidents, fleet, settlements) with read-only, permission-scoped tools. It only suggests and links; people act. Personal data is masked before it is sent.", kind: "text" },
   assistant: { label: "Passenger assistant", help: "Chat in the passenger app in English, Pidgin, Hausa, Yoruba and Igbo. Answers from the delayed, coarse status only.", kind: "text" },
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;

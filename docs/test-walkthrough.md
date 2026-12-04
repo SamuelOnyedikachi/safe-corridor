@@ -3,7 +3,7 @@
 This script uses the demo accounts created by `npm run db:seed:demo`. **Every account uses the password you set in
 `DEMO_ACCOUNT_PASSWORD`.** No password is written in this repo. Sign in with the email (or the username, which is the part
 before `@`). Demo accounts never have to change their password, and the super admin can switch them all off in one click
-(**Admin → Staff accounts → Disable all demo accounts**).
+(**Admin → Staff accounts → Disable all sample accounts**).
 
 There is no email OTP anywhere in the app. Sign-in is a password (staff, optional two-step authenticator code), and passengers
 can also sign in with a phone SMS code. If `REQUIRE_2FA=true`, staff demo accounts (admins and control rooms) will be asked to
@@ -15,34 +15,44 @@ set up an authenticator app at first sign-in.
    Optionally add `DEMO_CANCEL_PIN` and `DEMO_DURESS_PIN` (4–6 digits, different) for the demo drivers; otherwise the seed prints
    random PINs once. Save and **redeploy** so the containers get the variable.
 2. Open the **web** container → **Terminal** and run `npm run db:seed:demo`. It prints the walkthrough trip code
-   (`SC-DEMO-xxxx`, boarding at Garrison Park (demo)) and the two trips already on the road near Okene. Run it again at any time
+   (an ordinary `SC-XXXXX` code, boarding at Garrison Motor Park, Port Harcourt) and the two trips already on the road near Okene. Run it again at any time
    to reset the password, re-enable the accounts or create a fresh boarding trip after the previous one departed.
 3. Keep `PAYMENT_PROVIDER=mock` for the walkthrough (payments complete on a local test page; no money moves).
 
-## Demo accounts
+## Sample accounts
 
 | Email | Role | Use it for |
 |---|---|---|
-| `superadmin.sc@collab.name.ng` | Super admin (platform) | Platform settings, CisTech read mode, verification steps, staff, demo switch |
-| `central.sc@collab.name.ng` | Central 24/7 room | Control room for all operators; Eastern Shuttle's alarms |
-| `corridor.sc@collab.name.ng` | Corridor admin | Risk corridors and advisories |
-| `finance.sc@collab.name.ng` | Finance | Fee ledger, daily settlement, statements CSV |
-| `owner.sc@collab.name.ng` | Operator admin, Demo Corridor Lines | Operator rules, fleet, routes, own statements |
-| `control.sc@collab.name.ng` | Control operator, Demo Corridor Lines | Operator control room, incidents |
-| `clerk.sc@collab.name.ng` | Park clerk / boarding agent, Garrison | Boarding, ticket scan, departure (web `/park` or app `/app/agent`) |
-| `parkmgr.sc@collab.name.ng` | Destination park manager, Utako | Arrivals and scan-out (`/app/park`) |
-| `driver1.sc@collab.name.ng` | Driver, walkthrough trip (DEMO-101-SC) | Driver app `/app/driver` |
-| `driver2.sc@collab.name.ng` | Driver, on the road near Okene (DEMO-102-SC) | Presses panic |
-| `driver3.sc@collab.name.ng` | Driver, Demo Eastern Shuttle, ~2.5 km behind (DEMO-201-SC) | Receives the proximity alert |
-| `nscdc.sc@collab.name.ng` | Agency officer, NSCDC | Agency app `/app/agency` |
-| `police.sc@collab.name.ng` | Agency officer, Police | Agency app, dispatch and comms |
-| `frsc.sc@collab.name.ng` | Agency officer, FRSC | Crash alerts |
-| `nema.sc@collab.name.ng` | Agency officer, NEMA | Crash alerts |
-| `passenger1.sc@collab.name.ng` | Passenger account (phone 0803 000 9101), riding the trip near Okene | Passenger app `/app/passenger`: ticket, SOS |
-| `passenger2.sc@collab.name.ng` | Passenger account (phone 0803 000 9102), has a self-reported travel | `/my-travels`, passenger app |
+| `superadmin.sc@collab.name.ng` | Super admin (platform), Adaeze Okonkwo | Platform settings, CisTech read mode, verification steps, staff, Simulation switch, live-map drawing roles |
+| `central.sc@collab.name.ng` | Central 24/7 room, Ibrahim Musa | Control room for all operators; Onitsha Express Shuttle's alarms |
+| `corridor.sc@collab.name.ng` | Corridor admin, Funmilayo Adeyemi | Risk corridors and advisories |
+| `finance.sc@collab.name.ng` | Finance, Chukwuemeka Eze | Fee ledger, daily settlement, statements CSV |
+| `owner.sc@collab.name.ng` | Operator admin, Garden City Motors (Ngozi Okafor) | Operator rules, fleet, routes, own statements |
+| `control.sc@collab.name.ng` | Control operator, Garden City Motors (Tunde Bakare) | Operator control room, incidents |
+| `clerk.sc@collab.name.ng` | Park clerk / boarding agent, Garrison Motor Park (Blessing Amadi) | Boarding, ticket scan, departure (web `/park` or app `/app/agent`) |
+| `parkmgr.sc@collab.name.ng` | Destination park manager, Utako Motor Park (Aisha Bello) | Arrivals and scan-out (`/app/park`) |
+| `driver1.sc@collab.name.ng` | Driver Emeka Nwosu, walkthrough trip (RSH-482-XA) | Driver app `/app/driver` |
+| `driver2.sc@collab.name.ng` | Driver Yakubu Danjuma, on the road near Okene (RSH-517-XA) | Presses panic |
+| `driver3.sc@collab.name.ng` | Driver Chinedu Obi, Onitsha Express Shuttle, ~2.5 km behind (AWK-233-KD) | Receives the proximity alert |
+| `nscdc.sc@collab.name.ng` | Agency officer, NSCDC FCT Command (Halima Yusuf) | Agency app `/app/agency` |
+| `police.sc@collab.name.ng` | Agency officer, Nigeria Police, FCT Command (Segun Ogunleye) | Agency app, dispatch and comms |
+| `frsc.sc@collab.name.ng` | Agency officer, FRSC Sector Command, Lokoja (Kelechi Uzor) | Crash alerts |
+| `nema.sc@collab.name.ng` | Agency officer, NEMA North Central Zonal Office (Zainab Abdullahi) | Crash alerts |
+| `passenger1.sc@collab.name.ng` | Passenger Amaka Nnadi (phone 0803 000 9101), riding the trip near Okene | Passenger app `/app/passenger`: ticket, SOS |
+| `passenger2.sc@collab.name.ng` | Passenger Oluwaseun Afolabi (phone 0803 000 9102), has a self-reported travel | `/my-travels`, passenger app |
 
-All demo organisations, parks, vehicles, trips and people are fictional and marked as demo. They do not mix with real
-operators: the walkthrough parks are "Garrison Park (demo)" and "Utako Motor Park (demo)".
+All organisations, parks, vehicles, trips and people created by the seed are fictional. They use ordinary Nigerian names so
+the product does not look like a demo, but they stay separate from real data: they live in their own organisations (slug
+prefix `sc-demo-`, flagged `is_demo`, shown with a small "sample" badge in Admin), and the walkthrough parks are
+"Garrison Motor Park, Port Harcourt" and "Utako Motor Park, Abuja".
+
+Re-running `npm run db:seed:demo` is safe: rows are matched by stable keys (usernames, organisation slugs and a `seed_key`
+on parks, routes, vehicles and trips), never by display name. Rows made by older versions of the seed ("Demo Driver One",
+"Garrison Park (demo)", `DEMO-101-SC`, `SC-DEMO-1234`) are adopted inside the sample organisations and renamed in place;
+nothing outside those organisations is touched.
+
+The live-map **Simulation** switch (super admin, bottom bar of the live map; it used to read "Demo on") adds a separate set
+of moving operators, simulated risk zones, landmarks and advisories (marked "Simulated") and removes them again.
 
 The role apps are installable PWAs and are not linked from the homepage: open the link on a phone and use **Add to home screen**.
 
@@ -61,7 +71,7 @@ Tip: use separate browsers or private windows for each account, so several peopl
 | # | Stage | Account | Where | What to do | What you should see |
 |---|---|---|---|---|---|
 | 1 | Settings | superadmin | `/admin/settings` | Look at **CisTech manifest read** (default *incident only*) and **Verification steps** (each off / optional / required, minimum level). Leave the defaults or change one with a reason. | A notice explains the current read mode; changes are audited. |
-| 2 | Walk-in boarding | clerk | `/park` → the `SC-DEMO-xxxx` trip | Add a passenger with NIN, tick "photo ID seen" and pick the ID type; add a second passenger **without** NIN; press **NOK confirmed** on one. | Both are added (a missing NIN never blocks). NIN shows masked. The checks done appear as green pills per passenger. |
+| 2 | Walk-in boarding | clerk | `/park` → the walkthrough trip (code printed by the seed) | Add a passenger with NIN, tick "photo ID seen" and pick the ID type; add a second passenger **without** NIN; press **NOK confirmed** on one. | Both are added (a missing NIN never blocks). NIN shows masked. The checks done appear as green pills per passenger. |
 | 3 | Online booking | anyone (signed out) or passenger app → **Book** | `/book` → the trip | Pick a seat on the seat map, fill name, phone, next of kin (NIN optional), agree, **Hold seat and pay** → on the test gateway press **Pay (test)**. | Booking confirmed, ticket link with a boarding QR. The seat is held for 10 minutes during payment. |
 | 4 | Ticket scan | clerk | `/app/agent` → **Scan** | Scan the passenger's QR with the camera, or paste the ticket link and press **Enter**. | "Boarded". The trip view in the app lists the passengers. |
 | 5 | Departure | clerk | `/park` → trip → **Depart now** | Depart. | The manifest is closed and locked; a PDF is sealed with its SHA-256 shown; `/api/trips/<id>/manifest.pdf` downloads it. Late changes are refused. |
@@ -89,19 +99,31 @@ These need `AI_PROVIDER=replicate` with `REPLICATE_API_TOKEN` (real models), or 
 | A1 | Settings and audit | superadmin | `/admin/ai` | Look at the provider box, the feature switches and **Keep ID photos** (off). | Models listed; after the steps below, every call appears in **AI call audit** (feature, model, time, cost; no text or images). |
 | A2 | Ticket snap (passenger) | passenger2 (phone sign-in) | `/my-travels` (or passenger app → **Snap a paper ticket**) | **Snap ticket** → pick `ticket-sample.jpg`. | Name, park, operator, plate, date, seat and notes filled and highlighted; "Looks like trip SC-DEMO-xxxx …" (driver2's trip on the road). Check and press **Add travel**; `/passengers` shows "ticket read by AI" with the trip match. |
 | A3 | ID + ticket snap (clerk) | clerk | `/park` → walkthrough trip → Add passenger | **Snap ID** → `id-sample.jpg`, then **Snap ticket** → `ticket-sample.jpg`. | Name and NIN from the ID; seat, fare and receipt from the ticket. The name from the ID is kept. "I saw the photo ID" stays for you to tick. |
-| A4 | Document expiry | owner | `/console` → vehicle DEMO-101-SC → edit | **Read expiry from document** → `insurance-sample.jpg`. | Insurance expiry filled; a note if the plate on the document differs. Press **Save** to keep it. |
-| A5 | Duplicates | owner (superadmin sees vehicles and drivers; passengers only during an incident, per CisTech read mode) | `/admin/duplicates` | Look at the vehicle pair (DEMO-102-SC / DEMO 102 SC) and the passenger pair (same phone, seats 2 and 7) on driver2's trip. | **Merge** the vehicles (keep DEMO-102-SC) or **Not a duplicate**; for passengers only **Mark extra seat no-show** (open manifests) or **Not a duplicate**. Each action is audited. |
+| A4 | Document expiry | owner | `/console` → vehicle RSH-482-XA → edit | **Read expiry from document** → `insurance-sample.jpg`. | Insurance expiry filled; a note if the plate on the document differs. Press **Save** to keep it. |
+| A5 | Duplicates | owner (superadmin sees vehicles and drivers; passengers only during an incident, per CisTech read mode) | `/admin/duplicates` | Look at the vehicle pair (RSH-517-XA / RSH 517 XA) and the passenger pair (same phone, seats 2 and 7) on driver2's trip. | **Merge** the vehicles (keep DEMO-102-SC) or **Not a duplicate**; for passengers only **Mark extra seat no-show** (open manifests) or **Not a duplicate**. Each action is audited. |
 | A6 | Driver report | driver1 | `/app/driver` → **Report a problem** | Type (or press **Speak**) "Gunmen don block road after Okene". | "Sent to the control room". |
 | A7 | Triage | control | `/control` → **Field reports** | Look at the suggestion, change type or severity if needed, press **Log as incident**. | Incident raised with your choice; timeline shows "AI triage suggestion". |
 | A8 | Agency brief | control | `/incidents/<id>` → AI assist | **Draft brief**, edit the text, **Publish to agencies**. | Timeline entry "AI brief"; police/nscdc see the brief on their incident page and `/app/agency`. No names or phones in it. |
 | A9 | Plain-words search | control (or superadmin on `/admin/audit`) | `/control` → **Ask in plain words** | "closed security incidents near Okene". | The filters it used as chips, and the matching incidents. |
 | A10 | Unusual movement + ETA | central | `/control` → Trips → driver3's trip (tagged "Unusual movement") | Open the trip. | "Unusual movement (advisory)": about 25 km/h where 72 is usual; predicted arrival window. Not an alert. |
 | A11 | Hotspots | corridor (or superadmin) | `/admin/corridors/suggestions` | Look at the night cluster near Auchi–Okene; **Approve** or **Dismiss**. | Approve creates a night-only risk corridor (versioned, audited). |
-| A12 | Settlement flags | finance | `/finance` → **Unusual days** | Press **Explain (AI)** on yesterday's flag. | Garrison Park (demo) cash total far below usual, with a short neutral explanation. A flag is a prompt to check, not a finding. |
+| A12 | Settlement flags | finance | `/finance` → **Unusual days** | Press **Explain (AI)** on yesterday's flag. | Garrison Motor Park cash total far below usual, with a short neutral explanation. A flag is a prompt to check, not a finding. |
 | A13 | Passenger assistant | passenger1 | `/app/passenger` → **Help** | Ask "Motor don reach where?", then "Robbers are attacking the bus". | Pidgin answer with the delayed, town-level status of their own trip; for the problem, **Send report** goes to Field reports (A7). |
 
 ## After testing
 
-- **Admin → Staff accounts → Disable all demo accounts** switches every demo login off (they can be re-enabled by running the seed again).
+- **Admin → Staff accounts → Disable all sample accounts** switches every seeded login off (they can be re-enabled by running the seed again).
 - Remove `DEMO_ACCOUNT_PASSWORD` from Coolify if you do not want it kept in the environment.
 - Demo data follows the same 90-day retention as everything else.
+
+## Interface checks (theme, tools, messages, assistant)
+
+| # | What | Who | Where | Do | Expect |
+|---|---|---|---|---|---|
+| U1 | Theme follows map style | anyone | live map → **Map style** | Pick **Day**, then **Night**, then **OSM**; reload. | Day and OSM switch the whole site to light, Night to dark, with no flash on reload. Signed in, the choice is saved on the account (also under `/account#appearance`). `/park` is dark under Night. |
+| U2 | Circle tool | corridor | `/control/corridors` (or the live map when allowed) | Toolbar → **Circle** (key C): press at the centre, drag out the radius, release. | Circle saved with its radius; select it to drag the centre or the edge handle. |
+| U3 | Live-map drawing tools | superadmin | `/admin/settings#live-draw-roles` | Tick roles under **Drawing tools on the live map**, save; sign in as one of them. | The vertical toolbar appears on `/` for those roles only. Signed-out visitors never get it. Default: nobody. |
+| U4 | Markers | control | `/control` → bottom bar → **Markers** | Switch **Symbols** / **Realistic**. | Vehicles drawn as bus/car icons and parks as buildings; hovering a vehicle shows a thin heading chevron. |
+| U5 | Messages | control, driver1 | top bar → message icon | Start a conversation with the driver, attach a photo and a voice note (preview first), send. | Driver sees the unread badge rise without reloading and hears a chime (mute in the panel). Attachments open only for people in the thread. |
+| U6 | Assistant | owner, central | footer **AI** badge (or `/control`) | Ask "How many operators are in the north?", "Delayed trips this week", "List open incidents", "Where do I set driver details?" | Counts and tables scoped to what that account can see (owner: own organisation only); the driver-details answer links to `/console#drivers` and the section flashes. Sessions are kept per user; delete or start new from the panel. |
+| U7 | State and LGA | owner | `/console` → park or operator form | Type a state, then an LGA. | LGA list limited to the chosen state; unknown values rejected on save and on CSV import. |
