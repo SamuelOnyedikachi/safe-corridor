@@ -8,10 +8,10 @@ import { themeFor } from "@/lib/theme";
 import type { AreaInput } from "@/lib/area/geometry";
 import type { AreaItem } from "@/lib/area/query";
 import NearestPanel, { type NearFocus } from "./NearestPanel";
-import AreaQueryPanel, { type QueryCandidate } from "./AreaQueryPanel";
+import AreaQueryPanel, { AreaQueryViewToggle, useAreaQueryView, type QueryCandidate } from "./AreaQueryPanel";
 import { groupTools, TOOL_GROUPS, type ToolGroupId } from "@/lib/toolGroups";
 import {
-  addMeasurement, measureColors, measureFeatures, measurementLabel, parseMeasurements, removeMeasurement, type Measurement,
+  addMeasurement, measureColors, measureFeatures, measurementLabel, parseMeasurements, removeMeasurement, MEASURE_LINE_DASH, MEASURE_LINE_WIDTH, type Measurement,
   PALETTE, commit, deleteVertex, describe, finishFreehand, fmtArea, fmtDist, fromGeoJSON, handlesFor, history, insertVertex, measureArea, measureLine,
   moveVertex, newId, perimeter, redo, toGeoJSON, undo, type History, type MarkerKind, type TFeature,
   circleRadius, circleRing,
@@ -66,8 +66,9 @@ function paintMeasures(m: MlMap, theme: "dark" | "light") {
   const area = ["coalesce", ["get", "color"], PALETTE[0]];
   const byKind = (areaVal: unknown, lineVal: unknown) => ["case", ["==", ["get", "kind"], "area"], areaVal, lineVal];
   set("tk-measure-fill", "fill-color", area);
-  set("tk-measure-casing", "line-color", byKind(["coalesce", ["get", "casing"], c.casing], c.casing));
-  set("tk-measure-line", "line-color", byKind(area, c.line));
+  set("tk-measure-casing", "line-color", ["coalesce", ["get", "casing"], c.halo]);
+  set("tk-measure-line", "line-color", area);
+  set("tk-measure-dist", "line-color", c.line);
   set("tk-measure-pt", "circle-color", byKind(area, c.point));
   set("tk-measure-pt", "circle-stroke-color", byKind(["coalesce", ["get", "casing"], c.pointStroke], c.pointStroke));
   set("tk-measure-label", "text-color", byKind(area, c.text));
@@ -124,6 +125,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   const theme = themeFor(mapStyle);
   const [point, setPoint] = useState<NearFocus | null>(null);
   const [queryId, setQueryId] = useState<string | null>(null);
+  const queryView = useAreaQueryView();
   const [bufferM, setBufferM] = useState(1000);
   const [queryAfterDraw, setQueryAfterDraw] = useState(false);
   const [availH, setAvailH] = useState(10_000);
@@ -174,11 +176,13 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     L({ id: "tk-text", type: "symbol", source: "tk-features", filter: ["all", geo("Point"), ["==", ["get", "tool"], "text"]], layout: { "text-field": ["get", "text"], "text-size": ["case", ["==", ["get", "sel"], 1], 16, 14], "text-font": ["Noto Sans Regular"], "text-allow-overlap": true }, paint: { "text-color": ["get", "color"], "text-halo-color": "#0B1426", "text-halo-width": 2 } });
     L({ id: "tk-draft-line", type: "line", source: "tk-draft", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 1.5] } });
     L({ id: "tk-draft-pt", type: "circle", source: "tk-draft", filter: geo("Point"), paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 3], "circle-color": "#fff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 1 } });
-    // Measurements: a contrasting casing under a solid line, so they read on any basemap. Distance colours follow the map style; area colours come from the feature's picker colour.
+    // Measurements: area outlines keep a contrasting casing and the picker colour. Distance is a thin dashed stroke (a wider invisible line underneath keeps it easy to click).
     L({ id: "tk-measure-fill", type: "fill", source: "tk-measure", filter: geo("Polygon"), paint: { "fill-opacity": ["case", ["==", ["get", "sel"], 1], 0.16, 0.09] } });
-    L({ id: "tk-measure-casing", type: "line", source: "tk-measure", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["case", ["==", ["get", "sel"], 1], 7, 5.5], "line-opacity": 0.9 } });
-    L({ id: "tk-measure-line", type: "line", source: "tk-measure", filter: ["!=", ["geometry-type"], "Point"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["case", ["==", ["get", "sel"], 1], 3.2, 2.4] } });
-    L({ id: "tk-measure-pt", type: "circle", source: "tk-measure", filter: ["all", geo("Point"), ["!", ["has", "label"]]], paint: { "circle-radius": 3.8, "circle-stroke-width": 1.8 } });
+    L({ id: "tk-measure-casing", type: "line", source: "tk-measure", filter: ["==", ["get", "kind"], "area"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["case", ["==", ["get", "sel"], 1], 7, 5.5], "line-opacity": 0.9 } });
+    L({ id: "tk-measure-line", type: "line", source: "tk-measure", filter: ["==", ["get", "kind"], "area"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["case", ["==", ["get", "sel"], 1], 3.2, 2.4] } });
+    L({ id: "tk-measure-dist-hit", type: "line", source: "tk-measure", filter: ["all", ["==", ["get", "kind"], "line"], ["!=", ["geometry-type"], "Point"]], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": "#000000", "line-width": 12, "line-opacity": 0 } });
+    L({ id: "tk-measure-dist", type: "line", source: "tk-measure", filter: ["all", ["==", ["get", "kind"], "line"], ["!=", ["geometry-type"], "Point"]], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-width": MEASURE_LINE_WIDTH, "line-dasharray": [...MEASURE_LINE_DASH] } });
+    L({ id: "tk-measure-pt", type: "circle", source: "tk-measure", filter: ["all", geo("Point"), ["!", ["has", "label"]]], paint: { "circle-radius": ["case", ["==", ["get", "kind"], "line"], 2.6, 3.8], "circle-stroke-width": 1.5 } });
     L({ id: "tk-measure-label", type: "symbol", source: "tk-measure", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-size": 12.5, "text-offset": [0, -1.35], "text-font": ["Noto Sans Regular"], "text-allow-overlap": true }, paint: { "text-halo-width": 2.2 } });
     paintMeasures(m, S.current.theme);
     L({ id: "tk-handle-mid", type: "circle", source: "tk-handles", minzoom: 10, filter: ["==", ["get", "mid"], 1], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.25, 13, 2, 16, 2.25], "circle-color": "#0B1426", "circle-stroke-color": "#fff", "circle-stroke-width": 1, "circle-opacity": 0.9 } });
@@ -202,7 +206,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   }, [map, hover]);
   useEffect(() => { render(); }, [render, h, selId, draft, tool, color, measure, measures, selMeasure]);
   // Day ↔ Night: recolour distance lines and labels; area measurements keep their picker colour.
-  useEffect(() => { if (map?.getLayer("tk-measure-line")) paintMeasures(map, theme); }, [map, theme]);
+  useEffect(() => { if (map?.getLayer("tk-measure-dist") || map?.getLayer("tk-measure-line")) paintMeasures(map, theme); }, [map, theme]);
   // Handles are thinned by screen size, so they must be rebuilt as the user zooms.
   useEffect(() => {
     if (!map) return;
@@ -253,7 +257,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
         const at: LngLat = hit && hit.geometry.type === "Point" ? (hit.geometry.coordinates as LngLat) : p;
         setPoint({ label: hit ? String(hit.properties?.label || hit.properties?.name || hit.properties?.title) : `Point ${p[1].toFixed(4)}, ${p[0].toFixed(4)}`, at });
       } else if (s.tool === "query") {
-        const layers = ["tk-fill", "tk-line", "tk-measure-fill", "tk-measure-line"].filter((l) => m.getLayer(l));
+        const layers = ["tk-fill", "tk-line", "tk-measure-fill", "tk-measure-line", "tk-measure-dist-hit"].filter((l) => m.getLayer(l));
         const hit = m.queryRenderedFeatures(e.point, { layers })[0];
         const id = hit?.properties?.id ? String(hit.properties.id) : null;
         if (id && id !== "__current") setQueryId(id);
@@ -483,10 +487,16 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
       </div>
       {open && (
         <div ref={panelRef} data-sc-avoid="map-tools-panel" style={{ top, left: 60 + shift, maxHeight: `calc(100% - ${top + bottom}px)` }} className={`sc-tk-slide absolute z-[35] ${tool === "query" || tool === "nearest" ? "w-[340px]" : "w-[290px]"} overflow-y-auto rounded-xl bg-night/92 p-3 text-[13px] text-snow shadow-xl ring-1 ring-line backdrop-blur`}>
-          <div className="flex items-center justify-between"><b className="font-semibold">{TOOLS.find((t) => t.id === tool)?.label}</b><span className="text-[11px] text-snow/40">{features.length} item{features.length === 1 ? "" : "s"}</span></div>
+          <div className="flex items-center gap-2">
+            <b className="min-w-0 flex-1 truncate font-semibold">{TOOLS.find((t) => t.id === tool)?.label}</b>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <span className="text-[11px] tabular text-snow/40">{features.length} item{features.length === 1 ? "" : "s"}</span>
+              {tool === "query" && <AreaQueryViewToggle layout={queryView.layout} onChange={queryView.chooseLayout} />}
+            </span>
+          </div>
           {HINT[tool] && <p className="mt-1 text-[12px] leading-snug text-snow/55">{HINT[tool]}</p>}
           {tool === "nearest" && map && <NearestPanel map={map} focus={point} onClear={() => setPoint(null)} />}
-          {tool === "query" && map && <AreaQueryPanel map={map} target={queryTarget} candidates={candidates} onPick={(c) => setQueryId(c.id)} onDraw={(t) => { setTool(t); setDraft([]); setQueryAfterDraw(true); }} bufferM={bufferM} setBufferM={setBufferM} onItem={onItem} />}
+          {tool === "query" && map && <AreaQueryPanel map={map} target={queryTarget} candidates={candidates} onPick={(c) => setQueryId(c.id)} onDraw={(t) => { setTool(t); setDraft([]); setQueryAfterDraw(true); }} bufferM={bufferM} setBufferM={setBufferM} onItem={onItem} layout={queryView.layout} />}
           {tool === "circle" && draft.length === 2 && <div className="mt-2 rounded-lg bg-fg/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">Radius</span><div className="text-base font-semibold tabular">{fmtDist(circleRadius({ coords: draft }))}</div></div>}
           {(tool === "line" || tool === "polygon") && draft.length > 0 && (
             <div className="mt-2 flex gap-2"><button onClick={finishDraft} className="btn btn-sm btn-mint">Finish ({draft.length})</button><button onClick={() => setDraft((d) => d.slice(0, -1))} className="btn btn-sm btn-ghost">Undo point</button><button onClick={() => setDraft([])} className="btn btn-sm btn-ghost">Cancel</button></div>

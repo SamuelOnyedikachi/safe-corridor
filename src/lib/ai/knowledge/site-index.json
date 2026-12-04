@@ -1075,7 +1075,7 @@
    "anchor": "measurements",
    "title": "Measurements",
    "page": "Live map",
-   "text": "Measurements. Measure (distance) and Measure area : click points, then double-click or Enter to keep the measurement. Kept measurements stay on the map, so you can have several at once; the panel lists them with Query , remove (×) and Clear all . Esc cancels only the one you are drawing. Distance lines and their labels are dark on the Day map and amber on the Night map, and recolour when you switch styles. Measure area keeps the colour you pick from the palette; that colour is not changed by the map style, though a contrasting outline and label halo keep it readable. Measurements are saved in your browser.",
+   "text": "Measurements. Measure (distance) and Measure area : click points, then double-click or Enter to keep the measurement. Kept measurements stay on the map, so you can have several at once; the panel lists them with Query , remove (×) and Clear all . Esc cancels only the one you are drawing. Distance lines are a thin dashed stroke, dark on the Day map and white on the Night map, and recolour when you switch styles. Distance labels are dark with a light halo by day, and white with a dark halo at night. Measure area keeps the colour you pick from the palette; that colour is not changed by the map style, though a contrasting outline and label halo keep it readable. Measurements are saved in your br",
    "access": "public",
    "pages": []
   },

@@ -30,8 +30,31 @@ function Row({ it, onOpen }: { it: AreaItem; onOpen: (it: AreaItem) => void }) {
   );
 }
 
-const VIEW_KEY = "sc-area-query-view";
+export const AREA_QUERY_VIEW_KEY = "sc-area-query-view";
 const countTone = (tone?: Tone) => tone === "alert" ? "text-alert" : tone === "warn" ? "text-amber" : "";
+
+/** Remembered list/cards layout for the Query area overview. */
+export function useAreaQueryView() {
+  const [layout, setLayout] = useState<"list" | "cards">("list");
+  useEffect(() => {
+    try { setLayout(readAreaQueryView(localStorage.getItem(AREA_QUERY_VIEW_KEY))); } catch { /* ignore */ }
+  }, []);
+  const chooseLayout = (v: "list" | "cards") => { setLayout(v); try { localStorage.setItem(AREA_QUERY_VIEW_KEY, v); } catch { /* ignore */ } };
+  return { layout, chooseLayout };
+}
+
+const toggleBtn = (on: boolean) => `grid h-6 w-6 place-items-center rounded-md ${on ? "bg-mint/20 text-mint ring-1 ring-mint/40" : "text-snow/45 hover:bg-fg/10 hover:text-snow"}`;
+
+/** Compact list/cards switch, for the Query area panel header. */
+export function AreaQueryViewToggle({ layout, onChange }: { layout: "list" | "cards"; onChange: (v: "list" | "cards") => void }) {
+  return (
+    <div className="flex items-center gap-0.5" role="group" aria-label="Overview layout">
+      <button type="button" aria-label="List view" aria-pressed={layout === "list"} data-testid="area-view-list" onClick={() => onChange("list")} className={toggleBtn(layout === "list")}><List className="h-3.5 w-3.5" /></button>
+      <button type="button" aria-label="Cards view" aria-pressed={layout === "cards"} data-testid="area-view-cards" onClick={() => onChange("cards")} className={toggleBtn(layout === "cards")}><LayoutGrid className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
 
 function StatRow({ s, icon: S, disabled, onOpen }: { s: AreaResult["stats"][number]; icon: ComponentType<{ className?: string }>; disabled: boolean; onOpen: () => void }) {
   return (
@@ -52,9 +75,11 @@ function StatRow({ s, icon: S, disabled, onOpen }: { s: AreaResult["stats"][numb
 }
 
 /** Query area: what is inside a drawn shape (only what this account may see), with drill-down, Ask AI and Open in AI chat. */
-export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw, bufferM, setBufferM, onItem }: {
+export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw, bufferM, setBufferM, onItem, layout = "list" }: {
   map: MlMap; target: QueryCandidate | null; candidates: QueryCandidate[]; onPick: (c: QueryCandidate) => void; onDraw: (tool: "circle" | "polygon" | "measure-area" | "line") => void;
   bufferM: number; setBufferM: (m: number) => void; onItem?: (it: AreaItem) => boolean | void;
+  /** Overview layout (list is the default). Chosen from the panel header. */
+  layout?: "list" | "cards";
 }) {
   const [res, setRes] = useState<AreaResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -65,16 +90,10 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const [sid, setSid] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [tick, setTick] = useState(0);
-  const [layout, setLayout] = useState<"list" | "cards">("list");
   const view = stack[stack.length - 1]!;
   const push = (v: View) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const key = target ? JSON.stringify(target.input) : "";
-
-  useEffect(() => {
-    try { setLayout(readAreaQueryView(localStorage.getItem(VIEW_KEY))); } catch { /* ignore */ }
-  }, []);
-  const chooseLayout = (v: "list" | "cards") => { setLayout(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
 
   useEffect(() => {
     setRes(null); setErr(null); setStack([{ kind: "overview" }]); setChat([]); setSid(null);
@@ -185,14 +204,8 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
 
       {res && view.kind === "overview" && (
         <>
-          <div className="mt-2.5 flex items-center justify-end gap-0.5" role="group" aria-label="Overview layout">
-            <button type="button" aria-label="List view" aria-pressed={layout === "list"} data-testid="area-view-list" onClick={() => chooseLayout("list")}
-              className={`grid h-7 w-7 place-items-center rounded-md ${layout === "list" ? "bg-mint/20 text-mint ring-1 ring-mint/40" : "text-snow/45 hover:bg-fg/10 hover:text-snow"}`}><List className="h-3.5 w-3.5" /></button>
-            <button type="button" aria-label="Cards view" aria-pressed={layout === "cards"} data-testid="area-view-cards" onClick={() => chooseLayout("cards")}
-              className={`grid h-7 w-7 place-items-center rounded-md ${layout === "cards" ? "bg-mint/20 text-mint ring-1 ring-mint/40" : "text-snow/45 hover:bg-fg/10 hover:text-snow"}`}><LayoutGrid className="h-3.5 w-3.5" /></button>
-          </div>
           {layout === "cards" ? (
-            <div className="mt-1.5 grid grid-cols-2 gap-1.5" data-testid="area-stats" data-layout="cards">
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5" data-testid="area-stats" data-layout="cards">
               {res.stats.map((s) => {
                 const S = ICON[sec(s.section)?.icon ?? "pin"] ?? Landmark;
                 return (
@@ -205,7 +218,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
               })}
             </div>
           ) : (
-            <ul className="mt-1 space-y-0.5" data-testid="area-stats" data-layout="list">
+            <ul className="mt-2.5 space-y-0.5" data-testid="area-stats" data-layout="list">
               {res.stats.map((s) => {
                 const S = ICON[sec(s.section)?.icon ?? "pin"] ?? Landmark;
                 return <StatRow key={s.key} s={s} icon={S} disabled={!sec(s.section)?.items.length} onOpen={() => push({ kind: "section", id: s.section })} />;

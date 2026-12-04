@@ -14,7 +14,7 @@ import { encrypt, hmac } from "@/lib/crypto";
 import { invalidateSettings } from "@/lib/settings";
 import { normalizeArea, pointInArea, areaPolygons, type Area } from "@/lib/area/geometry";
 import { areaCond } from "@/lib/area/sql";
-import { addMeasurement, asHexColor, contrastInk, measureColors, measureFeatures, measurementLabel, measurementValid, parseMeasurements, removeMeasurement, MEASURE_MAX, PALETTE, type Measurement } from "@/lib/mapTools";
+import { addMeasurement, asHexColor, contrastInk, measureColors, measureFeatures, measurementLabel, measurementValid, parseMeasurements, removeMeasurement, MEASURE_LINE_DASH, MEASURE_LINE_WIDTH, MEASURE_MAX, PALETTE, type Measurement } from "@/lib/mapTools";
 import { groupTools } from "@/lib/toolGroups";
 import { readAreaQueryView } from "@/lib/area/view";
 
@@ -76,9 +76,13 @@ describe("kept measurements and toolbar groups (pure)", () => {
     expect(fc.features.filter((f) => f.properties?.id === "a").every((f) => f.properties?.kind === "line" && !f.properties?.color)).toBe(true);
     const day = measureColors("light"), night = measureColors("dark");
     expect(day.line.toLowerCase()).toBe("#0b1220"); // dark on the day map
-    expect(night.line.toLowerCase()).not.toBe("#ffffff");
-    expect(day.line).not.toBe(night.line);
-    expect(day.halo).not.toBe(day.text);
+    expect(night.line.toLowerCase()).toBe("#ffffff"); // white on the night map
+    expect(night.text.toLowerCase()).toBe("#ffffff");
+    expect(night.halo.toLowerCase()).toBe("#07101f");
+    expect(day.halo.toLowerCase()).toBe("#ffffff");
+    expect(day.text.toLowerCase()).toBe("#0b1220");
+    expect(MEASURE_LINE_WIDTH).toBe(1.5);
+    expect([...MEASURE_LINE_DASH]).toEqual([3, 3]);
   });
   it("keeps a picker colour on area measurements and never applies it to distance lines", () => {
     const area: Measurement = { id: "ar", kind: "area", pts: [[6, 7], [6.1, 7], [6.1, 7.1]], color: "#4EA8FF" };

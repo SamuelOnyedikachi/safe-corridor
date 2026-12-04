@@ -236,11 +236,14 @@ export function parseMeasurements(raw: unknown): Measurement[] {
   }).slice(-MEASURE_MAX);
 }
 
-/** Distance-line colours: near-black with a white casing on Day/OSM, warm amber with a dark casing on Night. Not used for area fills. */
+/** Distance-line style: a thin dashed stroke. White on Night, near-black on Day/OSM. Not used for area fills. */
+export const MEASURE_LINE_WIDTH = 1.5;
+/** Dash and gap, in multiples of the line width, giving a '- - - -' pattern. */
+export const MEASURE_LINE_DASH = [3, 3] as const;
 export function measureColors(theme: "dark" | "light") {
   return theme === "dark"
-    ? { line: "#FFC94D", casing: "#07101F", text: "#FFE3A3", halo: "#07101F", point: "#FFC94D", pointStroke: "#07101F" }
-    : { line: "#0B1220", casing: "#FFFFFF", text: "#0B1220", halo: "#FFFFFF", point: "#0B1220", pointStroke: "#FFFFFF" };
+    ? { line: "#FFFFFF", text: "#FFFFFF", halo: "#07101F", point: "#FFFFFF", pointStroke: "#07101F" }
+    : { line: "#0B1220", text: "#0B1220", halo: "#FFFFFF", point: "#0B1220", pointStroke: "#FFFFFF" };
 }
 
 type MeasureCurrent = { kind: "line" | "area"; pts: LngLat[]; done: boolean; color?: string };
