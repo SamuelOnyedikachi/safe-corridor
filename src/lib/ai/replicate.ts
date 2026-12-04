@@ -74,6 +74,14 @@ export async function predict(model: string, input: Record<string, unknown>): Pr
   });
   let res = await create(pinned ?? versions.get(ref));
   if (!pinned && !versions.get(ref) && (res.status === 404 || res.status === 422)) res = await create(await latestVersion(ref));
+  // Replicate throttles new or low-credit accounts hard (a burst of 1). Wait as told (Retry-After, capped) and try again a few times.
+  for (let attempt = 0; res.status === 429 && attempt < 4; attempt++) {
+    const after = Number(res.headers.get("retry-after"));
+    const waitMs = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 5000 * (attempt + 1), 15_000);
+    if (Date.now() - started + waitMs > TIMEOUT_MS) break;
+    await new Promise((r) => setTimeout(r, waitMs));
+    res = await create(pinned ?? versions.get(ref));
+  }
   if (res.status === 429) throw new AiError("provider_rate_limited");
   if (!res.ok) throw new AiError(`http_${res.status}`);
   let p = (await res.json()) as Prediction;

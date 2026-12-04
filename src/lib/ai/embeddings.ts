@@ -64,7 +64,13 @@ export async function syncEmbeddings(entities: readonly EmbedEntity[] = EMBED_EN
     skipped += rows.length - stale.length;
     for (let i = 0; i < stale.length && written < max; i += 32) {
       const batch = stale.slice(i, i + 32);
-      const out = await runAi("embeddings", SYSTEM, batch.reduce((a, b) => a + b.text.length, 0), (prov) => prov.embed(batch.map((b) => b.text)));
+      const chars = batch.reduce((a, b) => a + b.text.length, 0);
+      let out = await runAi("embeddings", SYSTEM, chars, (prov) => prov.embed(batch.map((b) => b.text)));
+      // A cold model start can time out the first call, and new Replicate accounts are rate limited: pause and retry the batch.
+      for (let tries = 0; !out.ok && out.code !== "off" && out.code !== "disabled" && tries < 3; tries++) {
+        await new Promise((r) => setTimeout(r, 15_000));
+        out = await runAi("embeddings", SYSTEM, chars, (prov) => prov.embed(batch.map((b) => b.text)));
+      }
       if (!out.ok || out.value.length !== batch.length) { failed = true; break; }
       for (let k = 0; k < batch.length; k++) {
         const b = batch[k]!, vec = out.value[k]!;
