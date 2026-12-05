@@ -88,17 +88,19 @@ const hit = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top 
  * (and if needed to the other edge) until it clears every obstacle (map controls, footer nav, drawers, toasts, submit
  * buttons, bottom bars). Returns null if there is no free spot, in which case the badge hides.
  */
-export function placeBadge(spot: Spot, size: number, vw: number, vh: number, obstacles: Rect[], inset = { top: 0, right: 0, bottom: 0, left: 0 }, gap = 8): { x: number; y: number; edge: Edge } | null {
-  const minY = 64 + inset.top, maxY = vh - size - 12 - inset.bottom;
+export function placeBadge(spot: Spot, size: number, vw: number, vh: number, obstacles: Rect[], inset = { top: 0, right: 0, bottom: 0, left: 0 }, gap = 8, maxShift = Infinity, sameEdge = false): { x: number; y: number; edge: Edge } | null {
+  const minY0 = 64 + inset.top, maxY0 = vh - size - 12 - inset.bottom;
+  const start0 = minY0 + (maxY0 - minY0) * Math.min(1, Math.max(0, spot.ratio));
+  const minY = Math.max(minY0, start0 - maxShift), maxY = Math.min(maxY0, start0 + maxShift);
   if (maxY < minY) return null;
-  const startY = minY + (maxY - minY) * Math.min(1, Math.max(0, spot.ratio));
-  const edges: Edge[] = spot.edge === "left" ? ["left", "right"] : ["right", "left"];
+  const startY = start0;
+  const edges: Edge[] = sameEdge ? [spot.edge] : spot.edge === "left" ? ["left", "right"] : ["right", "left"];
   const grow = (r: Rect): Rect => ({ left: r.left - gap, top: r.top - gap, right: r.right + gap, bottom: r.bottom + gap });
   const obs = obstacles.map(grow);
   for (const edge of edges) {
     const x = edge === "left" ? 12 + inset.left : vw - size - 12 - inset.right;
     // Search outward from the preferred height: up first (footers live at the bottom), then down.
-    for (let d = 0; d <= maxY - minY; d += 8) {
+    for (let d = 0; d <= maxY0 - minY0; d += 8) {
       for (const y of [startY - d, startY + d]) {
         if (y < minY || y > maxY) continue;
         const me: Rect = { left: x, top: y, right: x + size, bottom: y + size };
@@ -113,14 +115,15 @@ export function placeBadge(spot: Spot, size: number, vw: number, vh: number, obs
  * Fallback when there is no free spot for the round badge (long forms and lists on phones): a slim tab flush with the
  * screen edge, inside the page margin, so it still never covers anything. Null when even that is blocked.
  */
-export function placeTab(spot: Spot, w: number, h: number, vw: number, vh: number, obstacles: Rect[], inset = { top: 0, right: 0, bottom: 0, left: 0 }): { x: number; y: number; edge: Edge } | null {
-  const minY = 64 + inset.top, maxY = vh - h - 12 - inset.bottom;
-  if (maxY < minY) return null;
-  const startY = minY + (maxY - minY) * Math.min(1, Math.max(0, spot.ratio));
-  const edges: Edge[] = spot.edge === "left" ? ["left", "right"] : ["right", "left"];
+export function placeTab(spot: Spot, w: number, h: number, vw: number, vh: number, obstacles: Rect[], inset = { top: 0, right: 0, bottom: 0, left: 0 }, maxShift = Infinity, sameEdge = false): { x: number; y: number; edge: Edge } | null {
+  const minY0 = 64 + inset.top, maxY0 = vh - h - 12 - inset.bottom;
+  if (maxY0 < minY0) return null;
+  const startY = minY0 + (maxY0 - minY0) * Math.min(1, Math.max(0, spot.ratio));
+  const minY = Math.max(minY0, startY - maxShift), maxY = Math.min(maxY0, startY + maxShift);
+  const edges: Edge[] = sameEdge ? [spot.edge] : spot.edge === "left" ? ["left", "right"] : ["right", "left"];
   for (const edge of edges) {
     const x = edge === "left" ? inset.left : vw - w - inset.right;
-    for (let d = 0; d <= maxY - minY; d += 8) {
+    for (let d = 0; d <= maxY0 - minY0; d += 8) {
       for (const y of [startY - d, startY + d]) {
         if (y < minY || y > maxY) continue;
         const me: Rect = { left: x, top: y, right: x + w, bottom: y + h };
@@ -129,6 +132,30 @@ export function placeTab(spot: Spot, w: number, h: number, vw: number, vh: numbe
     }
   }
   return null;
+}
+
+/** How far page content (not floating UI) may push the launcher away from its spot before it stops avoiding content. */
+export const LAUNCHER_MAX_LIFT = 96;
+/**
+ * The launcher's spot: its remembered place (bottom-right by default, just above the footer).
+ *  1. Clear of everything, on its own edge, at most LAUNCHER_MAX_LIFT from the spot (page content lifts it a little).
+ *  2. Phones only: the slim edge tab there, so it never covers a form field.
+ *  3. Otherwise it stays at its spot and only floating UI (map controls, toasts, dialogs, bottom bars, footers) moves it:
+ *     page content scrolls under it, so a long table no longer pushes it halfway up the screen or to the other side.
+ *  4. The tab, when even floating UI leaves no room for the badge.
+ */
+export function placeLauncher(spot: Spot, badge: number, tab: { w: number; h: number }, vw: number, vh: number, floating: Rect[], content: Rect[], inset = { top: 0, right: 0, bottom: 0, left: 0 }): { x: number; y: number; edge: Edge; tab?: boolean } | null {
+  const all = [...floating, ...content];
+  const near = placeBadge(spot, badge, vw, vh, all, inset, 8, LAUNCHER_MAX_LIFT, true);
+  if (near) return near;
+  if (vw < 640) {
+    const nearTab = placeTab(spot, tab.w, tab.h, vw, vh, all, inset, LAUNCHER_MAX_LIFT, true);
+    if (nearTab) return { ...nearTab, tab: true };
+  }
+  const free = placeBadge(spot, badge, vw, vh, floating, inset);
+  if (free) return free;
+  const t = placeTab(spot, tab.w, tab.h, vw, vh, floating, inset);
+  return t ? { ...t, tab: true } : null;
 }
 
 /* ---------- Tool routing (used by the mock provider and as the fallback when the model is unavailable) ---------- */

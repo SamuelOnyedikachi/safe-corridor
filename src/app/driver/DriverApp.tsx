@@ -106,7 +106,7 @@ export default function DriverApp({ trip, config }: { trip: Trip; config: MapCli
         <p className="text-sm text-snow/70">{trip.origin} → {trip.destination}</p>
       </div>
       <div className="relative h-56 shrink-0">
-        <MapView config={config} showToggle={false} data={{ routes: [{ id: "r", path: trip.path, highlight: true }], points: last ? [{ id: "me", lat: last.lat, lon: last.lon, label: "You", kind: "me" }] : [] }} fitTo={trip.path} />
+        <MapView config={config} showToggle={false} persistView={false} data={{ routes: [{ id: "r", path: trip.path, highlight: true }], points: last ? [{ id: "me", lat: last.lat, lon: last.lon, label: "You", kind: "me" }] : [] }} fitTo={trip.path} />
       </div>
       <div className="flex-1 space-y-4 p-4">
         <div className="card flex items-center justify-between p-4">

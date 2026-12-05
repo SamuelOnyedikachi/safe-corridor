@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { effectiveAttribution } from "@/lib/map/attribution";
 
 /**
  * Platform settings. Env vars give the defaults; the super admin's saved values (platform_settings table) override them.
@@ -40,6 +41,8 @@ export interface PlatformSettings {
   geofencesEnabled: boolean;   // custom geofence zones raise alarms / control-room notices on enter, exit and dwell
   zoneWarnings: boolean;       // warn drivers (banner, Acknowledge, SMS fallback) when they enter a live advisory or risk zone
   autoDepart: boolean;         // a boarding trip whose vehicle leaves the origin park is marked departed (departedBy "geofence")
+  privateGeofences: boolean;   // private trips: warn the traveller in no-go, restricted, advisory and risk zones (Acknowledge in the app)
+  mapAttribution: string;      // bottom-right attribution on every map (sanitised HTML); empty = the default CisTech Map + OpenStreetMap line
 }
 
 export const DRAW_ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
@@ -76,7 +79,7 @@ export const LIMITS = {
   privateGraceMin: [10, 720], privateSignalMin: [5, 240], ambulanceRadiusKm: [5, 300], hospitalBufferKm: [1, 20], hospitalNearKm: [1, 20],
 } as const;
 /** On/off switches saved from the Platform settings form (an unticked box saves "off"). */
-export const SETTING_SWITCHES = ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed", "privateTripsEnabled", "ambulanceOnboarding", "geofencesEnabled", "zoneWarnings", "autoDepart"] as const;
+export const SETTING_SWITCHES = ["escalateToCentral", "pageManagers", "require2fa", "proximityEnabled", "agencyAutoFeed", "privateTripsEnabled", "ambulanceOnboarding", "geofencesEnabled", "zoneWarnings", "autoDepart", "privateGeofences"] as const;
 
 /** Defaults from the environment, with the built-in fallbacks. */
 export function envDefaults(env: Record<string, string | undefined> = process.env): PlatformSettings {
@@ -110,6 +113,8 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
     geofencesEnabled: boolOr(env.GEOFENCES, true),
     zoneWarnings: boolOr(env.ZONE_WARNINGS, true),
     autoDepart: boolOr(env.AUTO_DEPART, true),
+    privateGeofences: boolOr(env.PRIVATE_GEOFENCES, true),
+    mapAttribution: effectiveAttribution(env.MAP_ATTRIBUTION),
   };
 }
 
@@ -146,6 +151,8 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
     geofencesEnabled: has("geofencesEnabled") ? boolOr(saved.geofencesEnabled, d.geofencesEnabled) : d.geofencesEnabled,
     zoneWarnings: has("zoneWarnings") ? boolOr(saved.zoneWarnings, d.zoneWarnings) : d.zoneWarnings,
     autoDepart: has("autoDepart") ? boolOr(saved.autoDepart, d.autoDepart) : d.autoDepart,
+    privateGeofences: has("privateGeofences") ? boolOr(saved.privateGeofences, d.privateGeofences) : d.privateGeofences,
+    mapAttribution: has("mapAttribution") && typeof saved.mapAttribution === "string" ? effectiveAttribution(saved.mapAttribution) : d.mapAttribution,
   };
 }
 

@@ -9,7 +9,8 @@ import { themeFor } from "@/lib/theme";
 import type { AreaInput } from "@/lib/area/geometry";
 import type { AreaItem } from "@/lib/area/query";
 import NearestPanel, { type NearFocus } from "./NearestPanel";
-import AreaQueryPanel, { AreaQueryViewToggle, useAreaQueryView, type QueryCandidate } from "./AreaQueryPanel";
+import AreaQueryPanel, { AreaQueryViewToggle, overlayCandidate, useAreaQueryView, type QueryCandidate } from "./AreaQueryPanel";
+import { OVERLAY_LAYERS, overlayForLayer } from "@/lib/area/overlayShapes";
 import { groupTools, TOOL_GROUPS, type ToolGroupId } from "@/lib/toolGroups";
 import {
   addMeasurement, measureColors, measureFeatures, measurementLabel, parseMeasurements, removeMeasurement, MEASURE_LINE_DASH, MEASURE_LINE_WIDTH, type Measurement,
@@ -126,6 +127,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   const theme = themeFor(mapStyle);
   const [point, setPoint] = useState<NearFocus | null>(null);
   const [queryId, setQueryId] = useState<string | null>(null);
+  const [overlayCand, setOverlayCand] = useState<QueryCandidate | null>(null);
   const queryView = useAreaQueryView();
   const [bufferM, setBufferM] = useState(1000);
   const [queryAfterDraw, setQueryAfterDraw] = useState(false);
@@ -263,6 +265,17 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
         const hit = m.queryRenderedFeatures(e.point, { layers })[0];
         const id = hit?.properties?.id ? String(hit.properties.id) : null;
         if (id && id !== "__current") setQueryId(id);
+        else if (!id) {
+          // A map overlay under the pointer (geofence, advisory, risk zone, park, route corridor): query its real shape.
+          const ovLayers = OVERLAY_LAYERS.filter((l) => m.getLayer(l));
+          for (const f of ovLayers.length ? m.queryRenderedFeatures(e.point, { layers: ovLayers }) : []) {
+            const ref = overlayForLayer(f.layer.id, f.properties);
+            if (!ref) continue;
+            const c = overlayCandidate({ ...ref, label: f.properties?.name ? String(f.properties.name) : undefined });
+            setOverlayCand(c); setQueryId(c.id);
+            break;
+          }
+        }
       } else if (s.tool === "select") {
         if (justDragged) { justDragged = false; return; }
         const hit = m.queryRenderedFeatures(e.point, { layers: hitLayers() })[0];
@@ -434,7 +447,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     for (const m of measures) out.push({ id: m.id, label: `Measured ${m.kind === "line" ? "line" : "area"} · ${measurementLabel(m)}`, input: m.kind === "area" ? { kind: "polygon", ring: m.pts } : { kind: "line", path: m.pts, bufferM } as AreaInput });
     return out;
   }, [features, measures, bufferM]);
-  const queryTarget = candidates.find((c) => c.id === queryId) ?? null;
+  const queryTarget = candidates.find((c) => c.id === queryId) ?? (overlayCand && overlayCand.id === queryId ? overlayCand : null);
   // "Draw one" from the query panel: the next finished shape or measurement becomes the area.
   const seen = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -504,7 +517,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
           </div>
           {HINT[tool] && <p className="mt-1 text-[12px] leading-snug text-snow/55">{HINT[tool]}</p>}
           {tool === "nearest" && map && <NearestPanel map={map} focus={point} onClear={() => setPoint(null)} />}
-          {tool === "query" && map && <AreaQueryPanel map={map} target={queryTarget} candidates={candidates} onPick={(c) => setQueryId(c.id)} onDraw={(t) => { setTool(t); setDraft([]); setQueryAfterDraw(true); }} bufferM={bufferM} setBufferM={setBufferM} onItem={onItem} layout={queryView.layout} />}
+          {tool === "query" && map && <AreaQueryPanel map={map} target={queryTarget} candidates={candidates} onPick={(c) => { if (c.overlay) setOverlayCand(c); setQueryId(c.id); }} onDraw={(t) => { setTool(t); setDraft([]); setQueryAfterDraw(true); }} bufferM={bufferM} setBufferM={setBufferM} onItem={onItem} layout={queryView.layout} />}
           {tool === "circle" && draft.length === 2 && <div className="mt-2 rounded-lg bg-fg/5 px-2.5 py-2"><span className="text-[11px] uppercase tracking-wide text-snow/45">Radius</span><div className="text-base font-semibold tabular">{fmtDist(circleRadius({ coords: draft }))}</div></div>}
           {(tool === "line" || tool === "polygon") && draft.length > 0 && (
             <div className="mt-2 flex gap-2"><button onClick={finishDraft} className="btn btn-sm btn-mint">Finish ({draft.length})</button><button onClick={() => setDraft((d) => d.slice(0, -1))} className="btn btn-sm btn-ghost">Undo point</button><button onClick={() => setDraft([])} className="btn btn-sm btn-ghost">Cancel</button></div>

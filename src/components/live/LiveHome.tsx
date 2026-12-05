@@ -13,6 +13,8 @@ import dynamic from "next/dynamic";
 import MapHoverCard from "@/components/map/MapHoverCard";
 import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverGeofence, hoverPark, hoverRoute, hoverVehicle, LIVE_HOVER_LAYERS, registerHoverSource, type HoverTip } from "@/lib/map/hover";
 import { highlightPaint, hostVehicleId } from "@/lib/map/highlight";
+import { CisAttributionControl } from "@/lib/client/mapAttribution";
+import { persistMapView, readMapView } from "@/lib/client/mapView";
 
 const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
 
@@ -173,8 +175,12 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     if (!el.current) return;
     const url = style === "osm" ? config.fallbackStyleUrl : `${config.styleUrl}?variant=${style}`;
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
-    const m = new maplibregl.Map({ container: el.current, style: url, bounds: NIGERIA, fitBoundsOptions: { padding: 30 }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
+    // The tab's shared map view (same place and zoom as the control room or the last map page); Nigeria on a first visit.
+    const saved = readMapView();
+    const m = new maplibregl.Map({ container: el.current, style: url, ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { bounds: NIGERIA, fitBoundsOptions: { padding: 30 } }), attributionControl: false, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
+    m.addControl(new CisAttributionControl(), "bottom-right");
+    const detachView = persistMapView(m);
     const detachHover = attachHoverSink(m, setHoverTip);
     const fallback = () => { if (fellBack) return; fellBack = true; setNote("Map unreachable. Showing OpenStreetMap."); m.setStyle(config.fallbackStyleUrl); };
     const timer = setTimeout(() => { if (!styled) fallback(); }, 9000);
@@ -191,7 +197,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     m.on("mouseleave", "sc-veh", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("dragstart", () => setFollow(false));
     setMapObj(m);
-    return () => { clearTimeout(timer); detachHover(); setMapObj(null); setHoverTip(null); m.remove(); map.current = null; };
+    return () => { clearTimeout(timer); detachView(); detachHover(); setMapObj(null); setHoverTip(null); m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [style, config.styleUrl, config.fallbackStyleUrl]);
 

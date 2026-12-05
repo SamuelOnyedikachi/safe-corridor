@@ -110,8 +110,8 @@ export async function seedDemoPrivate(hash: string, mail: (s: string) => string)
   const [prov] = await db.select({ id: schema.ambulanceProviders.id }).from(schema.ambulanceProviders).where(eq(schema.ambulanceProviders.tenantId, t.id));
   const vals = {
     tenantId: t.id, orgName: AMBULANCE.org, providerType: "private", contactName: AMBULANCE.name, contactEmail: mail("ambulance"), phones: AMBULANCE.phones, baseState: "Kogi", baseLga: "Lokoja",
-    baseAddress: "Ganaja Road junction (fictional base)", baseLat: lok[1], baseLon: lok[0], highways: "Abuja – Benin City; Abuja – Lokoja – Okene", coverageKm: 120, units: 3, is24h: true, licenceNo: "KG/MOH/EMS/0000 (demo)",
-    status: "verified", available: true, isDemo: true, checks: { phoneCall: { at: new Date().toISOString(), by: null, note: "Demo" } }, updatedAt: new Date(),
+    baseAddress: "Ganaja Road junction, Lokoja", baseLat: lok[1], baseLon: lok[0], highways: "Abuja – Benin City; Abuja – Lokoja – Okene", coverageKm: 120, units: 3, is24h: true, licenceNo: "KG/MOH/EMS/2291",
+    status: "verified", available: true, isDemo: true, checks: { phoneCall: { at: new Date().toISOString(), by: null, note: "Phone check by the platform team" } }, updatedAt: new Date(),
   };
   if (prov) await db.update(schema.ambulanceProviders).set(vals).where(eq(schema.ambulanceProviders.id, prov.id));
   else await db.insert(schema.ambulanceProviders).values(vals);

@@ -29,6 +29,8 @@ export const tenants = pgTable("tenants", {
   controlRoom: text("control_room").notNull().default("auto"),
   /** Agencies only: nscdc | police | frsc | nema | other. Drives the automatic agency alert feed. */
   agencyKind: text("agency_kind"),
+  /** How the organisation is grouped like an operator: operator (default) | private (the Private trips group) | government (Government trips: convoys run by their own staff). */
+  groupKind: text("group_kind").notNull().default("operator"),
   /** Agencies only: states this command covers (empty = national). */
   coverageStates: jsonb("coverage_states").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -260,6 +262,8 @@ export const trips = pgTable("trips", {
   missingCheckedAt: timestamp("missing_checked_at", { withTimezone: true }),
   /** operator (a park/operator departure) | private (a traveller's own car, tracked from the passenger app). */
   kind: text("kind").notNull().default("operator"),
+  /** Government trips: the convoy this vehicle's trip belongs to (one trip per vehicle). */
+  convoyId: uuid("convoy_id").references((): AnyPgColumn => convoys.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("trips_status").on(t.status), index("trips_scheduled_at").on(t.scheduledAt), uniqueIndex("trips_schedule_day").on(t.scheduleId, t.serviceDate)]);
 
@@ -972,6 +976,8 @@ export const ambulanceDocuments = pgTable("ambulance_documents", {
  */
 export const geofences = pgTable("geofences", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key for sample zones, so re-seeding updates them in place (never set on real data). */
+  seedKey: text("seed_key").unique(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   kind: text("kind").notNull().default("watch"),
@@ -1048,6 +1054,47 @@ export const zoneEvents = pgTable("zone_events", {
   messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("zone_events_geofence").on(t.geofenceId, t.at), index("zone_events_vehicle").on(t.vehicleId, t.at), index("zone_events_trip").on(t.tripId, t.at), index("zone_events_tenant").on(t.tenantId, t.at)]);
+
+/** Government trips: a convoy is several vehicles travelling together under one government group (each vehicle runs a trip). */
+export const convoys = pgTable("convoys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seedKey: text("seed_key").unique(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
+  /** planned | moving | arrived | cancelled */
+  status: text("status").notNull().default("planned"),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  departedAt: timestamp("departed_at", { withTimezone: true }),
+  arrivedAt: timestamp("arrived_at", { withTimezone: true }),
+  notes: text("notes"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("convoys_tenant").on(t.tenantId, t.scheduledAt)]);
+
+/**
+ * Private trips: zone warnings shown to the traveller in the passenger app (Acknowledge). The control room is only told
+ * for a no-go zone, or when a warning is not acknowledged in time (escalatedAt / incidentId).
+ */
+export const travellerAlerts = pgTable("traveller_alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  zoneEventId: uuid("zone_event_id").references(() => zoneEvents.id, { onDelete: "set null" }),
+  zoneKey: text("zone_key").notNull(),
+  /** geofence | advisory | corridor */
+  zoneType: text("zone_type").notNull(),
+  zoneName: text("zone_name").notNull(),
+  zoneKind: text("zone_kind"),
+  severity: severityEnum("severity").notNull().default("medium"),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  ackAt: timestamp("ack_at", { withTimezone: true }),
+  escalatedAt: timestamp("escalated_at", { withTimezone: true }),
+  incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
+}, (t) => [index("traveller_alerts_trip").on(t.tripId, t.createdAt)]);
 
 export type Booking = typeof bookings.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;

@@ -26,13 +26,15 @@ export function iconForPage(active?: string, title?: string): string {
 }
 
 /** Consistent page heading: monochrome icon in a soft neutral tile and the title. No explanatory text under the title: explanations live in /docs and, where it matters, in an InfoTip. */
-export function PageHeading({ icon, title, actions, size = "md" }: { icon: string; title: string; actions?: ReactNode; size?: "md" | "xl" }) {
+/** `aside` is a short note shown on the title's own line (e.g. "Updated 05:34"), centred with the title. */
+export function PageHeading({ icon, title, actions, size = "md", aside }: { icon: string; title: string; actions?: ReactNode; size?: "md" | "xl"; aside?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end gap-3" data-testid="page-heading">
       <div className="mr-auto flex min-w-0 items-center gap-3">
         <NavIcon name={icon} size={size === "xl" ? "lg" : "lg"} className={size === "xl" ? "!h-14 !w-14 [&_svg]:!h-7 [&_svg]:!w-7" : ""} />
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className={`${size === "xl" ? "text-4xl" : "text-xl"} font-semibold leading-tight`}>{title}</h1>
+          {aside && <span className="leading-none" data-testid="page-heading-aside">{aside}</span>}
         </div>
       </div>
       {actions}

@@ -11,7 +11,7 @@ import { pagingFor } from "@/lib/paging.server";
 import { pageSlice } from "@/lib/paging";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { DELAY_REASONS, departuresFor } from "@/lib/schedules";
+import { DELAY_REASONS, cleanDepartureRange, departuresFor, lagosDate } from "@/lib/schedules";
 import { cancelTrip, changeVehicle, clearDelay, delayTrip } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ function status(r: Row, now: number) {
   return { label: "On time", cls: "bg-fg/5 text-snow/80", note: null };
 }
 
-export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ park?: string; show?: string; tv?: string; page?: string; size?: string }> }) {
+export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ park?: string; show?: string; tv?: string; page?: string; size?: string; date_from?: string; date_to?: string; time_from?: string; time_to?: string }> }) {
   const v = await requireViewer((x) => x.isSuperAdmin || isCentral(x) || tenantIdsWith(x, [...RUNNERS]).length > 0, "/departures");
   const sp = await searchParams;
   const { park = "", tv } = sp;
@@ -40,7 +40,9 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
   const scope = v.isSuperAdmin || isCentral(v) ? null : tenantIdsWith(v, [...RUNNERS]);
   const canRun = (tid: string) => v.isSuperAdmin || tenantIdsWith(v, [...RUNNERS]).includes(tid);
   const now = Date.now();
-  const all = await departuresFor(scope, new Date(now), /^[0-9a-f-]{36}$/.test(park) ? park : undefined);
+  const range = cleanDepartureRange(sp);
+  const ranged = !!(range.fromDate || range.toDate || range.fromTime || range.toTime);
+  const all = await departuresFor(scope, new Date(now), /^[0-9a-f-]{36}$/.test(park) ? park : undefined, range);
   const isOpen = (r: Row) => ["scheduled", "boarding"].includes(r.t.status);
   const rows = all.filter((r) => show === "all" ? true : show === "delayed" ? !!r.t.delayedUntil && isOpen(r) : show === "departed" ? r.t.status === "departed" : show === "cancelled" ? r.t.status === "cancelled" : isOpen(r));
   const shown = tv ? rows : pageSlice(rows, paging);
@@ -49,7 +51,12 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
   const vehicles = await db.select({ id: schema.vehicles.id, plate: schema.vehicles.plate, tenantId: schema.vehicles.tenantId }).from(schema.vehicles)
     .where(and(eq(schema.vehicles.active, true), inArray(schema.vehicles.tenantId, [...new Set(rows.map((r) => r.t.tenantId))].concat("00000000-0000-0000-0000-000000000000")))).orderBy(asc(schema.vehicles.plate));
   const counts = { upcoming: all.filter((r) => ["scheduled", "boarding"].includes(r.t.status)).length, departed: all.filter((r) => r.t.status === "departed").length, delayed: all.filter((r) => r.t.delayedUntil && ["scheduled", "boarding"].includes(r.t.status)).length, cancelled: all.filter((r) => r.t.status === "cancelled").length };
-  const q = (o: Record<string, string>, withTv = !!tv) => "?" + new URLSearchParams({ ...(park ? { park } : {}), ...(show !== "upcoming" ? { show } : {}), ...(withTv ? { tv: "1" } : {}), ...o }).toString();
+  const rangeParams: Record<string, string> = { ...(range.fromDate ? { date_from: range.fromDate } : {}), ...(range.toDate ? { date_to: range.toDate } : {}), ...(range.fromTime ? { time_from: range.fromTime } : {}), ...(range.toTime ? { time_to: range.toTime } : {}) };
+  const q = (o: Record<string, string>, withTv = !!tv) => "?" + new URLSearchParams({ ...(park ? { park } : {}), ...(show !== "upcoming" ? { show } : {}), ...rangeParams, ...(withTv ? { tv: "1" } : {}), ...o }).toString();
+  const today = lagosDate(new Date(now));
+  // A range over several days shows the date under each time.
+  const multiDay = !!range.fromDate && !!range.toDate && range.fromDate !== range.toDate;
+  const dayLabel = (d: Date) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" }).format(d);
   const big = !!tv;
   return (
     <div className="min-h-screen bg-night text-snow">
@@ -57,12 +64,24 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
       <AutoRefresh seconds={big ? 20 : 30} />
       <main id="departures-board" data-k="Departures board" className={`mx-auto ${big ? "max-w-none px-8 py-6" : "max-w-6xl px-4 py-6"}`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <PageHeading size={big ? "xl" : "md"} icon="CalendarClock" title="Departures" actions={<span className="text-xs text-snow/50">Updated {hm(new Date(now))}</span>} />
+          <PageHeading size={big ? "xl" : "md"} icon="CalendarClock" title="Departures" aside={<span className="text-xs text-snow/50" data-testid="departures-updated">Updated {hm(new Date(now))} WAT</span>} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <form className="flex gap-2">
+            <form className="flex flex-wrap items-center gap-2" data-testid="departures-filter">
               {show !== "upcoming" && <input type="hidden" name="show" value={show} />}{tv && <input type="hidden" name="tv" value={tv} />}
-              <select name="park" defaultValue={park} className="dark-field !w-48 !py-1.5"><option value="">All parks</option>{parks.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              <select name="park" defaultValue={park} className="dark-field !w-44 !py-1.5" aria-label="Park"><option value="">All parks</option>{parks.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              <span className="flex items-center gap-1 text-xs text-snow/55" title="Dates in WAT">
+                <input type="date" name="date_from" defaultValue={range.fromDate ?? ""} placeholder={today} aria-label="From date (WAT)" className="dark-field !w-[8.5rem] !py-1.5" />
+                <span>to</span>
+                <input type="date" name="date_to" defaultValue={range.toDate ?? ""} aria-label="To date (WAT)" className="dark-field !w-[8.5rem] !py-1.5" />
+              </span>
+              <span className="flex items-center gap-1 text-xs text-snow/55" title="Departure time of day, WAT">
+                <input type="time" name="time_from" defaultValue={range.fromTime ?? ""} aria-label="From time (WAT)" className="dark-field !w-[7.75rem] !py-1.5" />
+                <span>to</span>
+                <input type="time" name="time_to" defaultValue={range.toTime ?? ""} aria-label="To time (WAT)" className="dark-field !w-[7.75rem] !py-1.5" />
+                <span>WAT</span>
+              </span>
               <button className="btn btn-ghost btn-sm">Show</button>
+              {ranged && <Link href={"?" + new URLSearchParams({ ...(park ? { park } : {}), ...(show !== "upcoming" ? { show } : {}), ...(tv ? { tv } : {}) }).toString()} className="text-xs text-snow/55 underline">Today</Link>}
             </form>
             <Link href={q({ show: show === "all" ? "upcoming" : "all" })} className="btn btn-ghost btn-sm">{show === "all" ? "Hide departed" : "Show departed & cancelled"}</Link>
             <Link href={tv ? q({}, false) : q({}, true)} className="btn btn-ghost btn-sm">{tv ? "Exit board view" : "Board view"}</Link>
@@ -74,7 +93,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
           ))}
         </div>
         <div className="sc-panel mt-4 overflow-x-auto !p-0">
-          {rows.length === 0 ? <p className="p-8 text-center text-snow/50">No departures here.</p> : (
+          {rows.length === 0 ? <p className="p-8 text-center text-snow/50">{ranged ? "No departures in this date and time range." : "No departures here."}</p> : (
             <table className={`sc-table w-full ${big ? "text-lg" : "text-sm"}`}>
               <thead><tr><th>Time</th><th>To</th><th>Route</th><th>Vehicle</th><th>Seats</th><th>Status</th>{!big && <th></th>}</tr></thead>
               <tbody>
@@ -82,7 +101,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
                   const st = status(r, now), open = ["scheduled", "boarding"].includes(r.t.status), mine = canRun(r.t.tenantId);
                   return (
                     <tr key={r.t.id} className={r.t.status === "cancelled" ? "opacity-60" : ""}>
-                      <td className="tabular"><span className={`font-semibold ${r.t.delayedUntil && open ? "text-snow/40 line-through" : ""}`}>{hm(r.t.scheduledAt)}</span>{r.t.delayedUntil && open && <span className="ml-2 font-semibold text-amber">{hm(r.t.delayedUntil)}</span>}</td>
+                      <td className="tabular"><span className={`font-semibold ${r.t.delayedUntil && open ? "text-snow/40 line-through" : ""}`}>{hm(r.t.scheduledAt)}</span>{r.t.delayedUntil && open && <span className="ml-2 font-semibold text-amber">{hm(r.t.delayedUntil)}</span>}{multiDay && <span className="block text-[11px] font-normal text-snow/50">{dayLabel(r.t.scheduledAt)}</span>}</td>
                       <td><div className={`${big ? "text-xl" : ""} font-semibold`}>{r.destination}</div><div className="text-xs text-snow/45">from {r.origin}{r.park ? ` · ${r.park}` : ""}</div></td>
                       <td><div>{r.operator}</div><div className="text-xs text-snow/45 tabular">{r.t.code}{r.t.scheduleId ? " · scheduled" : ""}</div></td>
                       <td><div className="tabular">{r.plate}</div><div className="text-xs text-snow/45">{r.driver ?? "No driver yet"}</div></td>

@@ -85,6 +85,13 @@
       "when": 1796800000000,
       "tag": "0011_geofencing",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0012_groups_private_zones",
+      "breakpoints": true
     }
   ]
 }

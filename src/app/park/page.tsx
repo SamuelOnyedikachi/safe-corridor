@@ -8,6 +8,7 @@ import { requireViewer } from "@/lib/guard";
 import { tenantIdsWith } from "@/lib/permissions";
 import { StaffHeader } from "@/components/StaffHeader";
 import { NewTripForm } from "./NewTripForm";
+import { NavIcon } from "@/components/nav/Icon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Park" };
@@ -38,11 +39,11 @@ export default async function ParkPage({ searchParams }: { searchParams: Promise
       <StaffHeader v={v} active="/park" />
       <main className="mx-auto max-w-5xl space-y-6 p-5">
         <section className="card p-5">
-          <h1 className="mb-4 text-lg font-semibold">New departure</h1>
+          <h1 className="mb-4 flex items-center gap-2 text-lg font-semibold" data-testid="park-new-heading"><NavIcon name="CalendarPlus" size="sm" />New departure</h1>
           <NewTripForm tenants={tenants} routes={routes} vehicles={vehicles} drivers={drivers} parks={parks} defaultAt={defaultAt} />
         </section>
         <section id="recent-departures" data-k="Departures, last 2 days" className="card overflow-hidden">
-          <h2 className="border-b border-fg/5 p-4 font-semibold">Departures, last 2 days</h2>
+          <h2 className="flex items-center gap-2 border-b border-fg/5 p-4 font-semibold" data-testid="park-recent-heading"><NavIcon name="History" size="sm" />Departures, last 2 days</h2>
           <ul>
             {trips.map(({ t, route, plate, pax }) => (
               <li key={t.id} className="border-b border-fg/5 last:border-0">

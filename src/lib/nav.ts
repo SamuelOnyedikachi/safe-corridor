@@ -36,6 +36,7 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/account": { icon: "UserRound", tone: "mute" },
   "/control/search": { icon: "Search", tone: "violet" },
   "/control/reports": { icon: "Inbox", tone: "amber" },
+  "/control/convoys": { icon: "Flag", tone: "sky" },
 };
 const item = (href: string, label: string): NavItem => ({ href, label, ...(NAV_META[href] ?? { icon: "Map", tone: "mute" }) });
 /** Icon for any page path (longest matching prefix), for page titles. */
@@ -50,6 +51,9 @@ export const canUseControlRoom = (v: Viewer) => {
   return v.isSuperAdmin || r.has("central_operator") || r.has("control_operator") || r.has("agency_officer") || r.has("owner_admin");
 };
 
+/** Government trips: convoy pages for the super admin, the central room, and a government group's admins and control operators. */
+export const canSeeConvoys = (v: Viewer) => v.isSuperAdmin || v.memberships.some((m) => m.role === "central_operator" || (m.groupKind === "government" && (m.role === "owner_admin" || m.role === "control_operator")));
+
 /**
  * Main links (always visible) and admin links (grouped under "Admin"). "Live map" comes straight after the site name,
  * then "Control room" for those who may use it; the rest follow.
@@ -59,6 +63,7 @@ export function navFor(v: Viewer) {
   const all = v.isSuperAdmin;
   const main: NavItem[] = [item("/", "Live map")];
   if (canUseControlRoom(v)) main.push(item("/control", "Control room"));
+  if (canSeeConvoys(v)) main.push(item("/control/convoys", "Convoys"));
   if (canSeeDashboard(v)) main.push(item("/dashboard", "Dashboard"));
   if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) main.push(item("/departures", "Departures"));
   if (all || r.has("park_clerk") || r.has("owner_admin")) main.push(item("/park", "Park"));

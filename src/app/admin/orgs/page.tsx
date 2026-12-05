@@ -36,7 +36,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
         <Panel title="New organisation">
           <ActionForm action={createOrg} resetOnOk className="grid gap-3 sm:grid-cols-6">
             <Field label="Name" className="sm:col-span-2"><input name="name" required placeholder="e.g. Kogo Express" className="dark-field" /></Field>
-            <Field label="Type"><select name="type" className="dark-field" defaultValue="company">{["company", "park", "fleet", "agency"].map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></Field>
+            <Field label="Type"><select name="type" className="dark-field" defaultValue="company">{["company", "park", "fleet", "agency"].map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}<option value="government">Government trips group</option></select></Field>
             <Field label="State"><StatePicker /></Field>
             <Field label="Duty phone"><input name="phone" placeholder="0803 000 0000" className="dark-field" /></Field>
             <Field label="Alarms go to"><select name="controlRoom" className="dark-field" defaultValue="auto"><option value="auto">Auto</option><option value="own">Own room</option><option value="central">Central room</option></select></Field>
@@ -54,7 +54,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
             <tbody>{pageSlice(list, paging).map(({ t, staff, drivers, vehicles }) => (
               <tr key={t.id}>
                 <td><Link href={`/admin/orgs/${t.id}`} className="font-medium hover:underline">{t.name}</Link>{t.isDemo && <span className="ml-2"><Badge tone="info">sample</Badge></span>}<div className="text-xs text-snow/45">{t.state ?? "—"}{t.phone ? ` · ${t.phone}` : ""}</div></td>
-                <td className="text-snow/70">{TYPE_LABEL[t.type]}</td>
+                <td className="text-snow/70">{t.groupKind === "government" ? "Government trips" : t.groupKind === "private" ? "Private trips" : TYPE_LABEL[t.type]}</td>
                 <td className="text-xs text-snow/60">{t.type === "agency" || t.type === "platform" ? "—" : ROOM[t.controlRoom] ?? t.controlRoom}</td>
                 <td><DrillNumber value={staff} href={`/admin/staff?org=${t.id}`}>{staff}</DrillNumber></td><td><DrillNumber value={drivers} href={drillHref("drivers", { operator: t.id })}>{drivers}</DrillNumber></td><td><DrillNumber value={vehicles} href={drillHref("vehicles", { operator: t.id })}>{vehicles}</DrillNumber></td>
                 <td>{t.status === "active" ? <Badge tone="ok">active</Badge> : <Badge tone="bad">suspended</Badge>}</td>

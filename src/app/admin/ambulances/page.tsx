@@ -52,7 +52,7 @@ export default async function AmbulancesPage({ searchParams }: { searchParams: P
               <details key={p.id} className="sc-row py-3" open={st === "pending" && rows.length <= 3} data-testid="ambulance-row">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{p.orgName}</span><Badge>{p.providerType === "government" ? "Government" : "Private"}</Badge><Badge tone={TONE[p.status]}>{p.status}</Badge>
-                  {p.isDemo && <Badge tone="warn">Demo</Badge>}
+                  {p.isDemo && <Badge tone="warn">Sample</Badge>}
                   <span className="ml-auto text-xs text-snow/50">{[p.baseLga, p.baseState].filter(Boolean).join(", ")} · {p.units} unit{p.units === 1 ? "" : "s"} · {p.is24h ? "24 h" : p.hours} · applied {fmtWat(p.createdAt)} WAT</span>
                 </summary>
                 <div className="mt-3 grid gap-4 lg:grid-cols-2">

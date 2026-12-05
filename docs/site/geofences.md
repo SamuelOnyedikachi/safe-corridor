@@ -8,7 +8,7 @@ summary: Custom zones checked on every GPS fix, driver zone warnings, zone histo
 ---
 
 ## What a geofence is {#what}
-A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator trip is checked against the active zones. Entering, leaving or staying in a zone too long is logged, and depending on the zone type it raises an alarm, notifies the control room or warns the driver. Private trips are never checked against geofences.
+A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator trip is checked against the active zones. Entering, leaving or staying in a zone too long is logged, and depending on the zone type it raises an alarm, notifies the control room or warns the driver. Private trips are checked too, but only against no-go and restricted zones, advisories and risk zones (see [Private trips](#private-trips)).
 
 ## Zone types {#types}
 - **No-go**: vehicles should never enter. Entering raises a geofence alarm (incident type "Geofence zone alert") and warns the driver.
@@ -32,6 +32,12 @@ To avoid false alarms from GPS jitter, a vehicle must be about 25 m inside a zon
 
 ## Driver zone warnings {#driver-warnings}
 Live advisories marked as areas or roads, and risk zones (including approved hotspot suggestions), warn the driver when the vehicle enters them. The warning appears on the driver app banner as a "Safe Corridor alert" with **Acknowledge**. If it is not acknowledged within two minutes and the driver has a phone, it is sent by SMS. Each vehicle is warned about a given zone at most once every 2 hours, and a driver gets at most 3 zone warnings in 10 minutes; extra ones are logged as "Not sent (rate limit)". Turn this off under **Admin → Settings → Proximity alerts → Warn drivers entering advisory and risk zones**.
+
+## Private trips {#private-trips}
+A traveller on a private trip is warned in the passenger app when their phone enters a no-go or restricted zone, a live advisory area or road, or a risk zone. The warning names the zone and has an **Acknowledge** button. The control room is alerted only when the zone is a no-go zone (an alarm at once) or when a warning is not acknowledged within three minutes. Watch and custom zones are operator tools and do not apply to private trips. Each warning and acknowledgement is kept in the zone history and shown on the private trip's page in the control room. A zone limited to the **Private trips** group applies only to private trips. Turn this off under **Admin → Settings → Proximity alerts → Warn private travellers in no-go, restricted, advisory and risk zones**.
+
+## Groups: Private trips and Government trips {#groups}
+**Private trips** and **Government trips** appear wherever you choose an operator: filters, lists, drill-downs, zone scope and reports. Government trips groups plan their own convoys under **Convoys**; each convoy vehicle is tracked as a trip, so alarms, incidents, geofences and zone history work as for any operator. Convoy vehicles are never shown on the public map and convoy codes cannot be looked up by the public.
 
 ## Automatic departure {#auto-depart}
 When a trip is **boarding** and its vehicle leaves the origin park (about 300 m beyond the park radius, confirmed by three fixes), the trip is departed automatically and marked "auto: left the park". The same checks as the **Depart** button apply: passengers on the manifest, required verification and compliance. If they fail, the trip is not departed; the event is logged as "Left without release" and a geofence alarm tells the control room. A staff departure always wins: whichever happens first departs the trip and the other does nothing. Turn this off under **Admin → Settings → Proximity alerts → Auto-depart when a boarding vehicle leaves its park**.

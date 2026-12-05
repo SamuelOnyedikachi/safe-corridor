@@ -43,7 +43,7 @@ export async function opsScope(v: Viewer): Promise<OpsScope> {
   }
   return { all: false, tenantIds, incidentIds };
 }
-const canSeeOps = (s: OpsScope) => s.all || s.tenantIds.length > 0 || s.incidentIds.length > 0;
+export const canSeeOps = (s: OpsScope) => s.all || s.tenantIds.length > 0 || s.incidentIds.length > 0;
 
 /** Fleet and compliance lists: the same organisations the Reports page covers (null = every organisation). */
 export const fleetScope = (v: Viewer) => reportScope(v);
@@ -111,7 +111,7 @@ async function tripsDrill(v: Viewer, f: DrillFilters, paging: Paging): Promise<D
   const [{ n: total } = { n: 0 }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from trips t where ${where}`);
   const pg = fitPage(paging, n(total));
   const rows = await db.execute<Record<string, unknown>>(sql`
-    select t.id, t.code, t.status, t.scheduled_at, t.departed_at, t.delayed_until, te.name as operator, r.name as route, v.plate, t.tenant_id,
+    select t.id, t.code, t.status, t.kind, t.scheduled_at, t.departed_at, t.delayed_until, te.name as operator, r.name as route, v.plate, t.tenant_id,
       (select count(*)::int from passengers x where x.trip_id = t.id and x.boarding_status = 'boarded') as boarded,
       (select coalesce(sum(coalesce(x.fare_paid_kobo, t.fare_kobo, r.fare_kobo)), 0)::bigint from passengers x where x.trip_id = t.id and x.boarding_status in ('booked','boarded')) as revenue
     from trips t join tenants te on te.id = t.tenant_id join routes r on r.id = t.route_id join vehicles v on v.id = t.vehicle_id
@@ -123,7 +123,7 @@ async function tripsDrill(v: Viewer, f: DrillFilters, paging: Paging): Promise<D
     kind: "trips", title: "Trips", icon: "Activity", total: n(total), page: pg.page, chips, empty: "No trips match.",
     columns: ["Trip", "Operator", "Route", "Vehicle", "Scheduled", "Status", "Boarded", "Revenue"],
     rows: rows.map((r) => ({
-      id: String(r.id), href: runner(String(r.tenant_id)) ? `/park/trips/${r.id}` : `/trips/${r.id}/manifest`,
+      id: String(r.id), href: r.kind !== "private" && runner(String(r.tenant_id)) ? `/park/trips/${r.id}` : `/trips/${r.id}`,
       cells: [{ text: String(r.code), num: true }, { text: String(r.operator) }, { text: String(r.route) }, { text: String(r.plate), num: true }, { text: lagos(r.scheduled_at), num: true },
         { text: r.delayed_until && (r.status === "scheduled" || r.status === "boarding") ? "Delayed" : label(String(r.status)), tone: tone(String(r.status)) }, { text: String(n(r.boarded)), num: true }, { text: formatNaira(n(r.revenue)), num: true }],
     })),

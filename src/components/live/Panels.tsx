@@ -420,7 +420,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
       {open === "style" && (
         <Pop title="Map style" onClose={() => setOpen(null)}>
           <div className="grid grid-cols-3 gap-2">
-            {([["dark", "Night", "Our map"], ["light", "Day", "Our map"], ["osm", "OSM", "Public tiles"]] as const).map(([id, l, s]) => (
+            {([["dark", "Night", "CisTech Map"], ["light", "Day", "CisTech Map"], ["osm", "OSM", "Public tiles"]] as const).map(([id, l, s]) => (
               <button key={id} onClick={() => setStyle(id)} className={`rounded-xl p-2 text-left ring-1 ${style === id ? "bg-mint/15 ring-mint/50" : "bg-fg/5 ring-fg/10 hover:bg-fg/10"}`}>
                 <MapThumb kind={id} />
                 <span className="block text-xs font-semibold">{l}</span><span className="block text-[10px] text-snow/50">{s}</span>

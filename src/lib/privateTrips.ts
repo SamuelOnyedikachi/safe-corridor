@@ -26,7 +26,9 @@ import { computeLevel } from "./verification";
  */
 
 export const PRIVATE_TENANT_SLUG = "private-travellers";
-export const PRIVATE_OPERATOR_LABEL = "Private traveller";
+/** The Private trips group: shown like an operator in lists, filters, drill-downs, geofence scope and reports. */
+export const PRIVATE_OPERATOR_LABEL = "Private trips";
+export const PRIVATE_GROUP_NAME = PRIVATE_OPERATOR_LABEL;
 export const PRIVATE_PUBLIC_PLATE = "Private car";
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -39,8 +41,8 @@ export async function privateTenantId(): Promise<string> {
     const [still] = await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.id, tenantCache));
     if (still) return tenantCache;
   }
-  const [row] = await db.insert(schema.tenants).values({ slug: PRIVATE_TENANT_SLUG, name: "Private travellers", type: "fleet", controlRoom: "central" })
-    .onConflictDoUpdate({ target: schema.tenants.slug, set: { controlRoom: "central", status: "active" } }).returning({ id: schema.tenants.id });
+  const [row] = await db.insert(schema.tenants).values({ slug: PRIVATE_TENANT_SLUG, name: PRIVATE_GROUP_NAME, type: "fleet", groupKind: "private", controlRoom: "central" })
+    .onConflictDoUpdate({ target: schema.tenants.slug, set: { controlRoom: "central", status: "active", groupKind: "private" } }).returning({ id: schema.tenants.id });
   tenantCache = row.id;
   return row.id;
 }

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
-import { placeBadge, placeTab, type Edge, type Rect } from "@/lib/ai/copilotShared";
+import { placeLauncher, type Edge, type Rect } from "@/lib/ai/copilotShared";
 import { setCopilot, useCopilot } from "./store";
 
 const SIZE = 40;
@@ -41,7 +41,7 @@ export function CopilotLauncher() {
 
   const place = useCallback(() => {
     const vw = innerWidth, vh = innerHeight;
-    const obstacles: Rect[] = [];
+    const floating: Rect[] = [], content: Rect[] = [];
     const add = (el: HTMLElement, edgeOnly: boolean) => {
       if (el === me.current || me.current?.contains(el) || el.closest("[data-sc-launcher]") || el.closest("[data-testid=ai-overlay]")) return;
       const r = el.getBoundingClientRect();
@@ -49,15 +49,13 @@ export function CopilotLauncher() {
       if (edgeOnly && r.left > EDGE_BAND && r.right < vw - EDGE_BAND) return;
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || cs.display === "none" || cs.opacity === "0") return;
-      obstacles.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      (edgeOnly ? content : floating).push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
     };
     for (const el of document.querySelectorAll<HTMLElement>(AVOID)) add(el, false);
     for (const el of document.querySelectorAll<HTMLElement>(INTERACTIVE)) add(el, true);
     const inset = safeInsets();
-    const p = placeBadge(st.spot, SIZE, vw, vh, obstacles, inset);
-    if (p) { setPos({ x: p.x, y: p.y }); return; }
-    const t = placeTab(st.spot, TAB.w, TAB.h, vw, vh, obstacles, inset);
-    setPos(t ? { x: t.x, y: t.y, tab: t.edge } : null);
+    const p = placeLauncher(st.spot, SIZE, TAB, vw, vh, floating, content, inset);
+    setPos(p ? { x: p.x, y: p.y, tab: p.tab ? p.edge : undefined } : null);
   }, [st.spot]);
 
   useLayoutEffect(() => { place(); }, [place, path, st.open]);

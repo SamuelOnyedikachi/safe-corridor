@@ -54,6 +54,8 @@ interface ModelTrip {
   origin: string; destination: string; expectedMinutes: number; bufferM: number; lengthM: number; path: LngLat[];
   departedAt: number | null; arrivedAt: number | null; scheduledAt: number; offRouteM: number | null; speed: number | null; tripProgress: number;
   live: Pt[]; delayed: Pt[]; incident: "warn" | "alert" | null; priv: boolean;
+  /** Government trips group (convoys): only staff who may see it live get it on the map; never the public. */
+  gov: boolean;
 }
 interface Model {
   at: number; trips: ModelTrip[]; incidentTrips: Map<string, string>; corridors: (typeof schema.riskCorridors.$inferSelect)[]; road: (typeof schema.advisories.$inferSelect)[];
@@ -93,7 +95,7 @@ async function buildModel(now = new Date()): Promise<Model> {
   const delayMs = delayMin * 60_000;
   const recent = new Date(now.getTime() - delayMs - 30 * 60_000);
   const rows = await db.select({
-    t: schema.trips, plate: schema.vehicles.plate, kind: schema.vehicles.kind, model: schema.vehicles.model, operator: schema.tenants.name, r: schema.routes,
+    t: schema.trips, plate: schema.vehicles.plate, kind: schema.vehicles.kind, model: schema.vehicles.model, operator: schema.tenants.name, group: schema.tenants.groupKind, r: schema.routes,
   }).from(schema.trips)
     .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
@@ -111,14 +113,14 @@ async function buildModel(now = new Date()): Promise<Model> {
   const lengths = new Map<string, number>();
   const toPts = (path: LngLat[], pts: { at: Date; lat: number; lon: number }[] | undefined): Pt[] =>
     (pts ?? []).map((p) => ({ at: p.at.getTime(), lat: p.lat, lon: p.lon, progress: distanceToPath([p.lon, p.lat], path).progress }));
-  const trips: ModelTrip[] = rows.map(({ t, plate, kind, model, operator, r }) => {
+  const trips: ModelTrip[] = rows.map(({ t, plate, kind, model, operator, group, r }) => {
     const path = r.path as LngLat[];
     let len = lengths.get(r.id); if (len == null) { len = pathLengthM(path); lengths.set(r.id, len); }
     return {
       id: t.id, tenantId: t.tenantId, code: t.code, status: t.status, routeId: r.id, kind, model, plate, operator, origin: r.origin, destination: r.destination,
       expectedMinutes: r.expectedMinutes, bufferM: r.bufferM, lengthM: len, path, departedAt: t.departedAt?.getTime() ?? null, arrivedAt: t.arrivedAt?.getTime() ?? null,
       scheduledAt: t.scheduledAt.getTime(), offRouteM: t.offRouteM, speed: t.lastSpeedKph, tripProgress: t.progress ?? 0,
-      live: toPts(path, live.get(t.id)), delayed: toPts(path, delayed.get(t.id)), incident: incByTrip.get(t.id) ?? null, priv: t.kind === "private",
+      live: toPts(path, live.get(t.id)), delayed: toPts(path, delayed.get(t.id)), incident: incByTrip.get(t.id) ?? null, priv: t.kind === "private", gov: group === "government",
     };
   });
   const corridors = await db.select().from(schema.riskCorridors).where(eq(schema.riskCorridors.active, true));
@@ -217,7 +219,7 @@ function vehicleFor(t: ModelTrip, live: boolean, nowMs: number, delayMin: number
   return {
     id: t.id, mode: live ? "live" : "delayed", routeId: t.routeId, kind: t.kind, model: t.priv && !live ? null : t.model,
     plate: live ? t.plate : t.priv ? "Private car" : maskPlate(t.plate), code: live ? t.code : null, private: t.priv,
-    operator: t.priv ? "Private traveller" : t.operator,
+    operator: t.priv ? "Private trips" : t.operator,
     // Private trips: only town-level place names to the public (an LGA label could point at a home), never the traveller's own labels.
     origin: t.priv && !live ? nearestTown(t.path[0]).name : t.origin, destination: t.priv && !live ? nearestTown(t.path[t.path.length - 1]).name : t.destination, status, progress: Math.round(progress * 100000) / 100000, rate, ageSec: Math.round(ageSec),
     near: town.name, nearState: town.state, state, etaFrom, etaTo,
@@ -267,6 +269,7 @@ export async function mapFeed(v: Viewer | null): Promise<Feed> {
   let liveN = 0;
   for (const t of m.trips) {
     const live = canLive(t);
+    if (t.gov && !live) continue;
     if (live) liveN++;
     vehicles.push(vehicleFor(t, live, nowMs, m.delayMin));
     // Private trips run between LGA centres (never a home address); public labels are the nearest towns.
@@ -318,5 +321,5 @@ export async function findByCode(code: string) {
   const c = code.toUpperCase().replace(/[^A-Z0-9-]/g, "");
   const full = c.startsWith("SC-") ? c : `SC-${c}`;
   const m = await model();
-  return m.trips.find((t) => t.code === full)?.id ?? null;
+  return m.trips.find((t) => t.code === full && !t.gov)?.id ?? null;
 }

@@ -24,9 +24,9 @@ export default async function GeofencesPage({ searchParams }: { searchParams: Pr
         (select count(*)::int from zone_state s where s.zone_key = 'g:' || g.id::text and s.inside) as inside_now
       from geofences g left join tenants t on t.id = g.tenant_id left join routes r on r.id = g.applies_route_id left join tenants ot on ot.id = g.applies_tenant_id
       where ${zoneWhere(v, "g")} order by g.active desc, g.name`),
-    db.execute<{ id: string; name: string }>(sql`select id, name from tenants where type in ('company','fleet','park') and slug <> 'private-travellers' and ${inT("id")} order by name`),
+    db.execute<{ id: string; name: string }>(sql`select id, name from tenants where type in ('company','fleet','park') and ${inT("id")} order by (group_kind <> 'operator'), name`),
     db.execute<{ id: string; name: string; tenant_id: string }>(sql`select id, name, tenant_id from routes where active and ${inT("tenant_id")} order by name limit 2000`),
-    canManagePlatformZones(v) ? db.execute<{ id: string; name: string }>(sql`select id, name from tenants where type in ('company','fleet') and slug <> 'private-travellers' order by name`) : Promise.resolve([] as { id: string; name: string }[]),
+    canManagePlatformZones(v) ? db.execute<{ id: string; name: string }>(sql`select id, name from tenants where type in ('company','fleet') order by (group_kind <> 'operator'), name`) : Promise.resolve([] as { id: string; name: string }[]),
   ]);
   const list: Zone[] = zones.map((g) => ({
     id: String(g.id), name: String(g.name), kind: String(g.kind), action: String(g.action), shape: String(g.shape), ring: g.ring as LngLat[], centerLon: Number(g.center_lon), centerLat: Number(g.center_lat),

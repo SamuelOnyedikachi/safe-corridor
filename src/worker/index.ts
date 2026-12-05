@@ -14,7 +14,7 @@ import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { runAiTick } from "@/lib/ai/worker";
 import { runPrivateTrips } from "@/lib/privateTrips";
-import { pruneZoneState, runGeofenceTick } from "@/lib/geofence";
+import { escalateTravellerAlerts, pruneZoneState, runGeofenceTick } from "@/lib/geofence";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 let stopping = false;
@@ -37,6 +37,8 @@ async function tick() {
   const prox = await step("proximity", () => runProximityTick());
   const dwell = await step("geofences", () => runGeofenceTick());
   if (dwell) console.log(`[worker] geofence dwell alerts=${dwell}`);
+  const unacked = await step("traveller zone warnings", () => escalateTravellerAlerts());
+  if (unacked) console.log(`[worker] unacknowledged traveller zone warnings escalated=${unacked}`);
   if (Date.now() - lastZonePrune > 10 * 60_000) { lastZonePrune = Date.now(); await step("zone state prune", () => pruneZoneState()); }
   const missing = await step("missing passengers", () => runMissingPassengers());
   await step("holds", () => expireHolds());

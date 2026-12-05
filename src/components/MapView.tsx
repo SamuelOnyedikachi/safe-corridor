@@ -11,6 +11,8 @@ import { isLandmarkKind } from "@/lib/landmarkKinds";
 import { addLandmarkSymbolLayer } from "@/lib/map/landmarkSymbols";
 import { attachHoverSink, MAPVIEW_HOVER_LAYERS, registerHoverSource, resolveMapViewFeature, type HoverTip } from "@/lib/map/hover";
 import MapHoverCard from "@/components/map/MapHoverCard";
+import { CisAttributionControl } from "@/lib/client/mapAttribution";
+import { focusOn, persistMapView, readMapView } from "@/lib/client/mapView";
 
 export type LngLat = [number, number];
 export type VehicleState = "ok" | "warn" | "alert" | "stale";
@@ -86,8 +88,10 @@ function toGeo(d: MapData) {
 }
 
 export default function MapView({
-  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, onReady, noteTop = 12,
+  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, onReady, noteTop = 12, persistView = true,
 }: {
+  /** Start from (and keep) the tab's shared map view, so moving between map pages keeps the same place and zoom. */
+  persistView?: boolean;
   /** Distance of the map-provider note from the top (px), so it clears a page's own top strip. */
   noteTop?: number;
   /** Called after every style load (including the OSM fallback), so tools can (re)add their own layers. */
@@ -105,6 +109,7 @@ export default function MapView({
   const map = useRef<MlMap | null>(null);
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const dataRef = useRef(data); dataRef.current = data;
+  const fitRef = useRef(fitTo); fitRef.current = fitTo;
   const cbRef = useRef({ onVehicleClick, onMapClick, onReady }); cbRef.current = { onVehicleClick, onMapClick, onReady };
   const [provider, setProvider] = useState<"company" | "osm-public" | "google">("company");
   const [note, setNote] = useState<string | null>(null);
@@ -118,13 +123,20 @@ export default function MapView({
   useEffect(() => {
     if (!el.current) return;
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
+    // Start where the last map in this tab was (no flash of the default view); a page about one place moves from there.
+    const saved = persistView ? readMapView() : null;
+    const first = fitRef.current;
     const m = new maplibregl.Map({
-      container: el.current, style: styleUrl, center, zoom, attributionControl: { compact: true },
+      container: el.current, style: styleUrl, attributionControl: false,
+      ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { center, zoom }),
       dragRotate: false, pitchWithRotate: false, maxBounds: [[-1, 1.5], [18, 16]],
     });
     map.current = m;
+    if (!saved && first?.length) focusOn(m, first, { animate: false });
+    const detachView = persistView ? persistMapView(m) : () => {};
     const detachHover = attachHoverSink(m, setHoverTip);
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    m.addControl(new CisAttributionControl(), "bottom-right");
     const fallback = () => {
       if (fellBack) return; fellBack = true;
       setProvider("osm-public"); setNote("Map unreachable. Showing OpenStreetMap.");
@@ -174,7 +186,7 @@ export default function MapView({
     m.on("mousemove", "sc-vehicles", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id && m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], String(id)]); });
     m.on("mouseleave", "sc-vehicles", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("click", (e: MapMouseEvent) => cbRef.current.onMapClick?.([e.lngLat.lng, e.lngLat.lat]));
-    return () => { clearTimeout(timer); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
+    return () => { clearTimeout(timer); detachView(); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl, tone]);
 
@@ -202,9 +214,8 @@ export default function MapView({
 
   useEffect(() => {
     const m = map.current; if (!m || !fitTo || fitTo.length === 0) return;
-    if (fitTo.length === 1) { m.easeTo({ center: fitTo[0], zoom: 11, duration: 600 }); return; }
-    const b = new maplibregl.LngLatBounds(fitTo[0], fitTo[0]); fitTo.forEach((p) => b.extend(p));
-    m.fitBounds(b, { padding: 60, duration: 600, maxZoom: 12 });
+    // Only when the place is not already in view at a similar zoom (e.g. viewing Lagos, opening an Abia incident flies to Abia).
+    focusOn(m, fitTo);
   }, [fitTo]);
 
   // Google is a separate, staff-only view. Its content is never mixed into the MapLibre map (Google terms).
@@ -229,14 +240,12 @@ export default function MapView({
       <div ref={el} style={{ position: "absolute", inset: 0, visibility: provider === "google" ? "hidden" : "visible" }} />
       {provider !== "google" && <MapHoverCard tip={hoverTip} />}
       {provider === "google" && <div ref={gEl} style={{ position: "absolute", inset: 0 }} />}
-      {showToggle && (
+      {showToggle && config.googleKey && (
         <div data-sc-avoid="provider" className="sc-glass absolute left-3 bottom-3 z-10 flex items-center gap-1 rounded-lg p-1 text-xs font-semibold text-snow shadow ring-1 ring-fg/10">
-          <button onClick={() => setProvider((p) => (p === "google" ? "company" : p))} className={`rounded-md px-2 py-1 ${provider !== "google" ? "bg-safe text-white" : ""}`} title="Company map, OpenStreetMap data">
-            {provider === "osm-public" ? "OSM (fallback)" : "Our map"}
+          <button onClick={() => setProvider((p) => (p === "google" ? "company" : p))} className={`rounded-md px-2 py-1 ${provider !== "google" ? "bg-fg/10" : ""}`} title="CisTech Map, OpenStreetMap data">
+            {provider === "osm-public" ? "OSM (fallback)" : "CisTech Map"}
           </button>
-          {config.googleKey && (
-            <button onClick={() => setProvider("google")} className={`rounded-md px-2 py-1 ${provider === "google" ? "bg-safe text-white" : ""}`} title="Google satellite (staff)">Google</button>
-          )}
+          <button onClick={() => setProvider("google")} className={`rounded-md px-2 py-1 ${provider === "google" ? "bg-fg/10" : ""}`} title="Google satellite (staff)">Google</button>
         </div>
       )}
       {note && <div role="status" data-sc-avoid="note" style={{ top: noteTop }} className="absolute right-3 z-10 max-w-[min(420px,70%)] rounded-md bg-amber px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}

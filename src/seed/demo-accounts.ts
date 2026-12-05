@@ -46,11 +46,15 @@ export const DEMO_ACCOUNTS: Acc[] = [
   { short: "police", name: "Segun Ogunleye", tenant: "sc-demo-police", role: "agency_officer" },
   { short: "frsc", name: "Kelechi Uzor", tenant: "sc-demo-frsc", role: "agency_officer" },
   { short: "nema", name: "Zainab Abdullahi", tenant: "sc-demo-nema", role: "agency_officer" },
+  { short: "govadmin", name: "Bukola Adewale", tenant: "sc-demo-gov", role: "owner_admin" },
+  { short: "govdesk", name: "Abdullahi Sani", tenant: "sc-demo-gov", role: "control_operator" },
+  { short: "govdriver1", name: "Peter Okoro", tenant: "sc-demo-gov", role: "driver", phone: "2348030009601" },
+  { short: "govdriver2", name: "Musa Ibrahim", tenant: "sc-demo-gov", role: "driver", phone: "2348030009602" },
   { short: "passenger1", name: "Amaka Nnadi", passenger: true, phone: "2348030009101" },
   { short: "passenger2", name: "Oluwaseun Afolabi", passenger: true, phone: "2348030009102" },
 ];
 
-const TENANTS: { slug: string; name: string; type: "company" | "park" | "agency"; agencyKind?: string; controlRoom?: string; state?: string }[] = [
+const TENANTS: { slug: string; name: string; type: "company" | "park" | "agency" | "fleet"; groupKind?: string; agencyKind?: string; controlRoom?: string; state?: string }[] = [
   { slug: "sc-demo-lines", name: "Garden City Motors", type: "company", controlRoom: "own", state: "Rivers" },
   { slug: "sc-demo-shuttle", name: "Onitsha Express Shuttle", type: "company", controlRoom: "central", state: "Anambra" },
   { slug: "sc-demo-utako-authority", name: "Utako Park Authority", type: "park", state: "FCT" },
@@ -58,6 +62,8 @@ const TENANTS: { slug: string; name: string; type: "company" | "park" | "agency"
   { slug: "sc-demo-police", name: "Nigeria Police, FCT Command", type: "agency", agencyKind: "police" },
   { slug: "sc-demo-frsc", name: "FRSC Sector Command, Lokoja", type: "agency", agencyKind: "frsc" },
   { slug: "sc-demo-nema", name: "NEMA North Central Zonal Office", type: "agency", agencyKind: "nema" },
+  // Government trips group (fictional): convoys managed by its own convoy admin and desk.
+  { slug: "sc-demo-gov", name: "Government trips", type: "fleet", groupKind: "government", controlRoom: "own", state: "FCT" },
 ];
 
 /** Display names, plates and codes. Older versions of this script used the LEGACY values; they are adopted and renamed. */
@@ -69,7 +75,7 @@ export const DEMO_NAMES = {
   reportPlate: "ABJ-771-KY",
   riders: ["Amaka Nnadi", "Ifeanyi Ugwu", "Hadiza Lawal", "Bolaji Ojo", "Nkechi Eze", "Musa Garba"],
   shuttleRiders: ["Obinna Okeke", "Kemi Alade", "Uche Nwankwo", "Fatima Sani"],
-  licence: { driver1: "RIV-DL-48213", driver2: "RIV-DL-50927", driver3: "ANA-DL-31644" },
+  licence: { driver1: "RIV-DL-48213", driver2: "RIV-DL-50927", driver3: "ANA-DL-31644", govdriver1: "FCT-DL-22817", govdriver2: "FCT-DL-23904" },
 } as const;
 const LEGACY = {
   garrison: "Garrison Park (demo)", utako: "Utako Motor Park (demo)", route: "Garrison – Utako (demo)",
@@ -93,8 +99,8 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   const [platform] = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "platform"));
   const tid: Record<string, string> = { platform: platform.id };
   for (const t of TENANTS) {
-    const [row] = await db.insert(schema.tenants).values({ slug: t.slug, name: t.name, type: t.type, isDemo: true, agencyKind: t.agencyKind ?? null, coverageStates: [], controlRoom: t.controlRoom ?? "auto", state: t.state ?? null })
-      .onConflictDoUpdate({ target: schema.tenants.slug, set: { name: t.name, isDemo: true, agencyKind: t.agencyKind ?? null, status: "active", state: t.state ?? null } }).returning();
+    const [row] = await db.insert(schema.tenants).values({ slug: t.slug, name: t.name, type: t.type, groupKind: t.groupKind ?? "operator", isDemo: true, agencyKind: t.agencyKind ?? null, coverageStates: [], controlRoom: t.controlRoom ?? "auto", state: t.state ?? null })
+      .onConflictDoUpdate({ target: schema.tenants.slug, set: { name: t.name, type: t.type, groupKind: t.groupKind ?? "operator", isDemo: true, agencyKind: t.agencyKind ?? null, status: "active", state: t.state ?? null } }).returning();
     tid[t.slug] = row.id;
   }
 
@@ -164,7 +170,7 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
 
   // Driver records. PINs: from DEMO_CANCEL_PIN / DEMO_DURESS_PIN if set; otherwise random, set once on creation and printed once.
   const printed: string[] = [];
-  for (const [short, tenant] of [["driver1", "sc-demo-lines"], ["driver2", "sc-demo-lines"], ["driver3", "sc-demo-shuttle"]] as const) {
+  for (const [short, tenant] of [["driver1", "sc-demo-lines"], ["driver2", "sc-demo-lines"], ["driver3", "sc-demo-shuttle"], ["govdriver1", "sc-demo-gov"], ["govdriver2", "sc-demo-gov"]] as const) {
     const [hit] = await db.select().from(schema.drivers).where(eq(schema.drivers.userId, uid[short]));
     const envCancel = env.DEMO_CANCEL_PIN, envDuress = env.DEMO_DURESS_PIN;
     for (const p of [envCancel, envDuress]) if (p && !/^\d{4,6}$/.test(p)) throw new Error("DEMO_CANCEL_PIN / DEMO_DURESS_PIN must be 4–6 digits.");
@@ -222,7 +228,8 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   const p2 = "2348030009102";
   const [report] = await db.select({ id: schema.travelReports.id }).from(schema.travelReports).where(eq(schema.travelReports.phoneHash, hmac(p2, "phone")));
   if (report) await db.update(schema.travelReports).set({ nameEnc: encrypt("Oluwaseun Afolabi"), nokNameEnc: encrypt("Next of kin of Afolabi"), plate: DEMO_NAMES.reportPlate }).where(and(eq(schema.travelReports.id, report.id), inArray(schema.travelReports.plate, [LEGACY.reportPlate, DEMO_NAMES.reportPlate])));
-  if (!report) await db.insert(schema.travelReports).values({ phoneHash: hmac(p2, "phone"), nameEnc: encrypt("Oluwaseun Afolabi"), phoneEnc: encrypt(p2), nokNameEnc: encrypt("Next of kin of Afolabi"), nokPhoneEnc: encrypt("2348030009988"), plate: DEMO_NAMES.reportPlate, travelDate: new Date(now - 86_400_000).toISOString().slice(0, 10), seat: "5", notes: "Self-reported demo travel (park not on the platform)." });
+  if (report) await db.update(schema.travelReports).set({ notes: "Self-reported travel (park not on the platform)." }).where(eq(schema.travelReports.id, report.id));
+  if (!report) await db.insert(schema.travelReports).values({ phoneHash: hmac(p2, "phone"), nameEnc: encrypt("Oluwaseun Afolabi"), phoneEnc: encrypt(p2), nokNameEnc: encrypt("Next of kin of Afolabi"), nokPhoneEnc: encrypt("2348030009988"), plate: DEMO_NAMES.reportPlate, travelDate: new Date(now - 86_400_000).toISOString().slice(0, 10), seat: "5", notes: "Self-reported travel (park not on the platform)." });
 
   // Rows left by older live-map simulations ("DEMO …", "… (demo)") get plain names too (is_demo rows only).
   const { renameLegacySimulation } = await import("@/lib/demo");
@@ -235,6 +242,9 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   console.log(`[demo-accounts] ${DEMO_ACCOUNTS.length + 2} demo accounts ready (emails <name>.sc@${DEMO_DOMAIN}); password = DEMO_ACCOUNT_PASSWORD (not printed).`);
   console.log(`[demo-accounts] walkthrough trip ${trip1.code} is boarding at ${DEMO_NAMES.garrison} → ${DEMO_NAMES.utako}. On the road: ${trip2.code} (driver2) and ${trip3.code} (driver3, ~2.5 km behind).`);
   if (printed.length) console.log(`[demo-accounts] driver PINs (shown once; set DEMO_CANCEL_PIN and DEMO_DURESS_PIN to choose them):\n  ${printed.join("\n  ")}`);
+  const { seedDemoGov } = await import("./demo-gov");
+  const gov = await seedDemoGov(tid["sc-demo-gov"], { d1: uid.govdriver1, d2: uid.govdriver2, admin: uid.govadmin });
+  console.log(`[demo-accounts] government trips: convoy ${gov.moving} on the move Abuja → Lokoja (govadmin.sc, govdesk.sc, govdriver1.sc, govdriver2.sc); ${gov.planned} planned.`);
   const { seedDemoGeofences } = await import("./geofences");
   await seedDemoGeofences();
   return { tenants: tid, users: uid, trips: { boarding: trip1.id, onRoad: trip2.id, behind: trip3.id }, codes: { boarding: trip1.code, onRoad: trip2.code, behind: trip3.code } };

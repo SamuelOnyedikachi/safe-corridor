@@ -48,7 +48,7 @@ export async function PrivateTab({ phoneHash, paging }: { phoneHash: string; pag
         </Card>
         {path.length > 1 && (
           <div className="relative h-64 overflow-hidden rounded-2xl ring-1 ring-fg/10" data-testid="private-map">
-            <MapView config={mapClientConfig({ staff: false })} showToggle={false} fitTo={path}
+            <MapView config={mapClientConfig({ staff: false })} showToggle={false} persistView={false} fitTo={path}
               data={{ routes: [{ id: "r", path, highlight: true }], lines: trail.length > 1 ? [{ id: "trail", path: trail.map((p) => [p.lon, p.lat] as LngLat), color: "#3DDC97", width: 4 }] : [], points: pos ? [{ id: "me", lon: pos[0], lat: pos[1], label: "You", kind: "me" }] : [] }} />
           </div>
         )}

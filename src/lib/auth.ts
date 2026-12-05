@@ -60,11 +60,12 @@ export async function destroySession() {
 }
 
 export type Role = (typeof schema.roleEnum.enumValues)[number];
-export interface Membership { tenantId: string; tenantName: string; tenantType: string; role: Role }
+/** groupKind: operator | private | government (the organisation's operator-like group). */
+export interface Membership { tenantId: string; tenantName: string; tenantType: string; role: Role; groupKind?: string }
 export interface Viewer { user: User; isSuperAdmin: boolean; memberships: Membership[] }
 
 export async function viewerFor(u: User): Promise<Viewer> {
-  const rows = await db.select({ tenantId: schema.memberships.tenantId, role: schema.memberships.role, tenantName: schema.tenants.name, tenantType: schema.tenants.type })
+  const rows = await db.select({ tenantId: schema.memberships.tenantId, role: schema.memberships.role, tenantName: schema.tenants.name, tenantType: schema.tenants.type, groupKind: schema.tenants.groupKind })
     .from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
     .where(and(eq(schema.memberships.userId, u.id), eq(schema.tenants.status, "active")));
   return { user: u, isSuperAdmin: u.isSuperAdmin, memberships: rows };

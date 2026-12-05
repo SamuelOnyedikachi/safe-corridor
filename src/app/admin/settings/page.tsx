@@ -9,9 +9,11 @@ import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { AdminPage, Panel, Field, fmtWat, ROLE_LABEL } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { savePlatformSettings, saveCistechRead, saveVerification, setSimulation } from "../actions";
+import { savePlatformSettings, saveMapAttribution, saveCistechRead, saveVerification, setSimulation } from "../actions";
 import { simulationStatus } from "@/lib/demo";
 import { SimulationSwitch } from "./SimulationSwitch";
+import { AttributionEditor } from "./AttributionEditor";
+import { DEFAULT_ATTRIBUTION } from "@/lib/map/attribution";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Platform settings" };
@@ -58,6 +60,9 @@ export default async function SettingsPage() {
           <button className="btn btn-mint">Change mode</button>
         </ActionForm>
       </Panel>
+      <Panel title="Map attribution" info={{ text: "Shown bottom-right on every map. Links and simple formatting only; anything else is removed.", doc: "admin-settings#map-attribution" }}>
+        <AttributionEditor action={saveMapAttribution} current={over.has("mapAttribution") ? s.mapAttribution : ""} fallback={DEFAULT_ATTRIBUTION} />
+      </Panel>
       <Panel title="Passenger verification" info={{ text: "Off, optional or required per step. Required blocks adding the passenger or departing. A missing NIN never blocks unless you require it.", doc: "verification#steps" }}>
         <ActionForm action={saveVerification} className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -88,6 +93,7 @@ export default async function SettingsPage() {
             {check("geofencesEnabled", "Geofence zones (alarms and notices)")}
             {check("zoneWarnings", "Warn drivers entering advisory and risk zones")}
             {check("autoDepart", "Auto-depart when a boarding vehicle leaves its park")}
+            {check("privateGeofences", "Warn private travellers in no-go, restricted, advisory and risk zones")}
           </div>
           <p className="mt-2 text-xs text-snow/45">PostGIS {pg ? "on" : "off"} · TimescaleDB {ts ? "on" : "off"} · Redis {redisConfigured() ? "on" : "off"}</p>
         </Panel>

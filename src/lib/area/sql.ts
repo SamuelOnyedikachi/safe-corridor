@@ -12,6 +12,8 @@ export function areaCond(a: Area, lon: SQL, lat: SQL): SQL {
   const [x0, y0, x1, y1] = a.bbox;
   const box = sql`(${lon} between ${x0} and ${x1} and ${lat} between ${y0} and ${y1})`;
   const i = a.input;
+  // A union of shapes: each part keeps its own exact test (circles stay circles).
+  if (i.kind === "multi") return sql`(${box} and (${sql.join((a.parts ?? []).map((x) => areaCond(x, lon, lat)), sql` or `)}))`;
   if (i.kind === "circle") {
     const [cx, cy] = i.center;
     const d = sql`(2 * 6371008.8 * asin(least(1, sqrt(power(sin(radians(${lat} - ${cy}) / 2), 2) + cos(radians(${cy})) * cos(radians(${lat})) * power(sin(radians(${lon} - ${cx}) / 2), 2)))))`;

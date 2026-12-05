@@ -130,6 +130,7 @@ function systemPrompt(v: Viewer, allowed: { href: string; label: string }[], too
     ...(area ? [
       `AREA MODE: this chat is about one map area: ${area.label} (${area.size}). Every query_metrics call is limited to that area automatically; do not add a region filter for it. Questions like "here", "in this area" or "inside" mean this area.`,
       "The <area> block has the counts already computed for this area; quote them directly when they answer the question (reply only, no tool call). Use query_metrics for anything else (rankings, breakdowns, periods).",
+      "Zone events (vehicles entering, leaving or staying in geofences, advisories, risk zones and parks, with the outcome: alarm, warning, notified…) recorded inside the area are counted with query_metrics entity zone_events (group by geofence, kind, outcome, operator or day).",
     ] : []),
     'For questions about the app, answer {"reply": "1–3 short sentences", "links": [{"href": "/path#anchor", "label": "…"}]} using the site knowledge given. Answer with one JSON object only.',
   ].filter(Boolean).join("\n");

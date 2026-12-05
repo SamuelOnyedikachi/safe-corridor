@@ -14,9 +14,11 @@ import { ninProviderConfigured } from "@/lib/verification";
 import { switchSimulation } from "@/lib/demo";
 import { invalidateFeed } from "@/lib/liveMap";
 import type { ActionResult } from "@/components/admin/ActionForm";
+import { ATTRIBUTION_MAX, sanitizeAttribution } from "@/lib/map/attribution";
 
 const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
-const TYPES = ["company", "park", "fleet", "agency"] as const;
+/** "government" creates a Government trips group: a fleet organisation with its own staff, vehicles, trips and convoys. */
+const TYPES = ["company", "park", "fleet", "agency", "government"] as const;
 
 async function viewer(): Promise<Viewer> {
   const v = await getActiveViewer();
@@ -49,8 +51,9 @@ export async function createOrg(_: ActionResult, fd: FormData): Promise<ActionRe
   let slug = slugify(p.data.name);
   const clash = await db.select({ s: schema.tenants.slug }).from(schema.tenants).where(sql`${schema.tenants.slug} like ${slug + "%"}`);
   if (clash.some((c) => c.s === slug)) slug = `${slug}-${clash.length + 1}`;
-  const [t] = await db.insert(schema.tenants).values({ name: p.data.name, slug, type: p.data.type, state: p.data.state || null, phone: ph.value, controlRoom: p.data.type === "agency" ? "auto" : p.data.controlRoom ?? "auto" }).returning();
-  await audit(v.user.id, "org_create", "tenant", t.id, `${t.type}: ${t.name}`, await clientIp());
+  const gov = p.data.type === "government";
+  const [t] = await db.insert(schema.tenants).values({ name: p.data.name, slug, type: p.data.type === "government" ? "fleet" : p.data.type, groupKind: gov ? "government" : "operator", state: p.data.state || null, phone: ph.value, controlRoom: p.data.type === "agency" ? "auto" : p.data.controlRoom ?? (gov ? "own" : "auto") }).returning();
+  await audit(v.user.id, "org_create", "tenant", t.id, `${gov ? "government" : t.type}: ${t.name}`, await clientIp());
   revalidatePath("/admin/orgs");
   return { ok: `${t.name} created.` };
 }
@@ -260,6 +263,20 @@ export async function savePlatformSettings(_: ActionResult, fd: FormData): Promi
   return { ok: "Saved." };
 }
 
+/** Map attribution (bottom-right on every map): sanitised HTML, its own form. Blank or "reset" restores the default. */
+export async function saveMapAttribution(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change the map attribution.");
+  const raw = fd.get("reset") === "1" ? "" : String(fd.get("mapAttribution") ?? "").trim();
+  if (raw.length > ATTRIBUTION_MAX) return fail(`Keep the attribution under ${ATTRIBUTION_MAX} characters.`);
+  const clean = raw ? sanitizeAttribution(raw) : "";
+  if (raw && !clean.replace(/<[^>]*>/g, "").trim()) return fail("Nothing would be shown. Add some text or links, or reset to the default.");
+  await saveSettings({ mapAttribution: clean || null }, v.user.id);
+  await audit(v.user.id, "map_attribution_update", "platform_settings", "mapAttribution", clean ? clean.slice(0, 500) : "reset to default", await clientIp());
+  revalidatePath("/admin/settings");
+  return { ok: clean ? (clean === raw ? "Saved. Maps pick it up on the next page load." : "Saved. Unsafe tags or attributes were removed.") : "Reset to the default attribution." };
+}
+
 /** CisTech manifest read (always | incident_only). Its own form so the change is audited on its own with a reason. */
 export async function saveCistechRead(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const v = await viewer();
@@ -302,7 +319,7 @@ export async function setDemoAccounts(_: ActionResult, fd: FormData): Promise<Ac
   if (!on) for (const r of rows) await revokeSessions(r.id);
   await audit(v.user.id, on ? "demo_accounts_enable" : "demo_accounts_disable", "user", null, `${rows.length} accounts`, await clientIp());
   revalidatePath("/admin/staff");
-  return { ok: `${rows.length} demo account(s) ${on ? "enabled" : "disabled and signed out"}.` };
+  return { ok: `${rows.length} sample account(s) ${on ? "enabled" : "disabled and signed out"}.` };
 }
 
 export async function saveAgencyProfile(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {

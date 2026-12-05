@@ -19,6 +19,8 @@ import { Pagination } from "@/components/ui/Pagination";
 import { useClientPaging } from "@/lib/client/pageSize";
 import { pageSlice } from "@/lib/paging";
 import { ControlDrill, CARD_META, type CardKey } from "./ControlDrill";
+import { MapLegend } from "@/components/map/MapLegend";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
 const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" }, { id: "legend", title: "Map legend", icon: "layers" }] as const;
@@ -26,6 +28,7 @@ const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" },
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
 
+const SIDEBAR_KEY = "sc.control.sidebar";
 const STATE_DOT: Record<string, string> = { ok: "bg-safe", warn: "bg-amber", alert: "bg-alert", stale: "bg-mute" };
 const ago = (iso: string | null, now: number) => {
   if (!iso) return "no signal yet";
@@ -56,6 +59,15 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
+  // Sidebar collapse (chevron), remembered in this browser; the map is resized after the width change.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { try { setCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1"); } catch { /* storage off */ } }, []);
+  const toggleSidebar = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem(SIDEBAR_KEY, n ? "1" : "0"); } catch { /* storage off */ } return n; });
+  useEffect(() => {
+    if (!map) return;
+    let n = 0; const id = requestAnimationFrame(function tick() { map.resize(); if (++n < 3) requestAnimationFrame(tick); });
+    return () => cancelAnimationFrame(id);
+  }, [collapsed, map]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -96,11 +108,23 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside id="live-trips" data-k="Live trips and alarms" className="flex max-h-[42vh] w-full shrink-0 flex-col border-b border-line bg-panel text-snow md:max-h-none md:w-[360px] md:border-b-0 md:border-r">
+      {collapsed && (
+        <aside id="live-trips" data-k="Live trips and alarms" data-collapsed="1" data-testid="control-sidebar" className="flex w-full shrink-0 items-center gap-2 border-b border-line bg-panel px-3 py-2 text-snow md:w-11 md:flex-col md:items-center md:border-b-0 md:border-r md:px-0 md:py-3">
+          <button onClick={toggleSidebar} className="grid h-8 w-8 place-items-center rounded-lg text-snow/70 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Show the trips and alerts list" aria-label="Expand sidebar" aria-expanded={false} data-testid="sidebar-toggle"><ChevronRight className="h-4 w-4" /></button>
+          <span className={`h-2 w-2 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} title={conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"} />
+          {snap.incidents.length > 0 && <button onClick={() => { setTab("alerts"); toggleSidebar(); }} className="rounded-full bg-alert px-1.5 text-xs font-semibold" title={`${snap.incidents.length} active alerts`}>{snap.incidents.length}</button>}
+          <span className="text-xs text-snow/50 md:mt-1" title={`${snap.trips.length} trips`}>{snap.trips.length}</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-snow/50 md:hidden">{roomLabel}</span>
+        </aside>
+      )}
+      <aside id={collapsed ? undefined : "live-trips"} hidden={collapsed} data-k="Live trips and alarms" data-testid={collapsed ? undefined : "control-sidebar"} className={`${collapsed ? "!hidden" : "flex"} max-h-[42vh] w-full shrink-0 flex-col border-b border-line bg-panel text-snow md:max-h-none md:w-[360px] md:border-b-0 md:border-r`}>
         <div className="border-b border-line p-3">
-          <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
-            <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"}</span>
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 truncate font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"}</span>
+              <button onClick={toggleSidebar} className="grid h-6 w-6 place-items-center rounded-md text-snow/60 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Hide the list (more map)" aria-label="Collapse sidebar" aria-expanded data-testid="sidebar-toggle"><ChevronLeft className="h-3.5 w-3.5" /></button>
+            </span>
           </div>
           <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trip, plate, town  ( / )" className="dark-field" />
           <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
@@ -126,7 +150,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
                       {z.geofenceId ? <Link href={`/admin/geofences/${z.geofenceId}`} className="hover:underline">{z.zone}</Link> : z.zone}
                     </span>
                     {z.incidentId ? <Link href={`/incidents/${z.incidentId}`} className="text-alert hover:underline">alarm</Link>
-                      : z.tripId ? <button onClick={() => { setSel(z.tripId!); setTab("trips"); }} className={z.outcome === "not_released" ? "text-alert" : z.outcome === "warned" ? "text-amber" : "text-snow/55"}>{z.outcome === "notified" ? "notified" : z.outcome === "warned" ? "driver warned" : z.outcome === "departed" ? "auto-departed" : z.outcome === "not_released" ? "not released" : z.outcome}</button> : null}
+                      : z.tripId ? <button onClick={() => { setSel(z.tripId!); setTab("trips"); }} className={z.outcome === "not_released" ? "text-alert" : z.outcome === "warned" ? "text-amber" : "text-snow/55"}>{z.outcome === "notified" ? "notified" : z.outcome === "warned" ? (z.private ? "traveller warned" : "driver warned") : z.outcome === "acknowledged" ? "acknowledged" : z.outcome === "departed" ? "auto-departed" : z.outcome === "not_released" ? "not released" : z.outcome}</button> : null}
                   </li>
                 ))}
               </ul>
@@ -206,12 +230,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             onShowAdvisory={(a) => { const pts = shapePoints(a.shapes); if (pts.length) setFit(pts); }} />
         )}
         {widgets.ready && !widgets.closed.includes("legend") && (
-          <div data-sc-avoid="legend" data-sc-widget className="sc-fade absolute bottom-14 left-3 z-10 hidden rounded-xl bg-night/90 px-3 py-2 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block" data-testid="control-legend">
-            <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b><button onClick={() => widgets.close("legend")} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button></div>
-            {Object.entries(CONTROL_STATES).map(([k, l]) => <div key={k} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${STATE_DOT[k]}`} />{l}</div>)}
-            <div className="mt-1 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-alert ring-2 ring-alert/30" />Incident</div>
-            <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-snow/70" />{prefs.markers === "realistic" ? "Park (building icon)" : "Park"}</div>
-          </div>
+          <MapLegend testId="control-legend" onClose={() => widgets.close("legend")}
+            items={Object.entries(CONTROL_STATES).map(([k, l]) => ({ key: k, label: l, swatch: STATE_DOT[k] }))}
+            extra={[{ key: "incident", label: "Incident", swatch: "bg-alert ring-2 ring-alert/30" }, { key: "park", label: prefs.markers === "realistic" ? "Park (building icon)" : "Park", swatch: "bg-snow/70" }]} />
         )}
         <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
           kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} className="!bottom-4" />
@@ -234,7 +255,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             {aiX.eta[selected.id] && <p className="mt-2 text-xs text-snow/70" data-ai="eta"><span className="ai-pill mr-1">AI</span>Predicted arrival <b className="text-snow">{lagos(aiX.eta[selected.id]!.at)}</b> WAT (likely {lagos(aiX.eta[selected.id]!.from)}–{lagos(aiX.eta[selected.id]!.to)}, from {aiX.eta[selected.id]!.basis}). </p>}
             {moveBy.get(selected.id) && <div className="mt-2 rounded-lg bg-amber/10 p-2 text-xs text-amber ring-1 ring-amber/30" data-ai="movement"><b>Unusual movement (advisory)</b><p className="mt-0.5 text-snow/75">{moveBy.get(selected.id)!.explanation}</p></div>}
             <div className="mt-4 flex gap-2">
-              <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>
+              <Link href={`/trips/${selected.id}`} className="btn btn-ghost flex-1 text-xs">Trip</Link>
+              {!selected.private && <Link href={`/trips/${selected.id}/manifest`} className="btn btn-ghost flex-1 text-xs">Manifest (audited)</Link>}
               {snap.incidents.find((i) => i.tripId === selected.id) && <Link href={`/incidents/${snap.incidents.find((i) => i.tripId === selected.id)!.id}`} className="btn btn-alert flex-1 text-xs">Open alert</Link>}
             </div>
             <details className="mt-3"><summary className="cursor-pointer text-xs text-snow/60">Message the driver</summary><div className="mt-2"><MessageCompose tenantId={selected.tenantId} tripId={selected.id} routeId={selected.routeId} drivers={(snap.drivers ?? []).filter((d) => d.tenantId === selected.tenantId)} defaultScope={selected.driverUserId ? "driver" : "route"} /></div></details>

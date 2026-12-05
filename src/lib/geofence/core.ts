@@ -201,3 +201,24 @@ export function zoneWarningText(z: { type: "advisory" | "corridor" | "geofence";
   const what = z.type === "corridor" ? "a risk zone" : z.type === "geofence" ? (z.kindLabel ? `a ${z.kindLabel.toLowerCase()}` : "a restricted zone") : `an advisory area${z.kindLabel ? ` (${z.kindLabel.toLowerCase()})` : ""}`;
   return `Safe Corridor ALERT: you have entered ${what}: ${z.name}. Drive with care, keep doors locked, do not stop for strangers, and follow control room advice. Tap Acknowledge.`;
 }
+
+/* ---------------- private trips ---------------- */
+/** Zone kinds that warn a private traveller (custom and watch zones are operator tools and do not apply to private cars). */
+export const PRIVATE_ZONE_KINDS = ["no_go", "restricted"] as const;
+/** An unacknowledged traveller warning goes to the control room after this long. */
+export const PRIVATE_ACK_MS = 3 * 60_000;
+/**
+ * What a geofence event on a private trip does: `warn` = banner with Acknowledge in the passenger app; `alarm` = the control
+ * room gets a geofence alarm straight away (no-go zones only). Restricted zones only warn; the room hears about them if the
+ * warning is not acknowledged in time.
+ */
+export function privateZoneDecision(kind: string, outcome: ZoneOutcome, ev: ZoneEventType): { warn: boolean; alarm: boolean } {
+  if (outcome !== "alarm" || !(PRIVATE_ZONE_KINDS as readonly string[]).includes(kind)) return { warn: false, alarm: false };
+  if (ev === "enter") return { warn: true, alarm: kind === "no_go" };
+  if (ev === "dwell") return { warn: false, alarm: kind === "no_go" };
+  return { warn: false, alarm: false };
+}
+export function travellerWarningText(z: { type: "advisory" | "corridor" | "geofence"; name: string; kindLabel?: string | null }) {
+  const what = z.type === "corridor" ? "a risk zone" : z.type === "geofence" ? (z.kindLabel ? `a ${z.kindLabel.toLowerCase()}` : "a restricted zone") : `an advisory area${z.kindLabel ? ` (${z.kindLabel.toLowerCase()})` : ""}`;
+  return `You have entered ${what}: ${z.name}. Stay alert, keep doors locked and do not stop for strangers. Tap Acknowledge so we know you have seen this; if you do not, the 24/7 control room will check on you.`;
+}

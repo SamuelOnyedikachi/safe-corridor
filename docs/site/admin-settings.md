@@ -19,6 +19,9 @@ Choose which roles get the vertical drawing toolbar on the live map. It is off f
 ## Alarm timers {#ack-timers}
 The platform default acknowledgement timer and the escalation ladder. Operators can set their own timer on their organisation page. After step 2, reminders repeat until someone acknowledges.
 
+## Map attribution {#map-attribution}
+The credit line at the bottom right of every map. By default it reads **CisTech Map** (linking to maps.collab.name.ng) followed by the OpenFreeMap, OpenMapTiles and OpenStreetMap credits. You can edit it as HTML: links (`a` with an http, https or mailto `href`, `title`, and `target` of `_blank` or `_self`), `b`, `strong`, `i`, `em`, `span` (with `title`), `small` and line breaks are kept; scripts, styles, images, event handlers and any other tag or attribute are removed. Links that open a new tab get `rel="noopener noreferrer"`. Leave it blank or press **Reset to default** to go back to the default. Maps pick up a change on the next page load. Keep the OpenStreetMap credit: the map data licence requires it.
+
 ## Proximity alerts {#proximity}
 Switches and limits for alerts to nearby drivers; see [Incidents](/docs/incidents#proximity-alerts).
 

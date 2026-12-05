@@ -27,13 +27,16 @@ import { landmarksWhere, nearestLandmarksTo } from "@/lib/landmarkSearch";
 import { haversineM, type LngLat } from "@/lib/geo";
 import type { Trigger } from "@/lib/rules";
 import { areaCond } from "./sql";
-import { areaDescription, pointInArea, type Area } from "./geometry";
+import { canSeeZoneHistory, zoneEventWhere } from "@/lib/geofence/access";
+import { EVENT_LABEL, OUTCOME_LABEL, OUTCOME_TONE } from "@/lib/geofence/history";
+import { drillHref } from "@/lib/drill";
+import { areaDescription, pointInArea, type Area, type AreaInput } from "./geometry";
 
 export type Tone = "ok" | "warn" | "alert" | "muted" | "info";
-export interface AreaItem { type: "trip" | "incident" | "park" | "landmark" | "advisory" | "private" | "ambulance" | "driver" | "passenger" | "alert" | "departure"; id: string; title: string; sub?: string; badge?: { label: string; tone: Tone }; at?: LngLat | null; href?: string | null; tripId?: string | null; distanceM?: number | null; lmKind?: string }
+export interface AreaItem { type: "trip" | "incident" | "park" | "landmark" | "advisory" | "private" | "ambulance" | "driver" | "passenger" | "alert" | "departure" | "zone"; id: string; title: string; sub?: string; badge?: { label: string; tone: Tone }; at?: LngLat | null; href?: string | null; tripId?: string | null; distanceM?: number | null; lmKind?: string }
 export interface AreaSection { id: string; title: string; icon: string; total: number; items: AreaItem[]; by?: { label: string; n: number }[]; note?: string }
 export interface AreaStat { key: string; label: string; value: number; sub?: string; section: string; tone?: Tone }
-export interface AreaResult { area: { label: string; size: string; center: LngLat; kind: string; description: string }; at: string; stats: AreaStat[]; sections: AreaSection[]; help: AreaItem[]; summary: string; hidden: string[] }
+export interface AreaResult { area: { label: string; size: string; center: LngLat; kind: string; description: string; input: AreaInput }; at: string; stats: AreaStat[]; sections: AreaSection[]; help: AreaItem[]; summary: string; hidden: string[] }
 
 const OPS_ROLES = ["owner_admin", "control_operator", "park_clerk"] as const;
 const list = (xs: string[]) => sql.join(xs.map((x) => sql`${x}::uuid`), sql`, `);
@@ -247,6 +250,22 @@ export async function queryArea(v: Viewer, area: Area, opts: { ip?: string | nul
     if (h) help.push({ type: "landmark", id: h.id, title: h.name, sub: `${h.kindLabel} · ${h.distanceM != null ? (h.distanceM < 1000 ? `${h.distanceM} m` : `${(h.distanceM / 1000).toFixed(1)} km`) : ""} from the centre`, at: h.at, distanceM: h.distanceM, lmKind: h.kind });
   }
 
+  /* ---- Zone events (geofence, advisory, risk zone and park crossings) recorded inside the area, last 24 hours ---- */
+  let zoneTotal = 0;
+  if (canSeeZoneHistory(v)) {
+    const zw = sql`e.at > now() - interval '24 hours' and e.lat is not null and ${zoneEventWhere(v, "e")} and ${areaCond(area, sql`e.lon`, sql`e.lat`)}`;
+    const [{ n: zn } = { n: 0 }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from zone_events e where ${zw}`);
+    zoneTotal = Number(zn);
+    const zr = [...await db.execute<{ id: string; at: string; event: string; zone_name: string; outcome: string; lon: number; lat: number; plate: string; trip_id: string | null }>(sql`
+      select e.id::text, e.at, e.event, e.zone_name, e.outcome, e.lon, e.lat, vh.plate, e.trip_id::text from zone_events e join vehicles vh on vh.id = e.vehicle_id
+      where ${zw} order by e.at desc limit 60`)];
+    const zTone: Record<string, Tone> = { bad: "alert", warn: "warn", ok: "ok", info: "info", mute: "muted" };
+    sections.push({
+      id: "zones", title: "Zone events, 24 h", icon: "shield", total: zoneTotal, by: groupBy(zr, (z) => OUTCOME_LABEL[z.outcome] ?? z.outcome),
+      items: zr.map((z) => ({ type: "zone" as const, id: `ze:${z.id}`, tripId: z.trip_id, title: `${EVENT_LABEL[z.event] ?? z.event} · ${z.zone_name}`, sub: `${fmtTime(z.at)} · ${z.plate}`, badge: { label: OUTCOME_LABEL[z.outcome] ?? z.outcome, tone: zTone[OUTCOME_TONE[z.outcome] ?? "mute"] ?? "muted" }, at: [z.lon, z.lat] as LngLat, href: z.trip_id ? drillHref("zone_events", { trip: z.trip_id }) : drillHref("zone_events") })),
+    });
+  } else hidden.push("zone events");
+
   /* ---- Headline numbers ---- */
   const sec = (id: string) => sections.find((s) => s.id === id);
   const onRoad = trips.filter((t) => t.status === "departed").length, boarding = trips.length - onRoad;
@@ -260,6 +279,7 @@ export async function queryArea(v: Viewer, area: Area, opts: { ip?: string | nul
   if (sec("private")) stats.push({ key: "private", label: "Private trips", value: sec("private")!.total, section: "private" });
   if (sec("ambulances")) stats.push({ key: "ambulances", label: "Ambulances", value: sec("ambulances")!.total, sub: `${sec("ambulances")!.by?.[0]?.n ?? 0} available`, section: "ambulances" });
   stats.push({ key: "advisories", label: "Advisories", value: advs.length, section: "advisories" });
+  if (sec("zones")) stats.push({ key: "zones", label: "Zone events, 24 h", value: zoneTotal, sub: sec("zones")!.by?.slice(0, 2).map((b) => `${b.n} ${b.label.toLowerCase()}`).join(" · ") || undefined, section: "zones", tone: sec("zones")!.items.some((i) => i.badge?.tone === "alert") ? "alert" : undefined });
   stats.push({ key: "landmarks", label: "Landmarks", value: lm.total, sub: (["police", "hospital", "health"] as const).map((k) => lm.byKind[k] ? `${lm.byKind[k]} ${k === "health" ? "health centres" : k === "police" ? "police" : "hospitals"}` : "").filter(Boolean).join(" · ") || undefined, section: "landmarks" });
 
   const ops = groupBy(trips, (t) => t.operator).slice(0, 3).map((g) => `${g.label} ${g.n}`).join(", ");
@@ -271,7 +291,7 @@ export async function queryArea(v: Viewer, area: Area, opts: { ip?: string | nul
     help.length ? `Nearest help: ${help.map((h) => `${h.title} (${h.sub})`).join("; ")}.` : "",
     hidden.length ? `Not visible to this account: ${hidden.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
-  return { area: { label: area.label, size: area.size, center: area.center, kind: area.input.kind, description: areaDescription(area) }, at: new Date().toISOString(), stats, sections, help, summary, hidden };
+  return { area: { label: area.label, size: area.size, center: area.center, kind: area.input.kind, description: areaDescription(area), input: area.input }, at: new Date().toISOString(), stats, sections, help, summary, hidden };
 }
 
 /** Distance helper for clients that sort by the area centre. */

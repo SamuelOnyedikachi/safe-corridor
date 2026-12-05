@@ -91,7 +91,7 @@ export async function liveSnapshot(v: Viewer) {
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? "Private traveller" : tenant, private: t.kind === "private", tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
+        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),
@@ -115,12 +115,12 @@ export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;
 async function recentZoneActivity(v: Viewer) {
   try {
     const { zoneEventWhere } = await import("./geofence/access");
-    const rows = await db.execute<{ id: string; zone_name: string; zone_kind: string | null; zone_type: string; event: string; outcome: string; at: Date | string; trip_id: string | null; geofence_id: string | null; incident_id: string | null; plate: string }>(sql`
-      select e.id, e.zone_name, e.zone_kind, e.zone_type, e.event, e.outcome, e.at, e.trip_id, e.geofence_id, e.incident_id, vh.plate
-      from zone_events e join vehicles vh on vh.id = e.vehicle_id
-      where e.at > now() - interval '6 hours' and e.outcome in ('alarm', 'notified', 'warned', 'not_released', 'departed') and ${zoneEventWhere(v, "e")}
+    const rows = await db.execute<{ id: string; zone_name: string; zone_kind: string | null; zone_type: string; event: string; outcome: string; at: Date | string; trip_id: string | null; geofence_id: string | null; incident_id: string | null; plate: string; private: boolean | null }>(sql`
+      select e.id, e.zone_name, e.zone_kind, e.zone_type, e.event, e.outcome, e.at, e.trip_id, e.geofence_id, e.incident_id, vh.plate, (tr.kind = 'private') as private
+      from zone_events e join vehicles vh on vh.id = e.vehicle_id left join trips tr on tr.id = e.trip_id
+      where e.at > now() - interval '6 hours' and e.outcome in ('alarm', 'notified', 'warned', 'not_released', 'departed', 'unacknowledged') and ${zoneEventWhere(v, "e")}
       order by e.at desc limit 12`);
-    return rows.map((r) => ({ id: r.id, zone: r.zone_name, kind: r.zone_kind, type: r.zone_type, event: r.event, outcome: r.outcome, at: new Date(r.at).toISOString(), tripId: r.trip_id, geofenceId: r.geofence_id, incidentId: r.incident_id, plate: r.plate }));
+    return rows.map((r) => ({ id: r.id, zone: r.zone_name, kind: r.zone_kind, type: r.zone_type, event: r.event, outcome: r.outcome, at: new Date(r.at).toISOString(), tripId: r.trip_id, geofenceId: r.geofence_id, incidentId: r.incident_id, plate: r.plate, private: !!r.private }));
   } catch { return []; }
 }
 

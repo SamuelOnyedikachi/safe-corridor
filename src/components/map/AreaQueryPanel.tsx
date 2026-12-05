@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { Map as MlMap, GeoJSONSource, LngLatBoundsLike } from "maplibre-gl";
 import { Ambulance, ArrowUpRight, Bell, Bus, CarFront, ChevronLeft, ChevronRight, Clock, Crosshair, Landmark, LayoutGrid, List, LocateFixed, MapPin, MessageSquareText, RefreshCw, Send, Shield, Siren, Sparkles, UserRound, Users } from "lucide-react";
-import type { AreaInput } from "@/lib/area/geometry";
+import { areaFeatures, normalizeArea, type AreaInput } from "@/lib/area/geometry";
+import { OVERLAY_LABEL, type OverlayRef, type OverlayType } from "@/lib/area/overlayShapes";
 import { readAreaQueryView } from "@/lib/area/view";
 import type { AreaItem, AreaResult, AreaSection, Tone } from "@/lib/area/query";
 import type { CopilotMessage } from "@/db/schema";
@@ -15,10 +16,13 @@ import { addLandmarkSymbolLayer, landmarkFeatureProps, landmarkSymbolLayerIds } 
 import { addHighlightLayer, fadeInHighlight, hostVehicleId, needsQueryMarker } from "@/lib/map/highlight";
 import { QUERY_HOVER_LAYERS, registerHoverSource, resolveQueryFeature } from "@/lib/map/hover";
 
-export type QueryCandidate = { id: string; label: string; input: AreaInput };
+/** A drawn shape (input), or a map overlay (geofence, advisory, risk zone, park, corridor, district…) whose real geometry the server loads. */
+export type QueryCandidate = { id: string; label: string; input?: AreaInput; overlay?: OverlayRef };
+type OverlayHit = { type: OverlayType; id: string; label: string; sub?: string };
+export const overlayCandidate = (h: { type: OverlayType; id: string; label?: string }): QueryCandidate => ({ id: `ov:${h.type}:${h.id}`, label: h.label ?? OVERLAY_LABEL[h.type], overlay: { type: h.type, id: h.id } });
 const ICON: Record<string, ComponentType<{ className?: string }>> = { bus: Bus, user: UserRound, users: Users, alert: Siren, bell: Bell, car: CarFront, ambulance: Ambulance, park: MapPin, clock: Clock, shield: Shield, pin: Landmark };
 const TONE: Record<Tone, string> = { ok: "bg-mint/15 text-mint", warn: "bg-amber/15 text-amber", alert: "bg-alert/15 text-alert", muted: "bg-fg/10 text-snow/55", info: "bg-sky-400/15 text-sky-300" };
-const TYPE_COLOR: Record<string, string> = { trip: "#3DDC97", driver: "#3DDC97", passenger: "#A78BFA", incident: "#FF5A5F", alert: "#F59E3B", private: "#4EA8FF", ambulance: "#F472B6", park: "#C9D4E3", departure: "#C9D4E3", advisory: "#F5B841", landmark: "#94A3B8" };
+const TYPE_COLOR: Record<string, string> = { zone: "#F59E3B", trip: "#3DDC97", driver: "#3DDC97", passenger: "#A78BFA", incident: "#FF5A5F", alert: "#F59E3B", private: "#4EA8FF", ambulance: "#F472B6", park: "#C9D4E3", departure: "#C9D4E3", advisory: "#F5B841", landmark: "#94A3B8" };
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 type View = { kind: "overview" } | { kind: "section"; id: string } | { kind: "item"; item: AreaItem };
 
@@ -79,6 +83,36 @@ function StatRow({ s, icon: S, disabled, onOpen }: { s: AreaResult["stats"][numb
   );
 }
 
+/** Map overlays to query: geofences, advisories, risk zones, hotspots, route corridors, parks and districts (search by name). */
+function OverlayPicker({ onPick }: { onPick: (h: OverlayHit) => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<OverlayHit[]>([]);
+  useEffect(() => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/map/area/overlays?q=${encodeURIComponent(q.trim())}`, { signal: ctl.signal }).then((r) => r.json()).then((j) => setHits(j.overlays ?? [])).catch(() => { /* aborted or offline */ });
+    }, q ? 220 : 0);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [q]);
+  return (
+    <div className="mt-3 border-t border-line pt-2.5" data-testid="area-overlay-picker">
+      <div className="text-[11px] uppercase tracking-wide text-snow/45">Or query a map zone</div>
+      <input value={q} onChange={(e) => setQ(e.target.value.slice(0, 60))} placeholder="Geofence, risk zone, park, route, district…" aria-label="Search map zones" className="dark-field mt-1 !py-1.5 text-[12.5px]" data-testid="area-overlay-search" />
+      {hits.length > 0 && (
+        <ul className="mt-1 max-h-56 space-y-0.5 overflow-y-auto">
+          {hits.map((h) => (
+            <li key={`${h.type}:${h.id}`}><button onClick={() => onPick(h)} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5" data-testid="area-overlay-hit">
+              <Shield className="h-3.5 w-3.5 shrink-0 text-snow/50" />
+              <span className="min-w-0 flex-1"><span className="block truncate text-[12.5px]">{h.label}</span>{h.sub && <span className="block truncate text-[11px] capitalize text-snow/50">{h.sub}</span>}</span>
+            </button></li>
+          ))}
+        </ul>
+      )}
+      {q.trim().length >= 2 && hits.length === 0 && <p className="mt-1 text-[11px] text-snow/45">No map zones match.</p>}
+    </div>
+  );
+}
+
 /** Query area: what is inside a drawn shape (only what this account may see), with drill-down, Ask AI and Open in AI chat. */
 export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw, bufferM, setBufferM, onItem, layout = "list" }: {
   map: MlMap; target: QueryCandidate | null; candidates: QueryCandidate[]; onPick: (c: QueryCandidate) => void; onDraw: (tool: "circle" | "polygon" | "measure-area" | "line") => void;
@@ -103,13 +137,16 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const view = stack[stack.length - 1]!;
   const push = (v: View) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-  const key = target ? JSON.stringify(target.input) : "";
+  const key = target ? (target.overlay ? `ov:${target.overlay.type}:${target.overlay.id}` : JSON.stringify(target.input)) : "";
+  // The area's real geometry: the drawn shape, or the overlay's shape as loaded (with access checks) by the server.
+  const input: AreaInput | undefined = target?.overlay ? res?.area.input : target?.input;
+  const norm = useMemo(() => { const n = input ? normalizeArea(input) : null; return n?.ok ? n.area : null; }, [input]);
 
   useEffect(() => {
     setRes(null); setErr(null); setStack([{ kind: "overview" }]); setChat([]); setSid(null);
     if (!target) return;
     const ctl = new AbortController(); setBusy(true);
-    fetch("/api/map/area", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: target.input }), signal: ctl.signal })
+    fetch("/api/map/area", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(target.overlay ? { overlay: target.overlay } : { area: target.input }), signal: ctl.signal })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not query this area."); setRes(j.result); })
       .catch((e) => { if ((e as Error).name !== "AbortError") setErr((e as Error).message); }).finally(() => setBusy(false));
     return () => ctl.abort();
@@ -138,18 +175,11 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
         addHighlightLayer(map, { id: "tk-q-hl", source: "tk-q-hl" });
         addLandmarkSymbolLayer(map, { id: "tk-qitems-lm", source: "tk-qitems", dark, filter: ["has", "lmKind"] });
       }
-      const outline: GeoJSON.Feature[] = [];
-      if (target) {
-        const i = target.input;
-        if (i.kind === "polygon") outline.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...i.ring, i.ring[0]!]] }, properties: {} });
-        else if (i.kind === "line") outline.push({ type: "Feature", geometry: { type: "LineString", coordinates: i.path }, properties: {} });
-      }
+      // Drawn circles already show on the map; everything else (and every overlay, circles included) gets the query outline.
+      const outline: GeoJSON.Feature[] = norm && !(input?.kind === "circle" && !target?.overlay) ? areaFeatures(norm) : [];
       (map.getSource("tk-qarea") as GeoJSONSource).setData({ type: "FeatureCollection", features: outline });
-      if (target?.input.kind === "line") {
-        // The buffer drawn to scale: metres either side → pixels at each zoom (Web Mercator, at this latitude).
-        const k = (2 * bufferM) / (156543.03 * Math.cos((target.input.path[0]![1] * Math.PI) / 180));
-        map.setPaintProperty("tk-qarea-buffer", "line-width", ["interpolate", ["exponential", 2], ["zoom"], 0, k, 22, k * 2 ** 22]);
-      }
+      // Line buffers drawn to scale: each line carries k (metres either side → pixels at zoom 0, Web Mercator, at its latitude).
+      if (outline.some((f) => f.geometry.type === "LineString")) map.setPaintProperty("tk-qarea-buffer", "line-width", ["interpolate", ["exponential", 2], ["zoom"], 0, ["get", "k"], 22, ["*", ["get", "k"], 2 ** 22]]);
       const pool = secItems ?? all;
       const markers = (showAll ? pool : (sel && needsQueryMarker(sel.type) ? [sel] : [])).filter((x) => x.at && needsQueryMarker(x.type));
       (map.getSource("tk-qitems") as GeoJSONSource).setData({ type: "FeatureCollection", features: markers.map((x) => ({ type: "Feature", geometry: { type: "Point", coordinates: x.at! }, properties: { id: x.id, type: x.type, sub: x.sub ?? "", distanceM: x.distanceM ?? "", ...(x.type === "landmark" || x.lmKind ? landmarkFeatureProps(x.title, x.lmKind ?? "other", sel?.id === x.id) : { label: x.title, sel: sel?.id === x.id ? 1 : 0, lmKind: "other" }) } })) });
@@ -167,7 +197,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
     try { draw(); } catch { /* style loading */ }
     map.on("style.load", draw);
     return () => { map.off("style.load", draw); };
-  }, [map, target, all, sel, secItems, bufferM, dark, showAll, hoverIt]);
+  }, [map, norm, target, all, sel, secItems, bufferM, dark, showAll, hoverIt]);
   useEffect(() => () => { try { registerHoverSource(map, "query", [], () => null)(); onItem?.(null); for (const l of [...landmarkSymbolLayerIds("tk-qitems-lm"), "tk-q-hl", "tk-qitems", "tk-qarea-line", "tk-qarea-buffer", "tk-qarea-fill"]) if (map.getLayer(l)) map.removeLayer(l); for (const s of ["tk-qitems", "tk-q-hl", "tk-qarea"]) if (map.getSource(s)) map.removeSource(s); } catch { /* map gone */ } }, [map]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the host (vehicle ring) in sync with the selected result; clear it on Back or when the panel closes.
@@ -175,28 +205,29 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
 
   const open = (it: AreaItem) => { push({ kind: "item", item: it }); setHoverIt(null); if (!onItem?.(it) && it.at) map.flyTo({ center: it.at, zoom: Math.max(map.getZoom(), 11), duration: 800 }); };
   const fitArea = () => {
-    if (!target) return;
-    const i = target.input;
-    const pts = i.kind === "polygon" ? i.ring : i.kind === "line" ? i.path : [i.center];
-    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    const pad = i.kind === "circle" ? i.radiusM / 111_000 : i.kind === "line" ? i.bufferM / 111_000 : 0;
-    map.fitBounds([[Math.min(...xs) - pad, Math.min(...ys) - pad], [Math.max(...xs) + pad, Math.max(...ys) + pad]] as LngLatBoundsLike, { padding: 60, duration: 700 });
+    if (!norm) return;
+    const [x0, y0, x1, y1] = norm.bbox;
+    map.fitBounds([[x0, y0], [x1, y1]] as LngLatBoundsLike, { padding: 60, duration: 700 });
   };
+  // An overlay picked by click or from the list: show the whole shape once it has loaded.
+  const fitted = useRef<string | null>(null);
+  useEffect(() => { if (target?.overlay && norm && fitted.current !== key) { fitted.current = key; fitArea(); } }, [norm, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const ask = async (text: string) => {
     const m = text.trim(); if (!m || asking || !target) return;
     setQ(""); setAsking(true); setChat((c) => [...c, { role: "user", text: m, at: new Date().toISOString() }]);
-    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: sid, message: m, area: sid ? undefined : { ...target.input, name: target.label } }) });
+    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: sid, message: m, area: sid || !input ? undefined : { ...input, name: res?.area.label ?? target.label } }) });
     const j = await r.json().catch(() => ({}));
     setAsking(false);
     if (!r.ok || !j.ok) { setChat((c) => [...c, { role: "assistant", text: j.error ?? "The assistant is not available right now.", at: new Date().toISOString(), refused: true }]); return; }
     setSid(j.session.id); setChat((c) => [...c.slice(0, -1), j.question, j.answer]);
   };
   const openChat = async () => {
-    if (!target) return;
+    if (!target || !input) return;
     let id = sid;
     if (!id) {
-      const r = await fetch("/api/ai/copilot/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: { ...target.input, name: target.label } }) });
+      const r = await fetch("/api/ai/copilot/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: { ...input, name: res?.area.label ?? target.label } }) });
       const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) { setErr(j.error ?? "Could not open the assistant."); return; }
       id = j.session.id as string; setSid(id);
     }
@@ -205,11 +236,12 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
 
   if (!target) return (
     <div className="mt-2" data-testid="area-query-empty">
-      <p className="text-[12px] text-snow/60">Click a shape or measurement, or draw one:</p>
+      <p className="text-[12px] text-snow/60">Click a shape, a map zone or a park, or draw one:</p>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         {([["circle", "Circle"], ["polygon", "Polygon"], ["measure-area", "Measure area"], ["line", "Along a line"]] as const).map(([t, l]) => <button key={t} onClick={() => onDraw(t)} className="btn btn-sm btn-ghost">{l}</button>)}
       </div>
       {candidates.length > 0 && <ul className="mt-3 space-y-0.5">{candidates.map((c) => <li key={c.id}><button onClick={() => onPick(c)} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] hover:bg-fg/5"><Crosshair className="h-3.5 w-3.5 text-snow/50" /><span className="truncate">{c.label}</span></button></li>)}</ul>}
+      <OverlayPicker onPick={(h) => onPick(overlayCandidate(h))} />
     </div>
   );
 
@@ -223,7 +255,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
         <button onClick={fitArea} className="rounded-md p-1 text-snow/60 hover:bg-fg/10 hover:text-snow" aria-label="Zoom to area" title="Zoom to area"><LocateFixed className="h-3.5 w-3.5" /></button>
         <button onClick={() => setTick((t) => t + 1)} className="rounded-md p-1 text-snow/60 hover:bg-fg/10 hover:text-snow" aria-label="Refresh" title="Refresh"><RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} /></button>
       </div>
-      {target.input.kind === "line" && (
+      {!target.overlay && target.input?.kind === "line" && (
         <label className="mt-1.5 flex items-center gap-2 text-[11px] text-snow/55">Either side<input type="range" min={250} max={10000} step={250} value={bufferM} onChange={(e) => setBufferM(Number(e.target.value))} className="flex-1 accent-mint" aria-label="Distance either side of the line" /><span className="w-12 text-right tabular">{fmtDist(bufferM)}</span></label>
       )}
       {err && <p className="mt-2 text-[12px] text-alert">{err}</p>}

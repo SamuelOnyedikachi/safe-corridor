@@ -159,6 +159,23 @@
    ]
   },
   {
+   "id": "doc:admin-settings#map-attribution",
+   "kind": "doc",
+   "route": "/docs/admin-settings",
+   "anchor": "map-attribution",
+   "title": "Map attribution",
+   "page": "Platform settings",
+   "text": "Map attribution. The credit line at the bottom right of every map. By default it reads CisTech Map (linking to maps.collab.name.ng) followed by the OpenFreeMap, OpenMapTiles and OpenStreetMap credits. You can edit it as HTML: links (a with an http, https or mailto href, title, and target of blank or self), b, strong, i, em, span (with title), small and line breaks are kept; scripts, styles, images, event handlers and any other tag or attribute are removed. Links that open a new tab get rel=\"noopener noreferrer\". Leave it blank or press Reset to default to go back to the default. Maps pick up a change on the next page load. Keep the OpenStreetMap credit: the map data licence requires it.",
+   "access": "staff",
+   "pages": [
+    "/admin/settings",
+    "/admin/orgs",
+    "/admin/staff",
+    "/admin/import",
+    "/admin/audit"
+   ]
+  },
+  {
    "id": "doc:admin-settings#private-ambulance",
    "kind": "doc",
    "route": "/docs/admin-settings",
@@ -900,6 +917,21 @@
    ]
   },
   {
+   "id": "doc:geofences#groups",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "groups",
+   "title": "Groups: Private trips and Government trips",
+   "page": "Geofences",
+   "text": "Groups: Private trips and Government trips. Private trips and Government trips appear wherever you choose an operator: filters, lists, drill-downs, zone scope and reports. Government trips groups plan their own convoys under Convoys ; each convoy vehicle is tracked as a trip, so alarms, incidents, geofences and zone history work as for any operator. Convoy vehicles are never shown on the public map and convoy codes cannot be looked up by the public.",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
    "id": "doc:geofences#history",
    "kind": "doc",
    "route": "/docs/geofences",
@@ -930,6 +962,21 @@
    ]
   },
   {
+   "id": "doc:geofences#private-trips",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "private-trips",
+   "title": "Private trips",
+   "page": "Geofences",
+   "text": "Private trips. A traveller on a private trip is warned in the passenger app when their phone enters a no-go or restricted zone, a live advisory area or road, or a risk zone. The warning names the zone and has an Acknowledge button. The control room is alerted only when the zone is a no-go zone (an alarm at once) or when a warning is not acknowledged within three minutes. Watch and custom zones are operator tools and do not apply to private trips. Each warning and acknowledgement is kept in the zone history and shown on the private trip's page in the control room. A zone limited to the Private trips group applies only to private trips. Turn this off under Admin → Settings → Proximity alerts →",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
    "id": "doc:geofences#types",
    "kind": "doc",
    "route": "/docs/geofences",
@@ -951,7 +998,7 @@
    "anchor": "what",
    "title": "What a geofence is",
    "page": "Geofences",
-   "text": "What a geofence is. A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator trip is checked against the active zones. Entering, leaving or staying in a zone too long is logged, and depending on the zone type it raises an alarm, notifies the control room or warns the driver. Private trips are never checked against geofences.",
+   "text": "What a geofence is. A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator trip is checked against the active zones. Entering, leaving or staying in a zone too long is logged, and depending on the zone type it raises an alarm, notifies the control room or warns the driver. Private trips are checked too, but only against no-go and restricted zones, advisories and risk zones (see Private trips).",
    "access": "staff",
    "pages": [
     "/admin/geofences",
@@ -1254,7 +1301,7 @@
    "anchor": "query-area",
    "title": "Query area",
    "page": "Live map",
-   "text": "Query area. Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances and landmarks. Landmarks shown on the map (including Show on map, Show all on map, and nearest help) use the same kind pins and name labels. A result that is already on the map (a vehicle, park, incident or advisory) is not drawn again; the existing icon gets a thin, quiet",
+   "text": "Query area. Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are widened by the buffer you choose), or draw one from the panel. The panel lists each section with its count and a short detail line; tap a row (or switch to cards) to see the items, and back with the arrow. Sections include vehicles, trips, drivers, passengers, incidents, alerts, advisories, parks, departures, private trips, ambulances, zone events from the last 24 hours and landmarks. Landmarks shown on the map (including Show on map, Show all on map, and nearest help) use the same kind pins and name labels. A result that is already on the map (a vehicle, park, incident or advisory) is not drawn again; ",
    "access": "public",
    "pages": []
   },
@@ -2838,7 +2885,16 @@
    "anchor": null,
    "title": "Platform settings",
    "page": "Platform settings",
-   "text": "Platform settings · Simulation · CisTech manifest read · Passenger verification · Proximity alerts · Private trips and ambulances · Bookings and settlement · Public map · Drawing tools on the live map · Alarm escalation ladder · SMS · Data retention and security"
+   "text": "Platform settings · Simulation · CisTech manifest read · Map attribution · Passenger verification · Proximity alerts · Private trips and ambulances · Bookings and settlement · Public map · Drawing tools on the live map · Alarm escalation ladder · SMS · Data retention and security",
+   "fields": [
+    {
+     "name": "mapAttribution",
+     "label": "map attribution"
+    }
+   ],
+   "buttons": [
+    "Save attribution"
+   ]
   },
   {
    "id": "page:/admin/staff",
@@ -3157,6 +3213,47 @@
    "text": "Control room · Live trips and alarms · Control room map",
    "buttons": [
     "Show on map"
+   ]
+  },
+  {
+   "id": "page:/control/convoys",
+   "kind": "page",
+   "route": "/control/convoys",
+   "anchor": null,
+   "title": "Convoys",
+   "page": "Convoys",
+   "text": "Convoys",
+   "fields": [
+    {
+     "name": "name",
+     "label": "e.g. Ministerial visit, Lokoja"
+    },
+    {
+     "name": "routeId",
+     "label": "route id"
+    },
+    {
+     "name": "date",
+     "label": "date"
+    },
+    {
+     "name": "time",
+     "label": "time"
+    },
+    {
+     "name": "vehicleId",
+     "label": "vehicle id"
+    },
+    {
+     "name": "notes",
+     "label": "notes"
+    }
+   ],
+   "buttons": [
+    "Plan convoy",
+    "Start convoy",
+    "Mark arrived",
+    "Cancel"
    ]
   },
   {
@@ -3537,6 +3634,15 @@
    "title": "Ticket",
    "page": "Ticket",
    "text": "Ticket"
+  },
+  {
+   "id": "page:/trips/[id]",
+   "kind": "page",
+   "route": "/trips/[id]",
+   "anchor": null,
+   "title": "/trips/[id]",
+   "page": "/trips/[id]",
+   "text": "/trips/[id] · Zone warnings to the traveller · Zone history · Alarms"
   },
   {
    "id": "page:/trips/[id]/manifest",
@@ -4201,6 +4307,15 @@
    ]
   },
   {
+   "id": "section:/admin/settings#map-attribution",
+   "kind": "section",
+   "route": "/admin/settings",
+   "anchor": "map-attribution",
+   "title": "Map attribution",
+   "page": "Platform settings",
+   "text": "Map attribution · Platform settings"
+  },
+  {
    "id": "section:/admin/settings#passenger-verification",
    "kind": "section",
    "route": "/admin/settings",
@@ -4598,11 +4713,27 @@
    "anchor": "departures-board",
    "title": "Departures board",
    "page": "/departures",
-   "text": "Departures board · /departures · park · minutes · reason · Details (optional) · vehicle id",
+   "text": "Departures board · /departures · Park · From date (WAT) · To date (WAT) · From time (WAT) · To time (WAT) · minutes · reason · Details (optional) · vehicle id",
    "fields": [
     {
      "name": "park",
-     "label": "park"
+     "label": "Park"
+    },
+    {
+     "name": "date_from",
+     "label": "From date (WAT)"
+    },
+    {
+     "name": "date_to",
+     "label": "To date (WAT)"
+    },
+    {
+     "name": "time_from",
+     "label": "From time (WAT)"
+    },
+    {
+     "name": "time_to",
+     "label": "To time (WAT)"
     },
     {
      "name": "minutes",
@@ -4820,6 +4951,33 @@
    "title": "Trips per day",
    "page": "Reports",
    "text": "Trips per day · Reports"
+  },
+  {
+   "id": "section:/trips/[id]#alarms",
+   "kind": "section",
+   "route": "/trips/[id]",
+   "anchor": "alarms",
+   "title": "Alarms",
+   "page": "/trips/[id]",
+   "text": "Alarms · /trips/[id]"
+  },
+  {
+   "id": "section:/trips/[id]#warnings",
+   "kind": "section",
+   "route": "/trips/[id]",
+   "anchor": "warnings",
+   "title": "Zone warnings to the traveller",
+   "page": "/trips/[id]",
+   "text": "Zone warnings to the traveller · /trips/[id]"
+  },
+  {
+   "id": "section:/trips/[id]#zone-history",
+   "kind": "section",
+   "route": "/trips/[id]",
+   "anchor": "zone-history",
+   "title": "Zone history",
+   "page": "/trips/[id]",
+   "text": "Zone history · /trips/[id]"
   }
  ]
 }

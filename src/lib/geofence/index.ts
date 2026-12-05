@@ -6,6 +6,9 @@
  *  - live advisories and risk zones (approved hotspots become risk zones): entering one warns the driver with the same
  *    banner, Acknowledge and SMS fallback as proximity alerts, rate-limited;
  *  - the origin park of a boarding trip: leaving it departs the trip (departedBy "geofence") when the release checks pass.
+ * Private trips (settings switch privateGeofences): no-go, restricted, advisory and risk zones warn the traveller in the
+ * passenger app with Acknowledge (traveller_alerts). The control room is alerted at once only for a no-go zone, otherwise
+ * only when the warning is not acknowledged within PRIVATE_ACK_MS (worker tick).
  * Every event is written to zone_events (the entry and exit history).
  */
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -18,7 +21,7 @@ import { corridorActive, type Fix } from "@/lib/rules";
 import { ADVISORY_KINDS, isAdvisoryKind } from "@/lib/advisories";
 import {
   EMPTY_STATE, advisoryDepthM, dwellDue, marginsFor, outcomeFor, parkDepthM, stepPark, stepZone, zoneAppliesTo, zoneDepthM, zoneWarningText,
-  ZONE_KIND_LABEL, isZoneKind, type ZoneState, type ZoneStepEvent,
+  ZONE_KIND_LABEL, isZoneKind, privateZoneDecision, travellerWarningText, PRIVATE_ACK_MS, PRIVATE_ZONE_KINDS, type ZoneState, type ZoneStepEvent,
 } from "./core";
 
 export type GeofenceRow = typeof schema.geofences.$inferSelect;
@@ -127,10 +130,12 @@ async function evaluate(trip: Trip, fix: Fix) {
     }
   }
   if (trip.status !== "departed") return { events, departed };
+  const priv = trip.kind === "private";
+  if (priv && !s.privateGeofences) return { events, departed };
 
-  // Custom geofences (operator trips only; private travellers are watched by the central room through their own rules).
-  if (s.geofencesEnabled && trip.kind !== "private") {
-    const zones = (await activeGeofences()).filter((z) => zoneAppliesTo(z, trip));
+  // Custom geofences. Private trips: only no-go and restricted zones (watch and custom zones are operator tools).
+  if (s.geofencesEnabled) {
+    const zones = (await activeGeofences()).filter((z) => zoneAppliesTo(z, trip) && (!priv || (PRIVATE_ZONE_KINDS as readonly string[]).includes(z.kind)));
     const near = zones.length ? await nearbyGeofenceIds(p) : null;
     for (const z of zones) {
       const key = `g:${z.id}`;
@@ -141,12 +146,12 @@ async function evaluate(trip: Trip, fix: Fix) {
       const r = stepZone(prev, { at: fix.at, depthM: zoneDepthM(z, p) }, { ...marginsFor(z), dwellMin: z.dwellMin });
       if (!r.changed) continue;
       await persist(key, trip.vehicleId, trip.id, r.state, !!row);
-      for (const ev of r.events) { events++; await geofenceEvent(z, trip, ev, p); }
+      for (const ev of r.events) { events++; await (priv ? privateGeofenceEvent(z, trip, ev, p) : geofenceEvent(z, trip, ev, p)); }
     }
   }
 
-  // Advisory and risk-zone warnings for the driver.
-  if (s.zoneWarnings) {
+  // Advisory and risk-zone warnings for the driver (or, on a private trip, the traveller).
+  if (priv || s.zoneWarnings) {
     for (const w of await warnZones(fix.at)) {
       const row = byKey.get(w.key);
       const depth = w.depth(p);
@@ -154,7 +159,7 @@ async function evaluate(trip: Trip, fix: Fix) {
       const r = stepZone(toState(row, fix.at), { at: fix.at, depthM: depth }, WARN_MARGINS);
       if (!r.changed) continue;
       await persist(w.key, trip.vehicleId, trip.id, r.state, !!row);
-      for (const ev of r.events) { events++; await warnZoneEvent(w, trip, ev, p); }
+      for (const ev of r.events) { events++; await (priv ? privateWarnZoneEvent(w, trip, ev, p) : warnZoneEvent(w, trip, ev, p)); }
     }
   }
   if (events) { const { publishLive } = await import("@/lib/bus"); await publishLive("zone", { tripId: trip.id }).catch(() => {}); }
@@ -206,6 +211,91 @@ async function warnDriver(trip: Trip, eventId: string, zoneKey: string, body: st
     threadId: eventId, tenantId: trip.tenantId, tripId: trip.id, fromUserId: null, toUserId: trip.driverUserId, scope: "zone", body, ackRequired: true,
   }).returning({ id: schema.messages.id });
   await set("warned", m.id);
+}
+
+/* ---------------- private trips: the traveller is warned in the passenger app ---------------- */
+async function privateGeofenceEvent(z: GeofenceRow, trip: Trip, ev: ZoneStepEvent, p: LngLat | null) {
+  const outcome = outcomeFor(z, ev);
+  const d = privateZoneDecision(z.kind, outcome, ev.type);
+  const kindLabel = isZoneKind(z.kind) ? ZONE_KIND_LABEL[z.kind] : "Zone";
+  const row = await logEvent({
+    zoneType: "geofence", geofenceId: z.id, zoneRef: z.id, zoneName: z.name, zoneKind: z.kind, tenantId: trip.tenantId, vehicleId: trip.vehicleId, tripId: trip.id,
+    event: ev.type, at: ev.at, lat: p?.[1] ?? trip.lastLat, lon: p?.[0] ?? trip.lastLon, dwellMin: ev.dwellMin ?? null, outcome: d.alarm ? "alarm" : d.warn ? "warned" : outcome === "alarm" ? "logged" : outcome,
+  });
+  let incidentId: string | null = null;
+  if (d.alarm) {
+    const { raiseIncident } = await import("@/lib/incidents");
+    const { incident } = await raiseIncident({
+      tripId: trip.id, vehicleId: trip.vehicleId, tenantId: trip.tenantId, trigger: "geofence", severity: z.severity, lat: row.lat, lon: row.lon,
+      data: { zone: z.name, zoneId: z.id, kind: z.kind, event: ev.type, private: true, dwellMin: ev.dwellMin ?? null, note: `Private car ${EVENT_WORD[ev.type]} ${kindLabel.toLowerCase()} “${z.name}”${ev.dwellMin ? ` for ${ev.dwellMin} min` : ""}.` },
+    });
+    incidentId = incident.id;
+    await db.update(schema.zoneEvents).set({ incidentId }).where(eq(schema.zoneEvents.id, row.id));
+  }
+  if (d.warn) await warnTraveller(trip, row.id, `g:${z.id}`, { type: "geofence", name: z.name, kind: z.kind, kindLabel, severity: z.severity }, incidentId);
+  return row;
+}
+
+async function privateWarnZoneEvent(w: WarnZone, trip: Trip, ev: ZoneStepEvent, p: LngLat) {
+  const row = await logEvent({
+    zoneType: w.type, zoneRef: w.id, zoneName: w.name, zoneKind: w.type === "corridor" ? "risk_zone" : "advisory", tenantId: trip.tenantId, vehicleId: trip.vehicleId, tripId: trip.id,
+    event: ev.type, at: ev.at, lat: p[1], lon: p[0], outcome: "logged",
+  });
+  if (ev.type === "enter") await warnTraveller(trip, row.id, w.key, { type: w.type, name: w.name, kind: w.type === "corridor" ? "risk_zone" : "advisory", kindLabel: w.kindLabel, severity: "medium" }, null);
+}
+
+/** Banner with Acknowledge in the passenger app. Same rate limits as driver warnings (per zone and car, and per trip). */
+async function warnTraveller(trip: Trip, eventId: string, zoneKey: string, z: { type: "geofence" | "advisory" | "corridor"; name: string; kind: string; kindLabel: string; severity: "low" | "medium" | "high" }, incidentId: string | null) {
+  const keep = !!incidentId; // a no-go alarm keeps its "alarm" outcome
+  if (!(await allowShared(`zone-warn:${zoneKey}:${trip.vehicleId}`, 1, ZONE_WARN_COOLDOWN_MS)) || !(await allowShared(`zone-trv:${trip.id}`, ZONE_WARN_PER_10_MIN, 10 * 60_000))) {
+    if (!keep) await db.update(schema.zoneEvents).set({ outcome: "suppressed" }).where(eq(schema.zoneEvents.id, eventId));
+    return null;
+  }
+  const now = new Date();
+  const [a] = await db.insert(schema.travellerAlerts).values({
+    tripId: trip.id, tenantId: trip.tenantId, zoneEventId: eventId, zoneKey, zoneType: z.type, zoneName: z.name, zoneKind: z.kind, severity: z.severity,
+    body: travellerWarningText({ type: z.type, name: z.name, kindLabel: z.kindLabel }),
+    // A no-go zone has already alerted the control room, so it is never escalated again.
+    escalatedAt: incidentId ? now : null, incidentId,
+  }).returning({ id: schema.travellerAlerts.id });
+  if (!keep) await db.update(schema.zoneEvents).set({ outcome: "warned" }).where(eq(schema.zoneEvents.id, eventId));
+  return a.id;
+}
+
+/** The traveller tapped Acknowledge (own trip only; checked by the caller). */
+export async function ackTravellerAlert(tripId: string, alertId: string): Promise<boolean> {
+  const r = await db.update(schema.travellerAlerts).set({ ackAt: new Date() })
+    .where(and(eq(schema.travellerAlerts.id, alertId), eq(schema.travellerAlerts.tripId, tripId), isNull(schema.travellerAlerts.ackAt))).returning({ id: schema.travellerAlerts.id, ev: schema.travellerAlerts.zoneEventId, inc: schema.travellerAlerts.incidentId });
+  if (r[0]?.ev && !r[0].inc) await db.update(schema.zoneEvents).set({ outcome: "acknowledged" }).where(eq(schema.zoneEvents.id, r[0].ev));
+  return r.length > 0;
+}
+
+/** Warnings still waiting for the traveller's Acknowledge (newest first). */
+export async function openTravellerAlerts(tripId: string) {
+  return db.select({ id: schema.travellerAlerts.id, body: schema.travellerAlerts.body, zoneName: schema.travellerAlerts.zoneName, zoneType: schema.travellerAlerts.zoneType, zoneKind: schema.travellerAlerts.zoneKind, severity: schema.travellerAlerts.severity, createdAt: schema.travellerAlerts.createdAt, escalated: sql<boolean>`${schema.travellerAlerts.escalatedAt} is not null` })
+    .from(schema.travellerAlerts).where(and(eq(schema.travellerAlerts.tripId, tripId), isNull(schema.travellerAlerts.ackAt))).orderBy(sql`${schema.travellerAlerts.createdAt} desc`).limit(5);
+}
+
+/** Worker tick: an unacknowledged traveller warning becomes a geofence alarm for the control room. */
+export async function escalateTravellerAlerts(now = new Date()): Promise<number> {
+  const due = await db.select({ a: schema.travellerAlerts, t: schema.trips }).from(schema.travellerAlerts)
+    .innerJoin(schema.trips, eq(schema.trips.id, schema.travellerAlerts.tripId))
+    .where(and(isNull(schema.travellerAlerts.ackAt), isNull(schema.travellerAlerts.escalatedAt), sql`${schema.travellerAlerts.createdAt} < ${new Date(now.getTime() - PRIVATE_ACK_MS).toISOString()}`))
+    .limit(100);
+  let n = 0;
+  for (const { a, t } of due) {
+    const claimed = await db.update(schema.travellerAlerts).set({ escalatedAt: now }).where(and(eq(schema.travellerAlerts.id, a.id), isNull(schema.travellerAlerts.escalatedAt), isNull(schema.travellerAlerts.ackAt))).returning({ id: schema.travellerAlerts.id });
+    if (!claimed.length || t.status !== "departed") continue;
+    const { raiseIncident } = await import("@/lib/incidents");
+    const { incident } = await raiseIncident({
+      tripId: t.id, vehicleId: t.vehicleId, tenantId: t.tenantId, trigger: "geofence", severity: a.severity === "high" ? "high" : "medium", lat: t.lastLat, lon: t.lastLon,
+      data: { zone: a.zoneName, kind: a.zoneKind, event: "enter", private: true, unacknowledged: true, note: `Private traveller did not acknowledge the warning for “${a.zoneName}” within ${Math.round(PRIVATE_ACK_MS / 60_000)} minutes.` },
+    });
+    await db.update(schema.travellerAlerts).set({ incidentId: incident.id }).where(eq(schema.travellerAlerts.id, a.id));
+    if (a.zoneEventId) await db.update(schema.zoneEvents).set({ outcome: "unacknowledged", incidentId: incident.id }).where(eq(schema.zoneEvents.id, a.zoneEventId));
+    n++;
+  }
+  return n;
 }
 
 /** The vehicle left the origin park while boarding: depart the trip if the clerk's release checks pass, else alert. */

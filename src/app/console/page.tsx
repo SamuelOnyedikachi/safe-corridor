@@ -59,7 +59,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           {pageSlice(keep(routes, (r) => r.active), pgs.routes).map((r) => (
             <li key={r.id}><details className="sc-row"><summary className="flex flex-wrap items-center gap-2 py-2">
               <span className={`font-medium ${r.active ? "" : "text-snow/40 line-through"}`}>{r.name}</span>{!r.active && <Badge>retired</Badge>}
-              <span className="ml-auto text-xs text-snow/50">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 6) / 10} h · buffer {r.bufferM} m · {r.source}</span></summary>
+              <span className="ml-auto text-xs text-snow/50">{(r.path as unknown[]).length} pts · {Math.round(r.expectedMinutes / 6) / 10} h · buffer {r.bufferM} m · {r.source === "demo" ? "simulated" : r.source}</span></summary>
               <div className="flex flex-wrap items-end gap-2 pb-3">
                 <ActionForm action={A.updateRoute.bind(null, r.id)} className="flex flex-wrap items-end gap-2">
                   <Field label="Name"><input name="name" defaultValue={r.name} className="dark-field" /></Field>
