@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { CircleCheck, MessageSquare, Send, TriangleAlert } from "lucide-react";
 import { Pagination } from "@/components/ui/Pagination";
 import { useClientPaging } from "@/lib/client/pageSize";
 import { pageSlice } from "@/lib/paging";
@@ -25,16 +26,24 @@ export function DriverInbox({ initial }: { initial: M[] }) {
   };
   return (
     <div className="space-y-3">
-      <div className="flex gap-2"><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the control room" className="dark-field flex-1" /><button disabled={busy || !text.trim()} onClick={send} className="btn btn-mint">Send</button></div>
-      <ul className="space-y-2">
-        {pageSlice(rows, win).map((m) => (
-          <li key={m.id} className={`rounded-2xl p-3 text-sm ring-1 ${m.ackRequired && !m.ackedAt ? "bg-alert/15 ring-alert/40" : m.mine ? "bg-safe/10 ring-safe/20" : "bg-fg/[0.04] ring-fg/10"}`}>
-            <p className="text-xs text-snow/50">{m.from} · {hhmm(m.at)} WAT</p>
-            <p className="mt-0.5">{m.body}</p>
-            {m.ackRequired && (m.ackedAt ? <p className="mt-1 text-xs text-safe">Acknowledged {hhmm(m.ackedAt)}</p> : <button onClick={() => ack(m.id)} className="btn btn-alert mt-2 w-full">Acknowledge</button>)}
-          </li>
-        ))}
-        {rows.length === 0 && <li className="p-6 text-center text-sm text-snow/50">No messages.</li>}
+      <div className="card flex gap-2 p-2.5">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the control room" aria-label="Message the control room" className="dark-field flex-1 !border-transparent !bg-transparent" />
+        <button disabled={busy || !text.trim()} onClick={send} className="btn btn-primary !px-4"><Send className="h-4 w-4" aria-hidden />Send</button>
+      </div>
+      <ul className="space-y-2.5">
+        {pageSlice(rows, win).map((m) => {
+          const urgent = m.ackRequired && !m.ackedAt;
+          return (
+            <li key={m.id} className={`flex ${m.mine ? "justify-end" : ""}`}>
+              <div className={`w-full max-w-[92%] rounded-2xl p-3.5 text-sm ring-1 ${urgent ? "bg-alert/12 ring-alert/40" : m.mine ? "rounded-br-md bg-mint/12 ring-mint/20" : "rounded-bl-md bg-[var(--sc-surface)] ring-[var(--sc-border)]"}`}>
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-snow/50">{urgent && <TriangleAlert className="h-3.5 w-3.5 text-alert" aria-hidden />}{m.from} · {hhmm(m.at)} WAT</p>
+                <p className="mt-1 leading-snug">{m.body}</p>
+                {m.ackRequired && (m.ackedAt ? <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-mint"><CircleCheck className="h-3.5 w-3.5" aria-hidden />Acknowledged {hhmm(m.ackedAt)}</p> : <button onClick={() => ack(m.id)} className="btn btn-alert btn-lg mt-3 w-full">Acknowledge</button>)}
+              </div>
+            </li>
+          );
+        })}
+        {rows.length === 0 && <li className="card flex flex-col items-center px-6 py-9 text-center text-sm text-snow/55"><span className="sc-ico sc-ico-lg mb-3" aria-hidden><MessageSquare /></span>No messages.</li>}
       </ul>
       <Pagination total={rows.length} page={pg.page} size={pg.size} onPage={pg.setPage} onSize={pg.setSize} />
     </div>

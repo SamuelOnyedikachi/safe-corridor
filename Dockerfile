@@ -20,6 +20,7 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/src ./src
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
+COPY --from=build --chown=node:node /app/scripts ./scripts
 COPY --from=build --chown=node:node /app/data ./data
 COPY --from=build --chown=node:node /app/next.config.ts /app/tsconfig.json /app/server.ts ./
 COPY --chown=node:node --chmod=755 docker/entrypoint.sh /entrypoint.sh

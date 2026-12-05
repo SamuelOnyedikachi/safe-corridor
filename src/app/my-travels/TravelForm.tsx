@@ -10,7 +10,7 @@ export function PaxAuth({ next }: { next?: string } = {}) {
     <div className="space-y-4">
       <form action={send} className="grid gap-2">
         <label className="label">Phone<input name="phone" required className="field" placeholder="0803…" /></label>
-        <button className="btn btn-safe" disabled={sending}>{sending ? "Sending…" : "Send code"}</button>
+        <button className="btn btn-soft" disabled={sending}>{sending ? "Sending…" : "Send code"}</button>
         {sent.error && <p className="text-sm text-alert">{sent.error}</p>}
         {sent.ok && <p className="text-sm text-safe">{sent.ok}{sent.devCode ? ` Dev code: ${sent.devCode}` : ""}</p>}
       </form>
@@ -18,15 +18,15 @@ export function PaxAuth({ next }: { next?: string } = {}) {
         {next && <input type="hidden" name="next" value={next} />}
         <label className="label">Phone (same as above)<input name="phone" required className="field" placeholder="0803…" /></label>
         <label className="label">6-digit code<input name="code" required inputMode="numeric" className="field" maxLength={6} /></label>
-        <button className="btn btn-ink" disabled={verifying}>{verifying ? "Checking…" : "Sign in"}</button>
+        <button className="btn btn-primary" disabled={verifying}>{verifying ? "Checking…" : "Sign in"}</button>
         {v.error && <p className="text-sm text-alert">{v.error}</p>}
       </form>
     </div>
   );
 }
 
-export function PaxLogout() {
-  return <form action={() => logoutPax()}><button className="btn btn-ghost btn-sm">Sign out</button></form>;
+export function PaxLogout({ full = false }: { full?: boolean }) {
+  return <form action={() => logoutPax()}><button className={full ? "btn btn-soft w-full text-alert" : "btn btn-ghost btn-sm"}>Sign out</button></form>;
 }
 
 export function TravelForm({ parks, operators, ai }: { parks: { id: string; name: string; state: string | null }[]; operators: { id: string; name: string }[]; ai?: { ticket: boolean } }) {

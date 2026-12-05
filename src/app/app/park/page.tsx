@@ -7,7 +7,8 @@ import { db, schema } from "@/db";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
 import { tenantIdsWith } from "@/lib/permissions";
-import { AppShell, appMetadata, Card, Empty } from "@/components/app/AppShell";
+import { AppShell, appMetadata, Badge, Card, Empty, ProfileCard, RouteLine, SettingsList, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
+import { NavIcon } from "@/components/nav/Icon";
 import { Scanner } from "@/components/app/Scanner";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { appSignOut, parkArrive, scanOut } from "../actions";
@@ -23,12 +24,13 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const tab = sp.tab ?? "arrivals";
   const paging = await pagingFor(v, sp);
-  if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
+  if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card icon="ScanLine" title="Scan passengers out" hint="QR code or ticket link"><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
   if (tab === "me") {
     return (
       <AppShell slug="park" tab="me" title="Me">
-        <Card><p className="text-lg font-semibold">{v.user.displayName}</p><p className="text-sm text-snow/55">{v.memberships.map((m) => m.tenantName).filter((x, i, a) => a.indexOf(x) === i).join(", ")}</p></Card>
-        <form action={appSignOut.bind(null, "park")}><button className="btn btn-ghost w-full">Sign out</button></form>
+        <ProfileCard slug="park" name={v.user.displayName} detail={v.memberships.map((m) => m.tenantName).filter((x, i, a) => a.indexOf(x) === i).join(", ")} />
+        <SettingsList><ThemeToggle variant="row" /></SettingsList>
+        <form action={appSignOut.bind(null, "park")}><SignOutButton /></form>
       </AppShell>
     );
   }
@@ -47,17 +49,26 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
   return (
     <AppShell slug="park" tab="arrivals" title="Arrivals">
       <AutoRefresh seconds={20} />
-      {trips.length === 0 && <Empty>No vehicles on the way.</Empty>}
-      {pageSlice(trips, paging).map(({ t, r, plate, op, n, out }) => (
-        <div key={t.id} className="rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10" data-testid="park-trip">
-          <div className="flex items-center justify-between"><b className="tabular">{t.code}</b><span className={`pill capitalize ${t.status === "arrived" ? "bg-safe/20 text-safe" : "bg-amber/20 text-amber"}`}>{t.status === "departed" ? `on the way · ${Math.round((t.progress ?? 0) * 100)}%` : `arrived ${hhmm(t.arrivedAt)}`}</span></div>
-          <p className="mt-1 text-sm">{r.origin} → {r.destination}</p>
-          <p className="text-xs text-snow/50">{plate} · {op} · {t.arrivedBy === "geofence" ? "arrival detected at the park gate" : t.arrivedBy === "staff" ? "arrival marked by staff" : ""}</p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded bg-fg/10"><div className="h-full bg-safe" style={{ width: `${n ? Math.round((out / n) * 100) : 0}%` }} /></div>
-          <p className="mt-1 text-xs text-snow/55">{out}/{n} passengers scanned out</p>
-          {t.status === "departed" && <form action={parkArrive.bind(null, t.id)} className="mt-2"><button className="btn btn-mint w-full">Mark arrived</button></form>}
-        </div>
-      ))}
+      {trips.length === 0 && <Empty icon="BusFront" title="No vehicles on the way">Vehicles heading to your park appear here as they depart.</Empty>}
+      {pageSlice(trips, paging).map(({ t, r, plate, op, n, out }) => {
+        const arrived = t.status === "arrived";
+        const pct = Math.round((t.progress ?? 0) * 100);
+        return (
+          <section key={t.id} className="card p-4" data-testid="park-trip">
+            <div className="flex items-center gap-2"><NavIcon name="BusFront" size="sm" tint={arrived ? "mint" : "amber"} /><b className="tabular">{t.code}</b>
+              {arrived ? <Badge tone="ok" className="ml-auto">Arrived {hhmm(t.arrivedAt)}</Badge> : <Badge tone="warn" dot className="ml-auto">On the way · {pct}%</Badge>}</div>
+            <RouteLine className="mt-2 text-sm" from={r.origin} to={r.destination} />
+            <p className="mt-0.5 text-xs text-snow/50">{plate} · {op}{t.arrivedBy === "geofence" ? " · detected at the park gate" : t.arrivedBy === "staff" ? " · marked by staff" : ""}</p>
+            {!arrived && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-fg/10"><div className="h-full rounded-full bg-amber" style={{ width: `${pct}%` }} /></div>}
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-fg/[0.04] px-3 py-2.5">
+              <NavIcon name="Users" size="sm" />
+              <div className="min-w-0 flex-1"><div className="h-1.5 overflow-hidden rounded-full bg-fg/10"><div className="h-full rounded-full bg-mint" style={{ width: `${n ? Math.round((out / n) * 100) : 0}%` }} /></div></div>
+              <span className="shrink-0 text-xs text-snow/60 tabular">{out}/{n} scanned out</span>
+            </div>
+            {t.status === "departed" && <form action={parkArrive.bind(null, t.id)} className="mt-3"><button className="btn btn-primary w-full">Mark arrived</button></form>}
+          </section>
+        );
+      })}
       <Pagination total={trips.length} page={paging.page} size={paging.size} />
     </AppShell>
   );

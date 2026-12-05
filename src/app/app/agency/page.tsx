@@ -10,7 +10,8 @@ import { TRIGGER_LABEL } from "@/lib/incidents";
 import { publishedBriefs } from "@/lib/ai/brief";
 import type { Trigger } from "@/lib/rules";
 import { nearestTown } from "@/lib/towns";
-import { AppShell, appMetadata, Card, Empty } from "@/components/app/AppShell";
+import { AppShell, appMetadata, Badge, Empty, ProfileCard, SettingsList, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
+import { NavIcon } from "@/components/nav/Icon";
 import { AgencyAck } from "./AgencyAck";
 import { appSignOut } from "../actions";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -29,8 +30,9 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   if (tab === "me") {
     return (
       <AppShell slug="agency" tab="me" title="Me">
-        <Card><p className="text-lg font-semibold">{v.user.displayName}</p><p className="text-sm text-snow/55">{v.memberships.filter((m) => m.role === "agency_officer").map((m) => m.tenantName).join(", ")}</p></Card>
-        <form action={appSignOut.bind(null, "agency")}><button className="btn btn-ghost w-full">Sign out</button></form>
+        <ProfileCard slug="agency" name={v.user.displayName} detail={v.memberships.filter((m) => m.role === "agency_officer").map((m) => m.tenantName).join(", ")} />
+        <SettingsList><ThemeToggle variant="row" /></SettingsList>
+        <form action={appSignOut.bind(null, "agency")}><SignOutButton /></form>
       </AppShell>
     );
   }
@@ -40,21 +42,29 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   return (
     <AppShell slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
       <AutoRefresh seconds={15} />
-      {rows.length === 0 && <Empty>Nothing shared with you.</Empty>}
-      {pageSlice(rows, paging).map(({ g, i, plate, operator }) => (
-        <div key={i.id} className={`rounded-2xl p-4 ring-1 ${!g.ackAt && active.some((a) => a.i.id === i.id) ? "bg-alert/10 ring-alert/40" : "bg-fg/[0.04] ring-fg/10"}`} data-testid="agency-incident">
-          <div className="flex items-start justify-between gap-2">
-            <div><b>{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><p className="text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p></div>
-            <span className={`pill shrink-0 capitalize ${i.severity === "high" ? "bg-alert/25 text-alert" : "bg-amber/20 text-amber"}`}>{i.status}</span>
-          </div>
-          {briefs.get(i.id) && <p className="mt-2 whitespace-pre-line rounded-lg bg-fg/[0.05] p-2 text-xs text-snow/80" data-ai="agency-brief"><b className="block text-[11px] uppercase tracking-wide text-snow/50">Brief</b>{briefs.get(i.id)}</p>}
-          <p className="mt-2 text-xs text-snow/45">{hhmm(i.createdAt)} WAT · {g.source === "auto" ? "automatic feed" : "handed over"}{g.ackAt ? ` · acknowledged ${hhmm(g.ackAt)}` : ""}</p>
-          <div className="mt-3 flex gap-2">
-            {!g.ackAt && active.some((a) => a.i.id === i.id) && <AgencyAck id={i.id} />}
-            <Link href={`/incidents/${i.id}`} className="btn btn-ghost flex-1">Open · dispatch · comms</Link>
-          </div>
-        </div>
-      ))}
+      {rows.length === 0 && <Empty icon="ShieldCheck" title="All clear">Nothing is shared with your agency right now.</Empty>}
+      {pageSlice(rows, paging).map(({ g, i, plate, operator }) => {
+        const live = active.some((a) => a.i.id === i.id);
+        const urgent = !g.ackAt && live;
+        const high = i.severity === "high";
+        return (
+          <section key={i.id} className={`card p-4 ${urgent ? "!border-alert/45 shadow-[0_14px_34px_-22px_rgba(229,72,77,.8)]" : ""}`} data-testid="agency-incident">
+            <div className="flex items-start gap-3">
+              <NavIcon name="Siren" tint={urgent || high ? "alert" : live ? "amber" : undefined} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-2"><b className="min-w-0 leading-snug">{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><Badge tone={!live ? "mute" : high ? "alert" : "warn"} dot={urgent} className="ml-auto capitalize">{i.status.replace(/_/g, " ")}</Badge></div>
+                <p className="mt-0.5 text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p>
+              </div>
+            </div>
+            {briefs.get(i.id) && <div className="mt-3 rounded-xl bg-fg/[0.04] p-3 text-xs leading-relaxed text-snow/80 ring-1 ring-fg/[0.06]" data-ai="agency-brief"><p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-snow/50"><NavIcon name="FileText" size="sm" className="!h-4 !w-4 !bg-transparent" />Brief</p><p className="whitespace-pre-line">{briefs.get(i.id)}</p></div>}
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-snow/50"><NavIcon name="Clock" size="sm" className="!h-4 !w-4 !bg-transparent" />{hhmm(i.createdAt)} WAT · {g.source === "auto" ? "automatic feed" : "handed over"}{g.ackAt ? ` · acknowledged ${hhmm(g.ackAt)}` : ""}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {urgent && <AgencyAck id={i.id} />}
+              <Link href={`/incidents/${i.id}`} className={`btn btn-soft ${urgent ? "" : "col-span-2"}`}>Open · dispatch · comms</Link>
+            </div>
+          </section>
+        );
+      })}
       <Pagination total={rows.length} page={paging.page} size={paging.size} />
     </AppShell>
   );

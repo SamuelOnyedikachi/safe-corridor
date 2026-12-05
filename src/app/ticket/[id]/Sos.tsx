@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { Siren } from "lucide-react";
 
 export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean }) {
   const [state, setState] = useState<"idle" | "holding" | "sending" | "sent" | "error">("idle");
@@ -13,19 +14,23 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
     if (r.ok) { setState("sent"); setMsg(`Silent alert sent. Reference ${j.ref}.`); }
     else { setState("error"); setMsg(j.error ?? "Could not send. Call 112."); }
   };
-  if (!live) return <p className="text-center text-xs text-snow/50">SOS works once the trip departs.</p>;
+  if (!live) return <p className="flex items-center justify-center gap-2 text-center text-xs text-snow/50"><Siren className="h-4 w-4" aria-hidden />SOS works once the trip departs.</p>;
+  const holding = state === "holding";
   return (
-    <div className="text-center">
+    <div className="flex flex-col items-center text-center" data-testid="ticket-sos">
       <button
         onPointerDown={() => { setState("holding"); timer.current = setTimeout(send, 3000); }}
         onPointerUp={() => { clearTimeout(timer.current); setState((s) => (s === "holding" ? "idle" : s)); }}
         onPointerLeave={() => { clearTimeout(timer.current); setState((s) => (s === "holding" ? "idle" : s)); }}
+        onContextMenu={(e) => e.preventDefault()}
         disabled={state === "sending" || state === "sent"}
-        className={`h-24 w-24 select-none rounded-full text-lg font-semibold text-white shadow-lg transition ${state === "holding" ? "scale-95 bg-alert pulse" : state === "sent" ? "bg-mute" : "bg-alert"}`}>
-        SOS
+        aria-label="SOS: hold for 3 seconds"
+        className={`relative grid h-28 w-28 touch-none select-none place-items-center rounded-full text-white transition ${holding ? "scale-95 bg-alert sc-sos-ring" : state === "sent" ? "bg-mute" : "bg-alert shadow-[0_18px_40px_-16px_rgba(229,72,77,.95)]"}`}>
+        <span className="pointer-events-none absolute inset-2 rounded-full ring-2 ring-white/25" aria-hidden />
+        <span className="flex flex-col items-center gap-0.5"><Siren className="h-6 w-6" aria-hidden /><span className="text-lg font-bold tracking-wide">SOS</span></span>
       </button>
-      <p className="mt-2 text-xs text-snow/60">{state === "holding" ? "Keep holding…" : "Hold for 3 seconds to send a silent alert"}</p>
-      {msg && <p className={`mt-2 text-sm font-medium ${state === "sent" ? "text-safe" : "text-alert"}`}>{msg}</p>}
+      <p className="mt-3 text-xs text-snow/60">{holding ? "Keep holding…" : state === "sending" ? "Sending…" : "Hold for 3 seconds to send a silent alert"}</p>
+      {msg && <p className={`mt-2 text-sm font-medium ${state === "sent" ? "text-mint" : "text-alert"}`} role="status">{msg}</p>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { checkTicketToken, decrypt } from "@/lib/crypto";
 import { Logo } from "@/components/Logo";
 import { Sos } from "./Sos";
+import { ThemeToggle } from "@/components/app/AppClient";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ticket" };
@@ -20,34 +21,37 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
   const statusUrl = `${process.env.APP_URL ?? ""}/status/${row.trip.code}`;
   const qr = await QRCode.toDataURL(statusUrl, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
   const boardQr = await QRCode.toDataURL(`${process.env.APP_URL ?? ""}/ticket/${id}?t=${t}`, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
+  const st = row.trip.status;
   return (
-    <main className="min-h-screen px-4 py-6">
+    <main className="sc-app sc-app-bg min-h-screen px-4 pb-10 pt-5">
       <div className="mx-auto max-w-sm">
-        <Logo />
-        <div className="card mt-5 overflow-hidden">
-          <div className="bg-night p-5 text-snow">
-            <p className="text-xs uppercase tracking-wider text-snow/50">{row.tenant}</p>
-            <h1 className="mt-1 text-2xl font-semibold tabular">{row.trip.code}</h1>
-            <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination}</p>
+        <div className="flex items-center justify-between"><Logo /><ThemeToggle /></div>
+        <div className="card mt-5 overflow-hidden" data-testid="ticket-card">
+          <div className="relative overflow-hidden bg-[linear-gradient(135deg,#0E1B33,#122a3f)] p-5 text-white">
+            <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-[#3DDC97]/15 blur-2xl" aria-hidden />
+            <div className="flex items-center justify-between gap-2"><p className="truncate text-[11px] font-semibold uppercase tracking-[.08em] text-white/60">{row.tenant}</p>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold ring-1 ring-white/15">{st === "departed" ? <><span className="h-1.5 w-1.5 rounded-full bg-[#3DDC97]" />On the road</> : st.charAt(0).toUpperCase() + st.slice(1).replace(/_/g, " ")}</span></div>
+            <h1 className="mt-2 text-3xl font-semibold tabular">{row.trip.code}</h1>
+            <p className="mt-0.5 text-sm text-white/75">{row.r.origin} <span className="text-white/40">→</span> {row.r.destination}</p>
           </div>
-          <div className="grid grid-cols-3 border-b border-dashed border-fg/15 text-center text-sm">
-            <div className="p-3"><p className="label">Seat</p><b className="text-xl tabular">{row.p.seatNo}</b></div>
-            <div className="col-span-2 p-3"><p className="label">Departs</p><b>{fmt(row.trip.scheduledAt)}</b></div>
+          <div className="relative grid grid-cols-3 border-b border-dashed border-fg/15 text-center text-sm">
+            <span className="absolute -left-2.5 -bottom-2.5 h-5 w-5 rounded-full bg-[var(--color-night)]" aria-hidden /><span className="absolute -right-2.5 -bottom-2.5 h-5 w-5 rounded-full bg-[var(--color-night)]" aria-hidden />
+            <div className="p-3.5"><p className="label">Seat</p><b className="text-2xl tabular">{row.p.seatNo}</b></div>
+            <div className="col-span-2 border-l border-fg/[0.06] p-3.5"><p className="label">Departs</p><b>{fmt(row.trip.scheduledAt)}</b></div>
           </div>
-          <div className="border-b border-fg/5 p-5 text-center" data-testid="boarding-qr">
+          <div className="border-b border-fg/[0.06] p-5 text-center" data-testid="boarding-qr">
             <p className="label">Boarding pass: show to the clerk</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={boardQr} alt="Boarding QR code" className="mx-auto mt-2 h-44 w-44" />
-            <p className="mt-1 text-xs text-snow/50">{row.p.boardedAt ? "Boarded" : "Not boarded yet"}{row.p.disembarkedAt ? " · arrived and scanned out" : ""} · <a className="underline" href={`/ticket/${id}/print?t=${t}`}>Print</a></p>
+            <img src={boardQr} alt="Boarding QR code" className="mx-auto mt-3 h-48 w-48 rounded-xl bg-white p-2 ring-1 ring-fg/10" />
+            <p className="mt-2 text-xs text-snow/55">{row.p.boardedAt ? "Boarded" : "Not boarded yet"}{row.p.disembarkedAt ? " · arrived and scanned out" : ""} · <a className="font-medium text-mint underline-offset-2 hover:underline" href={`/ticket/${id}/print?t=${t}`}>Print</a></p>
           </div>
-          <div className="p-5 text-center">
-            <p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p>
+          <div className="border-b border-fg/[0.06] p-5"><Sos pid={id} t={t} live={st === "departed"} /></div>
+          <div className="flex items-center gap-4 p-5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt="QR code for trip status" className="mx-auto mt-3 h-44 w-44" />
-            <p className="mt-2 text-xs text-snow/60">Family scan: trip status.</p>
+            <img src={qr} alt="QR code for trip status" className="h-24 w-24 shrink-0 rounded-lg bg-white p-1.5 ring-1 ring-fg/10" />
+            <div className="min-w-0"><p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p><p className="mt-1 text-xs text-snow/60">Family scan: trip status.</p></div>
           </div>
-          <div className="border-t border-fg/5 p-5"><Sos pid={id} t={t} live={row.trip.status === "departed"} /></div>
-          <p className="border-t border-fg/5 p-4 text-center text-xs text-snow/50">Operator line {row.phone ?? "—"} · Emergency 112 · FRSC 122</p>
+          <p className="border-t border-fg/[0.06] px-5 py-4 text-center text-xs text-snow/50">{row.phone ? `Operator line ${row.phone} · ` : ""}Emergency 112 · FRSC 122</p>
         </div>
       </div>
     </main>

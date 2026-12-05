@@ -7,7 +7,7 @@ import { canUseApp } from "@/lib/apps";
 import { driverContext } from "@/lib/driver";
 import { mapClientConfig } from "@/lib/map/config";
 import { inboxFor, pendingAlerts } from "@/lib/messages";
-import { AppShell, appMetadata, Card } from "@/components/app/AppShell";
+import { AppShell, appMetadata, Card, ProfileCard, SettingsList, SettingsRow, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
 import DriverApp from "@/app/driver/DriverApp";
 import { DriverInbox } from "./DriverInbox";
 import { appSignOut } from "../actions";
@@ -35,10 +35,14 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
     const [d] = await db.select().from(schema.drivers).where(eq(schema.drivers.userId, v.user.id));
     return (
       <AppShell slug="driver" tab="me" title="Me" badge={{ messages: alerts.length }}>
-        <Card><p className="text-lg font-semibold">{v.user.displayName}</p><p className="text-sm text-snow/55">{v.memberships.filter((m) => m.role === "driver").map((m) => m.tenantName).join(", ")}</p>
-          <p className="mt-2 text-sm text-snow/60">Licence {d?.licenseNo ?? "—"}{d?.licenseExpires ? ` · expires ${d.licenseExpires}` : ""} · NIN {d?.ninEnc ? "on file" : "not given (optional)"}</p></Card>
-        <Card><p className="flex items-center gap-1.5 text-sm text-snow/70">Cancel and duress PINs<InfoTip text="In danger, enter the duress PIN on the cancel screen. It looks like a cancel but silently alerts the control room." doc="apps#driver" /></p></Card>
-        <form action={appSignOut.bind(null, "driver")}><button className="btn btn-ghost w-full">Sign out</button></form>
+        <ProfileCard slug="driver" name={v.user.displayName} detail={v.memberships.filter((m) => m.role === "driver").map((m) => m.tenantName).join(", ")} />
+        <SettingsList>
+          <SettingsRow icon="BadgeCheck" title={`Licence ${d?.licenseNo ?? "—"}`} detail={d?.licenseExpires ? `Expires ${d.licenseExpires}` : "No expiry date on file"} />
+          <SettingsRow icon="Fingerprint" title="NIN" detail={d?.ninEnc ? "On file" : "Not given (optional)"} />
+          <SettingsRow icon="KeyRound" title={<span className="inline-flex items-center gap-1.5">Cancel and duress PINs<InfoTip text="In danger, enter the duress PIN on the cancel screen. It looks like a cancel but silently alerts the control room." doc="apps#driver" /></span>} detail="Set by your operator" />
+          <ThemeToggle variant="row" />
+        </SettingsList>
+        <form action={appSignOut.bind(null, "driver")}><SignOutButton /></form>
       </AppShell>
     );
   }
@@ -51,8 +55,8 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   }
   return (
     <AppShell slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
-      <div className="-mx-4 -mt-4 bg-night text-snow"><DriverApp trip={trip} config={mapClientConfig({ staff: false })} /></div>
-      {ai.triage && <Card><p className="mb-2 text-sm font-semibold">Report a problem (not an emergency)</p><ReportProblem voice={ai.voice} /></Card>}
+      <DriverApp trip={trip} config={mapClientConfig({ staff: false })} />
+      {ai.triage && <Card icon="Flag" title="Report a problem" hint="Not an emergency"><ReportProblem voice={ai.voice} /></Card>}
     </AppShell>
   );
 }

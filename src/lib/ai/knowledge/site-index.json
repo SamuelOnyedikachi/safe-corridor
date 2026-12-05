@@ -528,7 +528,7 @@
    "anchor": "install",
    "title": "Installing",
    "page": "Phone apps",
-   "text": "Installing. The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use Add to home screen .",
+   "text": "Installing. The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use Add to home screen . Every app has a sun/moon button in its header, and Me → Appearance switches between Night and Day . It is the same setting as the map style on the main platform. With no signal, a banner says your updates are saved and sent when it returns.",
    "access": "public",
    "pages": []
   },
@@ -550,7 +550,7 @@
    "anchor": "scanning",
    "title": "Agent and park arrivals",
    "page": "Phone apps",
-   "text": "Agent and park arrivals. Agents scan the QR on a passenger's ticket (online booking or printed) to mark them boarded. Park arrivals scan each passenger out as they leave the vehicle; passengers not scanned out after arrival raise a missing-passenger alert.",
+   "text": "Agent and park arrivals. On a phone, Scan ticket with camera (arrivals: Scan out with camera ) opens the camera; Close stops it. You can also type a ticket link or code. Agents scan the QR on a passenger's ticket (online booking or printed) to mark them boarded. Park arrivals scan each passenger out as they leave the vehicle; passengers not scanned out after arrival raise a missing-passenger alert.",
    "access": "public",
    "pages": []
   },
@@ -3027,10 +3027,7 @@
    "anchor": null,
    "title": "Agency room",
    "page": "Agency room",
-   "text": "Agency room",
-   "buttons": [
-    "Sign out"
-   ]
+   "text": "Agency room"
   },
   {
    "id": "page:/app/agent",
@@ -3039,10 +3036,7 @@
    "anchor": null,
    "title": "Agent app",
    "page": "Agent app",
-   "text": "Agent app",
-   "buttons": [
-    "Sign out"
-   ]
+   "text": "Agent app"
   },
   {
    "id": "page:/app/ambulance",
@@ -3051,10 +3045,7 @@
    "anchor": null,
    "title": "/app/ambulance",
    "page": "/app/ambulance",
-   "text": "/app/ambulance",
-   "buttons": [
-    "Sign out"
-   ]
+   "text": "/app/ambulance"
   },
   {
    "id": "page:/app/driver",
@@ -3065,8 +3056,7 @@
    "page": "Driver app",
    "text": "Driver app",
    "buttons": [
-    "Send",
-    "Sign out"
+    "Send"
    ]
   },
   {
@@ -3078,7 +3068,6 @@
    "page": "Park arrivals",
    "text": "Park arrivals",
    "buttons": [
-    "Sign out",
     "Mark arrived"
    ]
   },
@@ -3165,8 +3154,7 @@
     "Remove",
     "Add car",
     "Add companion",
-    "Start trip",
-    "Sign out"
+    "Start trip"
    ]
   },
   {
@@ -3393,8 +3381,7 @@
    "text": "Driver",
    "buttons": [
     "Start",
-    "Cancel alarm",
-    "Send"
+    "Cancel alarm"
    ]
   },
   {

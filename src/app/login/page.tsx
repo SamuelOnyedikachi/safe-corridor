@@ -4,6 +4,8 @@ import { getViewer } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
 import { Logo } from "@/components/Logo";
 import { LoginForm } from "./LoginForm";
+import { NavIcon } from "@/components/nav/Icon";
+import { ThemeToggle } from "@/components/app/AppClient";
 
 export const metadata = { title: "Sign in" };
 
@@ -12,15 +14,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (v) redirect(homeFor(v));
   const { next, expired } = await searchParams;
   return (
-    <main className="grid min-h-screen place-items-center bg-night px-4">
+    <main className="sc-auth sc-app-bg relative grid min-h-[100dvh] place-items-center px-4 py-10">
+      <div className="absolute right-3 top-3" style={{ top: "max(.75rem, env(safe-area-inset-top))" }}><ThemeToggle /></div>
       <div className="w-full max-w-sm">
-        <div className="mb-6 text-center"><Logo light className="text-xl" /></div>
-        <div className="card p-6">
-          <h1 className="mb-1 text-lg font-semibold">Staff sign in</h1>
-          {expired && <p className="mb-4 rounded-md bg-amber/15 px-3 py-2 text-sm text-amber">Sign-in expired. Start again.</p>}
+        <div className="mb-7 flex justify-center"><Logo className="text-xl" /></div>
+        <div className="card p-6 sm:p-7">
+          <div className="mb-5 flex items-center gap-3"><NavIcon name="KeyRound" size="lg" tint="mint" /><div><h1 className="text-lg font-semibold leading-tight">Staff sign in</h1><p className="text-xs text-snow/50">Control room, parks, operators and agencies</p></div></div>
+          {expired && <p className="mb-4 rounded-xl bg-amber/12 px-3 py-2.5 text-sm text-amber ring-1 ring-amber/30">Sign-in expired. Start again.</p>}
           <LoginForm next={next} />
         </div>
-        <p className="mt-5 text-center text-sm text-snow/60"><Link href="/" className="underline">Check a trip as a family member</Link> · <Link href="/docs" className="underline">Docs</Link></p>
+        <p className="mt-6 text-center text-sm text-snow/60"><Link href="/" className="underline-offset-2 hover:text-snow hover:underline">Check a trip as a family member</Link> <span className="text-snow/30">·</span> <Link href="/docs" className="underline-offset-2 hover:text-snow hover:underline">Docs</Link></p>
       </div>
     </main>
   );

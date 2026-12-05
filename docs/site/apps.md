@@ -9,13 +9,15 @@ summary: Installing the role apps and what each one does.
 ## Installing {#install}
 The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use **Add to home screen**.
 
+Every app has a sun/moon button in its header, and **Me → Appearance** switches between **Night** and **Day**. It is the same setting as the map style on the main platform. With no signal, a banner says your updates are saved and sent when it returns.
+
 ## Driver {#driver}
 Share location, panic, cancel (or duress) and read messages. Location sharing only runs while a trip is active.
 
 Your park clerk assigns trips; pull down to refresh. Cancel and duress PINs are set by your operator. Under threat, enter the duress PIN on the cancel screen: it looks like a normal cancel but silently alerts the control room.
 
 ## Agent and park arrivals {#scanning}
-Agents scan the QR on a passenger's ticket (online booking or printed) to mark them boarded. Park arrivals scan each passenger out as they leave the vehicle; passengers not scanned out after arrival raise a missing-passenger alert.
+On a phone, **Scan ticket with camera** (arrivals: **Scan out with camera**) opens the camera; **Close** stops it. You can also type a ticket link or code. Agents scan the QR on a passenger's ticket (online booking or printed) to mark them boarded. Park arrivals scan each passenger out as they leave the vehicle; passengers not scanned out after arrival raise a missing-passenger alert.
 
 ## Passenger {#passenger}
 Passengers see their tickets from the last two weeks, can raise a silent SOS during a trip (in an emergency also call 112), and can add a journey made with a park that did not register them; a clerk confirms it.

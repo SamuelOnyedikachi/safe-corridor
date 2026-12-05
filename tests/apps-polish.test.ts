@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { tripTone } from "@/components/app/AppShell";
+
+const walk = (d: string, out: string[] = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else out.push(p); } return out; };
+const tsx = walk("src").filter((f) => f.endsWith(".tsx"));
+const css = fs.readFileSync("src/app/globals.css", "utf8");
+const read = (f: string) => fs.readFileSync(f, "utf8");
+
+describe("role apps polish", () => {
+  it("every btn-* and sc-ico tint-* class used in the UI is defined in globals.css", () => {
+    const missing = new Set<string>();
+    for (const f of tsx) for (const m of read(f).matchAll(/\b(btn-[a-z]+|tint-(?:mint|amber|alert|sky|violet|solid-alert))\b/g)) {
+      if (!new RegExp(`\\.${m[1]}\\b`).test(css)) missing.add(`${m[1]} (${f})`);
+    }
+    expect([...missing]).toEqual([]);
+  });
+
+  it("keeps the hooks safety flows and tests rely on", () => {
+    const want: [string, string[]][] = [
+      ["src/app/driver/DriverApp.tsx", ["proximity-banner", "driver-panic", "driver-panic-countdown"]],
+      ["src/app/app/passenger/PrivateLive.tsx", ["zone-warning", "zone-warning-ack", "private-checkin", "private-sos", "private-sos-confirm"]],
+      ["src/app/ticket/[id]/Sos.tsx", ["ticket-sos"]],
+      ["src/app/share/[token]/page.tsx", ["share-view"]],
+      ["src/components/app/Scanner.tsx", ["scanner-camera"]],
+    ];
+    for (const [f, ids] of want) for (const id of ids) expect(read(f), `${f} ${id}`).toContain(`"${id}"`);
+  });
+
+  it("app screens use the shared shell and no screen text says demo", () => {
+    for (const slug of ["driver", "passenger", "agent", "park", "agency", "ambulance"]) expect(read(`src/app/app/${slug}/page.tsx`)).toContain("<AppShell");
+    const files = tsx.filter((f) => /src\/(app\/(app|login|share|status|book|ticket|driver|my-travels)|components\/app)\//.test(f));
+    const hits: string[] = [];
+    for (const f of files) read(f).split("\n").forEach((l, i) => { for (const m of l.matchAll(/>([^<>{}]*)</g)) if (/\bdemo\b/i.test(m[1])) hits.push(`${f}:${i + 1}`); for (const m of l.matchAll(/"([^"]*)"/g)) if (/\bdemo\b/i.test(m[1]) && /\s/.test(m[1])) hits.push(`${f}:${i + 1}`); });
+    expect(hits).toEqual([]);
+  });
+
+  it("labels trip states in plain words", () => {
+    expect(tripTone("departed")).toEqual({ tone: "ok", label: "On the road" });
+    expect(tripTone("needs_review").label).toBe("needs review");
+  });
+});

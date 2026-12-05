@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { CircleCheck, Flag, MessageSquare, Share2, Siren } from "lucide-react";
+import { Banner } from "@/components/app/AppShell";
 import { Result, type ActionResult } from "@/components/admin/ActionForm";
 import { checkInMyTrip, endMyTrip, shareMyTrip, sosMyTrip, textMyNok, unshareMyTrip } from "./privateActions";
 
@@ -72,42 +74,39 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
   const at = () => (last ? { lat: last.lat, lon: last.lon } : null);
   const run = (f: () => Promise<ActionResult>, refresh = true) => start(async () => { const r = await f(); setRes(r); if (refresh && !r.error) router.refresh(); });
 
+  const hm = (t: number | string) => new Date(t).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
   return (
     <div className="space-y-3" data-testid="private-live">
-      {alerts.map((a) => (
-        <div key={a.id} role="alert" data-testid="zone-warning" className={`rounded-xl p-3 ring-1 ${a.zoneKind === "no_go" || a.severity === "high" ? "bg-alert/15 ring-alert/40" : "bg-amber/12 ring-amber/40"}`}>
-          <p className={`text-xs font-semibold uppercase tracking-wider ${a.zoneKind === "no_go" || a.severity === "high" ? "text-alert" : "text-amber"}`}>Zone warning · {a.zoneName}</p>
-          <p className="mt-1 text-sm text-snow/85">{a.body}</p>
-          <div className="mt-2 flex items-center gap-2">
-            <button className="btn btn-primary !py-1.5 text-sm" onClick={() => ackAlert(a.id)} data-testid="zone-warning-ack">Acknowledge</button>
-            <span className="text-xs text-snow/50">{new Date(a.createdAt).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} WAT{a.escalated ? " · the control room has been told" : ""}</span>
-          </div>
-        </div>
-      ))}
-      <div className="flex items-center gap-2 text-xs">
-        <span className={`h-2 w-2 rounded-full ${gps === "on" ? "bg-mint" : gps === "denied" ? "bg-alert" : "bg-amber"}`} />
-        <span className="text-snow/70">{gps === "on" ? `Location on${last ? ` · ${new Date(last.at).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} WAT` : ""}` : gps === "denied" ? "Location is blocked. Allow it in your browser so we can follow your trip." : gps === "none" ? "This phone cannot share location." : "Finding your location…"}</span>
-        {queued > 0 && <span className="ml-auto text-snow/45">{queued} waiting for signal</span>}
+      {alerts.map((a) => {
+        const high = a.zoneKind === "no_go" || a.severity === "high";
+        return (
+          <Banner key={a.id} role="alert" testId="zone-warning" tone={high ? "alert" : "warn"} icon={high ? "OctagonAlert" : "TriangleAlert"} title={<>Zone warning · {a.zoneName}</>}
+            action={<><button className="btn btn-primary" onClick={() => ackAlert(a.id)} data-testid="zone-warning-ack">Acknowledge</button><span className="text-xs text-snow/55">{hm(a.createdAt)} WAT{a.escalated ? " · the control room has been told" : ""}</span></>}>
+            {a.body}
+          </Banner>
+        );
+      })}
+      <div className="flex items-center gap-2.5 rounded-xl bg-fg/[0.04] px-3 py-2.5 text-xs" data-testid="private-gps">
+        <span className={`relative h-2.5 w-2.5 shrink-0 rounded-full ${gps === "on" ? "bg-mint pulse" : gps === "denied" ? "bg-alert" : "bg-amber"}`} />
+        <span className="min-w-0 text-snow/75">{gps === "on" ? `Location on${last ? ` · ${hm(last.at)} WAT` : ""}` : gps === "denied" ? "Location is blocked. Allow it in your browser so we can follow your trip." : gps === "none" ? "This phone cannot share location." : "Finding your location…"}</span>
+        {queued > 0 && <span className="ml-auto shrink-0 text-snow/45">{queued} waiting for signal</span>}
       </div>
-      {dueCheckin && <p className="rounded-lg bg-amber/10 p-2 text-sm text-amber ring-1 ring-amber/30">Time to check in: tap “I’m OK”.</p>}
+      {dueCheckin && <Banner tone="warn" icon="Clock" title="Time to check in">Tap “I’m OK” so we know you are safe.</Banner>}
       <div className="grid grid-cols-2 gap-2">
-        <button className="btn btn-primary" disabled={pending} onClick={() => run(() => checkInMyTrip(tripId, at()))} data-testid="private-checkin">I’m OK</button>
-        <button className="btn btn-ghost" disabled={pending} onClick={() => run(() => shareMyTrip(tripId), false)}>Share with family</button>
-        {hasNok && <button className="btn btn-ghost" disabled={pending} onClick={() => run(() => textMyNok(tripId))}>Text my next of kin</button>}
-        {shared && <button className="btn btn-ghost" disabled={pending} onClick={() => run(() => unshareMyTrip(tripId))}>Stop sharing</button>}
+        <button className="btn btn-primary btn-lg col-span-2" disabled={pending} onClick={() => run(() => checkInMyTrip(tripId, at()))} data-testid="private-checkin"><CircleCheck className="h-[18px] w-[18px]" aria-hidden />I’m OK</button>
+        <button className="btn btn-soft" disabled={pending} onClick={() => run(() => shareMyTrip(tripId), false)}><Share2 className="h-4 w-4" aria-hidden />Share with family</button>
+        {hasNok && <button className="btn btn-soft" disabled={pending} onClick={() => run(() => textMyNok(tripId))}><MessageSquare className="h-4 w-4" aria-hidden />Text my next of kin</button>}
+        {shared && <button className="btn btn-soft" disabled={pending} onClick={() => run(() => unshareMyTrip(tripId))}>Stop sharing</button>}
       </div>
       {!sosArm ? (
-        <button className="btn w-full bg-alert py-4 text-lg font-bold text-white" onClick={() => setSosArm(true)} data-testid="private-sos">SOS</button>
+        <button className="btn btn-alert btn-lg w-full !rounded-2xl py-4 text-lg font-bold tracking-wide" onClick={() => setSosArm(true)} data-testid="private-sos"><Siren className="h-5 w-5" aria-hidden />SOS</button>
       ) : (
-        <div className="rounded-xl bg-alert/15 p-3 ring-1 ring-alert/40">
-          <p className="text-sm">Send an SOS to the 24/7 control room with your location?</p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button className="btn bg-alert font-bold text-white" disabled={pending} onClick={() => { setSosArm(false); run(async () => { await flush(); return sosMyTrip(tripId, at()); }, false); }} data-testid="private-sos-confirm">Send SOS</button>
-            <button className="btn btn-ghost" onClick={() => setSosArm(false)}>Cancel</button>
-          </div>
-        </div>
+        <Banner tone="alert" icon="Siren" title="Send an SOS?" action={<div className="grid w-full grid-cols-2 gap-2">
+          <button className="btn btn-alert font-bold" disabled={pending} onClick={() => { setSosArm(false); run(async () => { await flush(); return sosMyTrip(tripId, at()); }, false); }} data-testid="private-sos-confirm">Send SOS</button>
+          <button className="btn btn-soft" onClick={() => setSosArm(false)}>Cancel</button>
+        </div>}>The 24/7 control room gets your location.</Banner>
       )}
-      <button className="btn btn-ghost w-full" disabled={pending} onClick={() => { if (window.confirm(`End trip ${code}? Tracking stops.`)) run(async () => { await flush(); localStorage.removeItem(KEY(tripId)); return endMyTrip(tripId); }); }}>I have arrived · end trip</button>
+      <button className="btn btn-ghost w-full" disabled={pending} onClick={() => { if (window.confirm(`End trip ${code}? Tracking stops.`)) run(async () => { await flush(); localStorage.removeItem(KEY(tripId)); return endMyTrip(tripId); }); }}><Flag className="h-4 w-4" aria-hidden />I have arrived · end trip</button>
       <Result s={res} />
     </div>
   );

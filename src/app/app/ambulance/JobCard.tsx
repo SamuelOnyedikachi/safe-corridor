@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { LocateFixed, Navigation } from "lucide-react";
 import { Result, type ActionResult } from "@/components/admin/ActionForm";
 import { moveJob, respondJob, shareJobLocation } from "./actions";
 
@@ -31,23 +32,23 @@ export function JobActions({ id, status, at, hospitals }: { id: string; status: 
 
   return (
     <div className="space-y-2">
-      {at && <a className="btn btn-ghost w-full" href={`https://www.google.com/maps/dir/?api=1&destination=${at[1]},${at[0]}&travelmode=driving`} target="_blank" rel="noreferrer">Directions to the scene</a>}
+      {at && <a className="btn btn-soft w-full" href={`https://www.google.com/maps/dir/?api=1&destination=${at[1]},${at[0]}&travelmode=driving`} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" aria-hidden />Directions to the scene</a>}
       {status === "requested" && (
         <div className="grid grid-cols-2 gap-2">
-          <button className="btn btn-primary" disabled={pending} onClick={() => run(() => respondJob(id, true))} data-testid="job-accept">Accept</button>
-          <button className="btn btn-ghost" disabled={pending} onClick={() => run(() => respondJob(id, false, reason || "Not available"))}>Decline</button>
-          <input value={reason} onChange={(e) => setReason(e.target.value.slice(0, 120))} placeholder="Reason if you decline" className="col-span-2 rounded-lg bg-fg/5 px-3 py-2 text-sm ring-1 ring-fg/10" />
+          <button className="btn btn-primary btn-lg" disabled={pending} onClick={() => run(() => respondJob(id, true))} data-testid="job-accept">Accept</button>
+          <button className="btn btn-soft btn-lg" disabled={pending} onClick={() => run(() => respondJob(id, false, reason || "Not available"))}>Decline</button>
+          <input value={reason} onChange={(e) => setReason(e.target.value.slice(0, 120))} placeholder="Reason if you decline" aria-label="Reason if you decline" className="field col-span-2" />
         </div>
       )}
       {NEXT[status] && (
         <div className="grid gap-2">
           {status === "on_scene" && hospitals.length > 0 && (
-            <select value={hosp} onChange={(e) => setHosp(e.target.value)} className="rounded-lg bg-fg/5 px-3 py-2 text-sm ring-1 ring-fg/10">{hospitals.map((h) => <option key={h.id} value={h.name}>{h.name} · {(h.distanceM / 1000).toFixed(1)} km</option>)}</select>
+            <select value={hosp} onChange={(e) => setHosp(e.target.value)} aria-label="Hospital" className="field">{hospitals.map((h) => <option key={h.id} value={h.name}>{h.name} · {(h.distanceM / 1000).toFixed(1)} km</option>)}</select>
           )}
           {NEXT[status].map(([k, label]) => <button key={k} className="btn btn-primary" disabled={pending} onClick={() => run(() => moveJob(id, k, k === "transporting" ? hosp : undefined))}>{label}</button>)}
         </div>
       )}
-      {gps && <p className="text-xs text-snow/50">{gps}</p>}
+      {gps && <p className="flex items-center gap-1.5 text-xs text-snow/55"><LocateFixed className="h-3.5 w-3.5" aria-hidden />{gps}</p>}
       <Result s={res} />
     </div>
   );

@@ -31,7 +31,7 @@ export default async function DriverPage() {
           </Link>
         </div>
       </header>
-      <DriverApp trip={trip} config={mapClientConfig({ staff: false })} />
+      <div className="sc-app px-4 pb-8"><DriverApp trip={trip} config={mapClientConfig({ staff: false })} /></div>
     </div>
   );
 }

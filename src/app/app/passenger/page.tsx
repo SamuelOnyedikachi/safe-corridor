@@ -10,7 +10,8 @@ import { hmac, ticketToken } from "@/lib/crypto";
 import { getPassengerSession } from "@/lib/directory";
 import { bookableTrips } from "@/lib/bookings";
 import { formatNaira } from "@/lib/money";
-import { AppShell, appMetadata, Card, Empty } from "@/components/app/AppShell";
+import { AppShell, appMetadata, Badge, Card, EmergencyLine, Empty, ProfileCard, RouteLine, SettingsList, SettingsRow, SignOutButton, ThemeToggle, tripTone } from "@/components/app/AppShell";
+import { NavIcon } from "@/components/nav/Icon";
 import { Sos } from "@/app/ticket/[id]/Sos";
 import { PaxLogout } from "@/app/my-travels/TravelForm";
 import { appSignOut } from "../actions";
@@ -46,11 +47,13 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
     const trips = (await bookableTrips(200)).filter((t) => t.fareKobo && t.free > 0);
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
-        {trips.length === 0 && <Empty>No departures open for booking.</Empty>}
+        {trips.length === 0 && <Empty icon="CalendarPlus" title="Nothing to book yet">No departures are open for booking. Check again later.</Empty>}
         {pageSlice(trips, paging).map((t) => (
-          <Link key={t.id} href={`/book/${t.id}`} className="block rounded-2xl bg-fg/[0.04] p-4 ring-1 ring-fg/10">
-            <div className="flex justify-between"><b>{t.origin} → {t.destination}</b><span className="tabular">{formatNaira(t.fareKobo)}</span></div>
-            <p className="text-xs text-snow/50">{when(t.scheduledAt)} WAT · {t.operator} · {t.free} seats free</p>
+          <Link key={t.id} href={`/book/${t.id}`} className="card sc-lift group block p-4" data-testid="pax-book-trip">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0"><RouteLine className="font-semibold" from={t.origin} to={t.destination} /><p className="mt-1 text-xs text-snow/55">{when(t.scheduledAt)} WAT · {t.operator}</p></div>
+              <div className="shrink-0 text-right"><p className="font-semibold tabular">{formatNaira(t.fareKobo)}</p><p className="mt-1 text-xs text-snow/50">{t.free} seats free</p></div>
+            </div>
           </Link>
         ))}
         <Pagination total={trips.length} page={paging.page} size={paging.size} />
@@ -60,7 +63,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
   if (tab === "drive" && priv) {
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="drive" title="Private trip">
-        {phoneHash ? <PrivateTab phoneHash={phoneHash} paging={await pagingFor(v, sp, "private")} /> : <Empty>Add a phone number to your account to travel privately.</Empty>}
+        {phoneHash ? <PrivateTab phoneHash={phoneHash} paging={await pagingFor(v, sp, "private")} /> : <Empty icon="CarFront" title="Add your phone number">Add a phone number to your account to travel privately.</Empty>}
       </AppShell>
     );
   }
@@ -68,44 +71,66 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
     const mine = priv && phoneHash ? await activePrivateTrip(phoneHash) : null;
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="sos" title="Emergency">
-        {mine && <Card><p className="mb-3 text-sm text-snow/70">Your car · {mine.p.originLabel} → {mine.p.destLabel}</p><PrivateLive tripId={mine.t.id} code={mine.t.code} dueCheckin={false} shared={!!mine.p.shareTokenHash} hasNok={false} /></Card>}
-        {live.length === 0 && mine ? null : live.length === 0 ? <Empty>SOS works on a trip that has departed. Emergency: 112.</Empty> : live.map(({ p, t, r }) => (
-          <Card key={p.id}><p className="mb-3 text-sm text-snow/70">{t.code} · {r.origin} → {r.destination} · seat {p.seatNo}</p><div className="rounded-xl bg-night p-3 text-snow"><Sos pid={p.id} t={ticketToken(p.id)} live /></div></Card>
+        {mine && <Card icon="CarFront" title="Your car" hint={`${mine.p.originLabel} → ${mine.p.destLabel}`}><PrivateLive tripId={mine.t.id} code={mine.t.code} dueCheckin={false} shared={!!mine.p.shareTokenHash} hasNok={false} /></Card>}
+        {live.length === 0 && mine ? null : live.length === 0 ? <Empty icon="Siren" title="SOS opens when your trip departs">SOS appears on your ticket once the bus leaves. Emergency now? Call 112.</Empty> : live.map(({ p, t, r }) => (
+          <Card key={p.id} icon="Ticket" title={t.code} hint={`Seat ${p.seatNo}`} right={<Badge tone="ok" dot>On the road</Badge>}>
+            <RouteLine className="mb-4 text-sm text-snow/70" from={r.origin} to={r.destination} />
+            <Sos pid={p.id} t={ticketToken(p.id)} live />
+          </Card>
         ))}
-        <Card><p className="text-sm">Emergency <b>112</b> · FRSC <b>122</b></p></Card>
+        <EmergencyLine />
       </AppShell>
     );
   }
   if (tab === "help" && helpTabs.length) {
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="help" title="Help">
-        {ai.assistant ? <Card><Assistant voice={ai.voice} /></Card> : (
-          <Card><p className="mb-2 text-sm font-semibold">Report a problem</p><ReportProblem voice={ai.voice} /></Card>
+        {ai.assistant ? <Card icon="Sparkles" title="Assistant"><Assistant voice={ai.voice} /></Card> : (
+          <Card icon="Flag" title="Report a problem"><ReportProblem voice={ai.voice} /></Card>
         )}
-        <Card><p className="text-sm">Emergency <b>112</b> · FRSC <b>122</b>. For danger on a trip under way use the SOS tab.</p></Card>
+        <EmergencyLine extra=". For danger on a trip under way use the SOS tab." />
       </AppShell>
     );
   }
   if (tab === "me") {
     return (
       <AppShell extraTabs={helpTabs} slug="passenger" tab="me" title="Me">
-        <Card><p className="text-lg font-semibold">{v?.user.displayName ?? "Passenger"}</p><p className="text-sm text-snow/55">{v ? v.user.email ?? v.user.username : "Signed in with a phone code"}</p></Card>
-        <Link href="/my-travels" className="btn btn-ghost w-full">Add a journey a park did not register</Link>
-        {v ? <form action={appSignOut.bind(null, "passenger")}><button className="btn btn-ghost w-full">Sign out</button></form> : <PaxLogout />}
+        <ProfileCard slug="passenger" name={v?.user.displayName ?? "Passenger"} detail={v ? v.user.email ?? v.user.username : "Signed in with a phone code"} />
+        <SettingsList>
+          <SettingsRow icon="Plus" title="Add a journey" detail="One a park did not register" href="/my-travels" />
+          <ThemeToggle variant="row" />
+        </SettingsList>
+        {v ? <form action={appSignOut.bind(null, "passenger")}><SignOutButton /></form> : <PaxLogout full />}
       </AppShell>
     );
   }
   return (
     <AppShell extraTabs={helpTabs} slug="passenger" tab="tickets" title="My tickets" badge={{ sos: live.length }}>
-      {!phoneHash && <Empty>Add a phone number to see tickets.</Empty>}
-      {ai.ticketSnap && <Link href="/my-travels" className="block rounded-2xl bg-amber/10 p-4 text-sm ring-1 ring-amber/30" data-ai="snap-link"><b>✦ Snap a paper ticket</b></Link>}
-      {phoneHash && tickets.length === 0 && <Empty>No tickets in the last two weeks.</Empty>}
-      {pageSlice(tickets, paging).map(({ p, t, r, op }) => (
-        <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="block overflow-hidden rounded-2xl bg-fg/[0.04] ring-1 ring-fg/10" data-testid="pax-ticket">
-          <div className="flex items-center justify-between p-4"><div><p className="text-xs text-snow/50">{op}</p><b className="tabular">{t.code}</b><p className="text-sm">{r.origin} → {r.destination}</p></div><div className="text-right"><p className="text-xs text-snow/50">Seat</p><p className="text-2xl font-semibold tabular">{p.seatNo}</p></div></div>
-          <p className="border-t border-fg/5 px-4 py-2 text-xs text-snow/55">{when(t.scheduledAt)} WAT · <span className="capitalize">{t.status}</span>{p.boardedAt ? " · boarded" : ""}{p.disembarkedAt ? " · arrived" : ""}</p>
+      {!phoneHash && <Empty icon="Ticket" title="Add your phone number">Tickets are found by the phone number on your booking.</Empty>}
+      {ai.ticketSnap && (
+        <Link href="/my-travels" className="card sc-lift flex items-center gap-3 p-3.5" data-ai="snap-link">
+          <NavIcon name="Sparkles" tint="amber" />
+          <span className="min-w-0 flex-1"><b className="block text-sm">Snap a paper ticket</b><span className="block text-xs text-snow/55">Add a journey from a photo of your ticket</span></span>
+          <NavIcon name="ChevronRight" size="sm" className="!bg-transparent text-snow/35" />
         </Link>
-      ))}
+      )}
+      {phoneHash && tickets.length === 0 && <Empty icon="Ticket" title="No tickets yet">Tickets from the last two weeks appear here.</Empty>}
+      {pageSlice(tickets, paging).map(({ p, t, r, op }) => {
+        const st = tripTone(t.status);
+        return (
+          <Link key={p.id} href={`/ticket/${p.id}?t=${ticketToken(p.id)}`} className="card sc-lift block overflow-hidden" data-testid="pax-ticket">
+            <div className="flex items-stretch">
+              <div className="min-w-0 flex-1 p-4">
+                <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-snow/50">{op}</p><Badge tone={st.tone} dot={t.status === "departed"} className="ml-auto">{st.label}</Badge></div>
+                <p className="mt-1.5 text-lg font-semibold tabular leading-tight">{t.code}</p>
+                <RouteLine className="mt-0.5 text-sm text-snow/75" from={r.origin} to={r.destination} />
+              </div>
+              <div className="flex w-20 shrink-0 flex-col items-center justify-center border-l border-dashed border-fg/15 bg-fg/[0.03]"><p className="text-[10px] font-semibold uppercase tracking-[.08em] text-snow/45">Seat</p><p className="text-3xl font-semibold tabular leading-none">{p.seatNo}</p></div>
+            </div>
+            <p className="flex items-center gap-1.5 border-t border-fg/[0.06] px-4 py-2.5 text-xs text-snow/55"><NavIcon name="Clock" size="sm" className="!h-4 !w-4 !bg-transparent" />{when(t.scheduledAt)} WAT{p.boardedAt ? " · boarded" : ""}{p.disembarkedAt ? " · arrived" : ""}</p>
+          </Link>
+        );
+      })}
       <Pagination total={tickets.length} page={paging.page} size={paging.size} />
     </AppShell>
   );
