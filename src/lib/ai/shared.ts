@@ -3,6 +3,7 @@
 export const AI_FEATURES = {
   ticketSnap: { label: "Ticket snap", help: "Passengers (and clerks) photograph a paper ticket; the vision model reads it and pre-fills the form.", kind: "vision" },
   idSnap: { label: "ID snap at boarding", help: "Clerks photograph a voter card, licence, passport or NIN slip to pre-fill the passenger's name and ID.", kind: "vision" },
+  manifestSnap: { label: "Paper manifest snap", help: "Clerks photograph a handwritten park manifest; the model suggests seats for the clerk to confirm. Suggest-only.", kind: "vision" },
   docExpiry: { label: "Document expiry reading", help: "Read the expiry date from an insurance or roadworthiness document in the vehicle form.", kind: "vision" },
   embeddings: { label: "Embeddings and fuzzy matching", help: "Embeds parks, operators, vehicles and routes; suggests matches in ticket snap and CSV import.", kind: "embed" },
   duplicates: { label: "Duplicate detection", help: "Lists likely duplicate passengers, drivers and vehicles. Runs locally; merging is manual and audited.", kind: "local" },

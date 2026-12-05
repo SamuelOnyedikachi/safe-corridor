@@ -27,6 +27,11 @@ export function BookForm({ tripId, seats, taken, holdMinutes }: { tripId: string
       </div>
       <label className="label">Relationship (optional)<input name="nokRelationship" className="field" /></label>
       <label className="flex items-start gap-3 rounded-xl bg-fg/[0.04] p-3 text-sm"><input type="checkbox" name="consent" className="mt-0.5 h-5 w-5 shrink-0 accent-[#3DDC97]" /> I agree that the operator and Safe Corridor keep these details for this trip (90 days) and contact my next of kin only if there is a confirmed emergency.</label>
+      <fieldset className="rounded-xl bg-fg/[0.04] p-3 text-sm">
+        <legend className="label mb-2">Payment</legend>
+        <label className="flex items-start gap-3 py-1"><input type="radio" name="pay" value="full" defaultChecked className="mt-0.5 accent-[#3DDC97]" />Pay the full fare now</label>
+        <label className="flex items-start gap-3 py-1"><input type="radio" name="pay" value="deposit" className="mt-0.5 accent-[#3DDC97]" />Hold with a 20% deposit, pay the rest at the park</label>
+      </fieldset>
       {state.error && <p role="alert" className="rounded-xl bg-alert/10 px-3 py-2.5 text-sm text-alert ring-1 ring-alert/25">{state.error}</p>}
       <button disabled={pending || seat == null} className="btn btn-primary btn-lg w-full">{pending ? "Holding seat…" : seat ? `Hold seat ${seat} and pay` : "Pick a seat"}</button>
       <p className="text-center text-xs text-snow/50">The seat is held for {holdMinutes} minutes while you pay.</p>

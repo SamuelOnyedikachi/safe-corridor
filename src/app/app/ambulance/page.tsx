@@ -4,6 +4,8 @@ import { pageSlice } from "@/lib/paging";
 import { redirect } from "next/navigation";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
+import { gateApp } from "@/lib/appGate";
 import { crewJobs, OPEN_DISPATCH, STATUS_LABEL } from "@/lib/ambulance";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import type { Trigger } from "@/lib/rules";
@@ -21,8 +23,10 @@ const SEV: Record<string, Tone> = { high: "alert", medium: "warn", low: "mute" }
 
 /** Ambulance crews: dispatch requests for their own service only, with the scene, people on board (a count) and nearest hospitals. */
 export default async function AmbulanceApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const v = await getActiveViewer();
-  if (!v || !canUseApp(v, "ambulance")) redirect("/app/ambulance/login");
+  const gate = await gateApp("ambulance");
+  if (gate.kind === "login") redirect("/app?next=/app/ambulance");
+  if (gate.kind === "wrong") return <WrongRole v={gate.v} attempted="ambulance" />;
+  const v = gate.v;
   const sp = await searchParams;
   const tab = sp.tab ?? "jobs";
   const paging = await pagingFor(v, sp);

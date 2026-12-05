@@ -11,10 +11,10 @@ summary: Who can see passenger details, masking, audit, retention and consent.
 Every seat is on a manifest with a name, phone, next of kin and, depending on the settings, a NIN. The manifest is closed at departure and sealed with a SHA-256 fingerprint so later edits are visible.
 
 ## Who can see what {#access}
-Passenger details open only to the operator, to the central room and agencies during an active incident, and to the super admin. Anyone else who tries is shown a refusal, and the attempt is logged.
+The operator and park on the trip, the assigned driver, and FRSC (after departure) can open every trip manifest. CisTech and other agencies can open one during an active incident, with an incident grant, or after an approved request. Anyone else who tries is shown a refusal, and the attempt is logged. At departure the sealed manifest is sent in-app to the driver, the operator and FRSC.
 
 ## Masking {#masking}
-Names, phones, NIN and next of kin are masked in lists. A phone is stored encrypted and shown masked. There is no public passenger list. Searches and profile views are written to the audit log.
+Names, phones, NIN and next of kin are shown with asterisks on a manifest. Each field has its own show/hide control; revealing one field does not reveal the others, and each reveal is fetched and audited on the server. The sealed PDF stays masked. A phone is stored encrypted. There is no public passenger list. Searches and profile views are written to the audit log.
 
 **Self-reported travels** are journeys passengers add themselves. They appear in the passenger directory for review. Confirm one only if the park or operator recognises the journey. Searches and profile views in the directory are written to the audit log, and names, phones, NIN and next of kin are masked in the list.
 

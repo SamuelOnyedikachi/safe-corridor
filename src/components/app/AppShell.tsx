@@ -18,7 +18,7 @@ export function appMetadata(slug: AppSlug, title?: string): Metadata {
 /** Tab icons (the same lucide set as the main platform). */
 const TAB_ICON: Record<string, string> = {
   trip: "Navigation", messages: "MessageSquare", me: "UserRound", trips: "ClipboardList", scan: "ScanLine", tickets: "Ticket", book: "CalendarPlus",
-  help: "Info", sos: "Siren", alerts: "Bell", arrivals: "BusFront", drive: "CarFront", jobs: "Ambulance",
+  help: "Info", sos: "Siren", alerts: "Bell", manifests: "ClipboardList", arrivals: "BusFront", drive: "CarFront", jobs: "Ambulance",
 };
 
 /**

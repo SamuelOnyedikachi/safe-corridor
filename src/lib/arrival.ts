@@ -32,6 +32,8 @@ export async function checkArrival(tripId: string, lon: number, lat: number) {
   for (const i of open) await appendEvent(i.id, "note", null, `Vehicle entered ${park.name} (geofence arrival).`);
   const { publishLive } = await import("./bus");
   await publishLive("trip", { tripId });
+  const { expireFamilyLinksForTrip } = await import("./familyLinks");
+  await expireFamilyLinksForTrip(tripId);
   return true;
 }
 
@@ -48,6 +50,8 @@ export async function markArrivedByStaff(v: Viewer, tripId: string, ip?: string 
   for (const i of open) await appendEvent(i.id, "note", v.user.id, "Trip marked arrived at the destination park.");
   const { publishLive } = await import("./bus");
   await publishLive("trip", { tripId });
+  const { expireFamilyLinksForTrip } = await import("./familyLinks");
+  await expireFamilyLinksForTrip(tripId);
   return { ok: "Marked arrived.", tripId };
 }
 

@@ -13,7 +13,7 @@ import { getSettings, getVerificationSettings } from "@/lib/settings";
 import { AGENCY_KINDS } from "@/lib/agency";
 import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL, InfoTip } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile } from "../../actions";
+import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile, savePilot } from "../../actions";
 import { StatePicker, StateMultiPicker } from "@/components/geo/StatePicker";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +60,15 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
             <div className="sm:col-span-2"><button className="btn btn-mint btn-sm">Save details</button></div>
           </ActionForm>
         </Panel>
+        {operator && (
+          <Panel title="Free pilot" hint="A few vehicles, a clear end date">
+            <ActionForm action={savePilot.bind(null, t.id)} className="grid gap-3 sm:grid-cols-2">
+              <Field label="Vehicle cap (blank = not a pilot)"><input name="pilotMaxVehicles" type="number" min={1} max={500} defaultValue={t.pilotMaxVehicles ?? ""} className="dark-field" placeholder="e.g. 8" /></Field>
+              <Field label="Ends on"><input name="pilotEndsAt" type="date" defaultValue={t.pilotEndsAt ? t.pilotEndsAt.toISOString().slice(0, 10) : ""} className="dark-field" /></Field>
+              <div className="sm:col-span-2"><button className="btn btn-mint btn-sm">Save pilot</button></div>
+            </ActionForm>
+          </Panel>
+        )}
         {operator && (
           <Panel title="Alarm rules" hint={`Default ${ps.defaultAckSeconds} s`}>
             <ActionForm action={saveTenantRules.bind(null, t.id)} className="grid gap-3 sm:grid-cols-3">

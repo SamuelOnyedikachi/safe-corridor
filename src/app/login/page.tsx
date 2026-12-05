@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
+import { safeRoleNext } from "@/lib/apps";
 import { Logo } from "@/components/Logo";
 import { LoginForm } from "./LoginForm";
 import { NavIcon } from "@/components/nav/Icon";
@@ -10,9 +11,9 @@ import { ThemeToggle } from "@/components/app/AppClient";
 export const metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; expired?: string }> }) {
-  const v = await getViewer();
-  if (v) redirect(homeFor(v));
   const { next, expired } = await searchParams;
+  const v = await getViewer();
+  if (v) redirect(next ? safeRoleNext(next, v) : homeFor(v));
   return (
     <main className="sc-auth sc-app-bg relative grid min-h-[100dvh] place-items-center px-4 py-10">
       <div className="absolute right-3 top-3" style={{ top: "max(.75rem, env(safe-area-inset-top))" }}><ThemeToggle /></div>

@@ -294,7 +294,10 @@ export async function checkPrivateArrival(tripId: string, lon: number, lat: numb
 async function endTrip(tripId: string, by: "geofence" | "traveller") {
   const r = await db.update(schema.trips).set({ status: "arrived", arrivedAt: new Date(), arrivedBy: by }).where(and(eq(schema.trips.id, tripId), eq(schema.trips.status, "departed"))).returning({ id: schema.trips.id });
   if (!r.length) return false;
-  await db.update(schema.privateTrips).set({ endedAt: new Date(), shareExpiresAt: new Date(Date.now() + 2 * 3_600_000) }).where(eq(schema.privateTrips.tripId, tripId));
+  const ended = new Date();
+  await db.update(schema.privateTrips).set({ endedAt: ended, shareExpiresAt: new Date(ended.getTime() + 6 * 3_600_000) }).where(eq(schema.privateTrips.tripId, tripId));
+  const { expireFamilyLinksForTrip } = await import("./familyLinks");
+  await expireFamilyLinksForTrip(tripId, ended);
   await audit(null, by === "geofence" ? "private_trip_arrive_geofence" : "private_trip_end", "trip", tripId, null, null);
   const open = await db.select({ id: schema.incidents.id }).from(schema.incidents).where(and(eq(schema.incidents.tripId, tripId), inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"])));
   for (const i of open) await appendEvent(i.id, "note", null, by === "geofence" ? "Private car reached its destination (2 km geofence)." : "Traveller ended the trip in the app (arrived).");
@@ -334,14 +337,15 @@ export async function privateSos(phoneHash: string, tripId: string, at?: { lat: 
 
 export const shareUrl = (token: string) => `${(process.env.APP_URL ?? "").replace(/\/$/, "")}/share/${token}`;
 
-/** A new link (the previous one stops working). It shows town-level progress only and expires 6 hours after the expected arrival. */
+/** A new link (the previous one stops working). Family see the live position of this car only. */
 export async function createShareLink(phoneHash: string, tripId: string): Promise<Err | { ok: string; token: string; url: string }> {
   const own = await ownTrip(phoneHash, tripId);
   if (!own || own.t.status !== "departed") return { error: "Share works while your trip is under way." };
-  const token = randomBytes(18).toString("base64url");
-  await db.update(schema.privateTrips).set({ shareTokenHash: sha(token), shareExpiresAt: new Date(own.p.expectedArrivalAt.getTime() + 6 * 3_600_000) }).where(eq(schema.privateTrips.tripId, tripId));
+  const { ensureFamilyLink } = await import("./familyLinks");
+  const link = await ensureFamilyLink(tripId, null);
+  await db.update(schema.privateTrips).set({ shareTokenHash: sha(link.token), shareExpiresAt: link.expiresAt }).where(eq(schema.privateTrips.tripId, tripId));
   await audit(null, "private_trip_share", "trip", tripId, "share link created by the traveller", null);
-  return { ok: "Link ready. Anyone with it sees the nearest town and your progress, never your exact position.", token, url: shareUrl(token) };
+  return { ok: "Link ready. Family see the live position of your car only.", token: link.token, url: link.url };
 }
 
 export async function revokeShareLink(phoneHash: string, tripId: string): Promise<Err | { ok: string }> {
@@ -365,7 +369,7 @@ export async function sendShareToNok(phoneHash: string, tripId: string): Promise
   return { ok: "Link sent to your next of kin by SMS." };
 }
 
-/** What the share page may show: first name, places, town-level position, status and a one-hour ETA window. No coordinates. */
+/** What the share page may show: first name, places, live position of this car only, and trip notes. */
 export async function shareView(token: string) {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
   const [row] = await db.select({ t: schema.trips, p: schema.privateTrips, r: schema.routes, nameEnc: schema.privateTravellers.nameEnc }).from(schema.privateTrips)
@@ -384,6 +388,10 @@ export async function shareView(token: string) {
     progress: Math.round(Math.min(1, Math.max(0, progress)) * 20) * 5, updatedAt: row.t.lastFixAt?.toISOString() ?? null,
     etaFrom: new Date(Math.floor(eta / hour) * hour).toISOString(), etaTo: new Date(Math.floor(eta / hour) * hour + hour).toISOString(),
     emergency: !!confirmed,
+    live: true as const, lon: pos ? pos[0] : null, lat: pos ? pos[1] : null, heading: row.t.lastHeading ?? null,
+    speedKph: row.t.lastSpeedKph ?? null, plate: null, code: null, operator: null, path: (row.r.path as LngLat[]) ?? [],
+    private: true, notes: await (await import("./tripNotes")).notesForFamily(row.t.id),
+    expiresAt: row.p.shareExpiresAt.toISOString(),
   };
 }
 

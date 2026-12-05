@@ -100,9 +100,9 @@ describe("landing pages, masks and directory labels", () => {
     expect(homeFor(viewer({ memberships: [{ role: "central_operator" }] as never }))).toBe("/dashboard");
     expect(homeFor(viewer({ memberships: [{ role: "owner_admin" }] as never }))).toBe("/dashboard");
     expect(homeFor(viewer({ memberships: [{ role: "control_operator" }] as never }))).toBe("/control");
-    expect(homeFor(viewer({ memberships: [{ role: "agency_officer" }] as never }))).toBe("/control");
+    expect(homeFor(viewer({ memberships: [{ role: "agency_officer" }] as never }))).toBe("/app/agency");
     expect(homeFor(viewer({ memberships: [{ role: "park_clerk" }] as never }))).toBe("/park");
-    expect(homeFor(viewer({ memberships: [{ role: "driver" }] as never }))).toBe("/driver");
+    expect(homeFor(viewer({ memberships: [{ role: "driver" }] as never }))).toBe("/app/driver");
     expect(canSeeDashboard(viewer({ memberships: [{ role: "control_operator" }] as never }))).toBe(false);
     expect(canSeeDashboard(viewer({ memberships: [{ role: "owner_admin" }] as never }))).toBe(true);
   });

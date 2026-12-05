@@ -5,6 +5,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { burnPasswordCheck, clientIp, createSession, destroySession, verifyPassword, viewerFor } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
+import { safeRoleNext } from "@/lib/apps";
 import { audit } from "@/lib/audit";
 import { allowShared, clearShared } from "@/lib/rateLimit";
 import { decrypt } from "@/lib/crypto";
@@ -14,7 +15,7 @@ async function finish(u: typeof schema.users.$inferSelect, dest: string, ip: str
   await createSession(u.id);
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
   await audit(u.id, "login", "user", u.id, how, ip);
-  const to = safeNext(dest, homeFor(await viewerFor(u)));
+  const to = safeRoleNext(dest, await viewerFor(u));
   if (u.mustChangePassword) redirect(`/account?force=password&next=${encodeURIComponent(to)}`);
   redirect(to);
 }

@@ -3,9 +3,11 @@ import { pagingFor } from "@/lib/paging.server";
 import { pageSlice } from "@/lib/paging";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getActiveViewer } from "@/lib/guard";
-import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
+import { gateApp } from "@/lib/appGate";
 import { agencyIncidents } from "@/lib/agency";
+import { agencyManifestList } from "@/lib/manifestAccess";
+import { ManifestRequestForm } from "@/components/manifest/RequestForms";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import { publishedBriefs } from "@/lib/ai/brief";
 import type { Trigger } from "@/lib/rules";
@@ -22,8 +24,10 @@ const hhmm = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", mon
 
 /** Agency room on a phone: only incidents shared with this agency (handoff or automatic feed), incident-scoped and time-limited. */
 export default async function AgencyApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const v = await getActiveViewer();
-  if (!v || !canUseApp(v, "agency")) redirect("/app/agency/login");
+  const gate = await gateApp("agency");
+  if (gate.kind === "login") redirect("/app?next=/app/agency");
+  if (gate.kind === "wrong") return <WrongRole v={gate.v} attempted="agency" />;
+  const v = gate.v;
   const sp = await searchParams;
   const tab = sp.tab ?? "alerts";
   const paging = await pagingFor(v, sp);
@@ -33,6 +37,34 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
         <ProfileCard slug="agency" name={v.user.displayName} detail={v.memberships.filter((m) => m.role === "agency_officer").map((m) => m.tenantName).join(", ")} />
         <SettingsList><ThemeToggle variant="row" /></SettingsList>
         <form action={appSignOut.bind(null, "agency")}><SignOutButton /></form>
+      </AppShell>
+    );
+  }
+
+  if (tab === "manifests") {
+    const list = await agencyManifestList(v);
+    const pagingM = await pagingFor(v, sp);
+    return (
+      <AppShell slug="agency" tab="manifests" title="Manifests">
+        <p className="text-sm text-snow/60">{list.frsc ? "FRSC receives every departed trip’s manifest automatically." : "Open a granted or approved manifest, or request access to another trip."}</p>
+        {list.rows.length === 0 && <Empty icon="ClipboardList" title="No departed trips">Nothing to show yet.</Empty>}
+        {pageSlice(list.rows, pagingM).map((r) => (
+          <section key={r.id} className="card p-4" data-testid="agency-manifest">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-semibold">{r.code} · {r.origin} → {r.destination}</p>
+                <p className="text-xs text-snow/55">{r.operator} · {r.plate} · {r.status}</p>
+              </div>
+              <Badge tone={r.access === "auto" || r.access === "approved" ? "ok" : r.access === "pending" ? "warn" : "mute"}>{r.access === "auto" ? "Auto" : r.access === "approved" ? "Approved" : r.access === "pending" ? "Pending" : "Request"}</Badge>
+            </div>
+            {(r.access === "auto" || r.access === "approved")
+              ? <Link href={`/trips/${r.id}/manifest`} className="btn btn-soft mt-3 w-full">Open manifest</Link>
+              : r.access === "pending"
+                ? <p className="mt-3 text-sm text-snow/60">Your request is waiting for review.</p>
+                : <ManifestRequestForm tripId={r.id} />}
+          </section>
+        ))}
+        <Pagination total={list.rows.length} page={pagingM.page} size={pagingM.size} />
       </AppShell>
     );
   }

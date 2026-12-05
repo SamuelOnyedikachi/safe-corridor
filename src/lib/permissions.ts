@@ -15,34 +15,78 @@ export const agencyIds = (v: Viewer) => tenantIdsWith(v, ["agency_officer"]);
 export const isStaff = (v: Viewer | null) => !!v && (v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver" && m.role !== "ambulance"));
 export const isAmbulanceCrew = (v: Viewer | null) => !!v && v.memberships.some((m) => m.role === "ambulance");
 
+export type ManifestCtx = {
+  activeIncident: boolean;
+  agencyGranted: boolean;
+  cistechRead?: "always" | "incident_only";
+  /** FRSC officers receive every departed trip's manifest automatically. */
+  isFrsc?: boolean;
+  /** Trip has departed or the manifest is already sealed. */
+  departed?: boolean;
+  /** An approved manifest request for this viewer (CisTech or a non-FRSC agency). */
+  requestApproved?: boolean;
+};
+
 /**
- * Who may open full passenger details for a trip. Agencies need a grant (incident handoff).
- * CisTech (super admin and the central room) follows the super admin's "CisTech manifest read" setting:
- * incident_only (default) = only while an incident on the trip is active; always = any time. Every view is audited in both modes.
+ * Who may open a trip's passenger manifest.
+ * Automatically: the operator and park on the trip, the assigned driver, and FRSC (after departure).
+ * CisTech and other agencies: during an open incident, with an incident grant, or after an approved request.
+ * The "always" CisTech setting remains an audited override. Every view is audited.
  */
-export function canViewManifest(v: Viewer | null, trip: { tenantId: string; destParkTenantIds?: string[] }, ctx: { activeIncident: boolean; agencyGranted: boolean; cistechRead?: "always" | "incident_only" }) {
+export function canViewManifest(v: Viewer | null, trip: { tenantId: string; destParkTenantIds?: string[]; driverUserId?: string | null }, ctx: ManifestCtx) {
   if (!v) return false;
-  const cistech = ctx.cistechRead === "always" || ctx.activeIncident;
-  if (v.isSuperAdmin) return cistech;
   if (v.memberships.some((m) => ["owner_admin", "control_operator", "park_clerk"].includes(m.role) && m.tenantId === trip.tenantId)) return true;
   // Destination park manager: the trip is coming to their park (they scan passengers out).
   if (trip.destParkTenantIds?.length && v.memberships.some((m) => m.role === "park_manager" && trip.destParkTenantIds!.includes(m.tenantId))) return true;
+  if (trip.driverUserId && v.user?.id && v.user.id === trip.driverUserId && v.memberships.some((m) => m.role === "driver")) return true;
+  if (ctx.isFrsc && (ctx.departed || ctx.activeIncident) && v.memberships.some((m) => m.role === "agency_officer")) return true;
+  const cistech = ctx.cistechRead === "always" || ctx.activeIncident || !!ctx.requestApproved;
+  if (v.isSuperAdmin) return cistech;
   if (isCentral(v) && cistech) return true;
-  if (v.memberships.some((m) => m.role === "agency_officer") && ctx.agencyGranted) return true;
+  if (v.memberships.some((m) => m.role === "agency_officer") && (ctx.agencyGranted || ctx.requestApproved)) return true;
   return false;
 }
 
+/** Who may approve a manifest request for this trip: operator admin, central room, super admin. */
+export function canApproveManifestRequest(v: Viewer | null, tenantId: string) {
+  if (!v) return false;
+  if (v.isSuperAdmin || isCentral(v)) return true;
+  return v.memberships.some((m) => m.role === "owner_admin" && m.tenantId === tenantId);
+}
+
 export function homeFor(v: Viewer): string {
+  if ((v.user as { accountType?: string }).accountType === "passenger") return "/app/passenger";
   const roles = new Set(v.memberships.map((m) => m.role));
   if (v.isSuperAdmin || roles.has("central_operator") || roles.has("owner_admin")) return "/dashboard";
-  if (roles.has("control_operator") || roles.has("agency_officer")) return "/control";
+  if (roles.has("control_operator")) return "/control";
+  if (roles.has("agency_officer")) return "/app/agency";
   if (roles.has("park_clerk")) return "/park";
   if (roles.has("park_manager")) return "/app/park";
   if (roles.has("finance")) return "/finance";
-  if (roles.has("driver")) return "/driver";
+  if (roles.has("driver")) return "/app/driver";
   if (roles.has("ambulance")) return "/app/ambulance";
   if (roles.has("corridor_admin")) return "/admin/corridors";
   return "/";
+}
+
+/** The role-app URL this viewer should use, or their staff home. */
+export function appHomeFor(v: Viewer): string { return homeFor(v); }
+
+export type AppRoleHint = { slug: string; label: string; href: string };
+
+/** Friendly "you seem to be a …" card: the viewer's real role, not the page they opened. */
+export function roleHintFor(v: Viewer): AppRoleHint {
+  if ((v.user as { accountType?: string }).accountType === "passenger") return { slug: "passenger", label: "passenger", href: "/app/passenger" };
+  const roles = new Set(v.memberships.map((m) => m.role));
+  if (roles.has("driver")) return { slug: "driver", label: "driver", href: "/app/driver" };
+  if (roles.has("ambulance")) return { slug: "ambulance", label: "ambulance crew member", href: "/app/ambulance" };
+  if (roles.has("agency_officer")) return { slug: "agency", label: "agency officer", href: "/app/agency" };
+  if (roles.has("park_manager")) return { slug: "park", label: "park manager", href: "/app/park" };
+  if (roles.has("park_clerk")) return { slug: "agent", label: "boarding agent", href: "/app/agent" };
+  if (v.isSuperAdmin || roles.has("central_operator") || roles.has("owner_admin") || roles.has("control_operator") || roles.has("finance") || roles.has("corridor_admin")) {
+    return { slug: "staff", label: "staff member", href: homeFor(v) };
+  }
+  return { slug: "passenger", label: "passenger", href: "/app/passenger" };
 }
 
 /** Ops dashboard: super admin, central room, operator admins. Control operators keep /control as their landing page. */

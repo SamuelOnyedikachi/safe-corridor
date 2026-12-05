@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, bigserial, pgEnum, uniqueIndex, index, primaryKey, customType } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -33,6 +34,9 @@ export const tenants = pgTable("tenants", {
   groupKind: text("group_kind").notNull().default("operator"),
   /** Agencies only: states this command covers (empty = national). */
   coverageStates: jsonb("coverage_states").$type<string[]>().notNull().default([]),
+  /** Free operator pilot: cap on vehicles (null = not a pilot) and when the pilot ends. */
+  pilotMaxVehicles: integer("pilot_max_vehicles"),
+  pilotEndsAt: timestamp("pilot_ends_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
@@ -267,8 +271,14 @@ export const trips = pgTable("trips", {
   kind: text("kind").notNull().default("operator"),
   /** Government trips: the convoy this vehicle's trip belongs to (one trip per vehicle). */
   convoyId: uuid("convoy_id").references((): AnyPgColumn => convoys.id, { onDelete: "set null" }),
+  /** Walk-on join: unguessable QR token (hashed) and a short-lived rotating driver PIN (hashed). */
+  joinQrTokenHash: text("join_qr_token_hash"),
+  joinQrTokenEnc: text("join_qr_token_enc"),
+  joinPinHash: text("join_pin_hash"),
+  joinPinEnc: text("join_pin_enc"),
+  joinPinExpiresAt: timestamp("join_pin_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("trips_status").on(t.status), index("trips_scheduled_at").on(t.scheduledAt), uniqueIndex("trips_schedule_day").on(t.scheduleId, t.serviceDate)]);
+}, (t) => [index("trips_status").on(t.status), index("trips_scheduled_at").on(t.scheduledAt), uniqueIndex("trips_schedule_day").on(t.scheduleId, t.serviceDate), uniqueIndex("trips_join_qr").on(t.joinQrTokenHash).where(sql`${t.joinQrTokenHash} is not null`)]);
 
 /** Recurring departures (e.g. Lagos → Abuja, 06:30, Mon–Sat). The worker turns them into trips for today and tomorrow. */
 export const schedules = pgTable("schedules", {
@@ -635,6 +645,11 @@ export const bookings = pgTable("bookings", {
   paidAt: timestamp("paid_at", { withTimezone: true }),
   passengerId: uuid("passenger_id"),
   channel: text("channel").notNull().default("web"),
+  /** When set, the online payment is a deposit; the rest is due at the park. */
+  depositKobo: integer("deposit_kobo"),
+  balanceDueKobo: integer("balance_due_kobo"),
+  balancePaidAt: timestamp("balance_paid_at", { withTimezone: true }),
+  balanceMethod: text("balance_method"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("bookings_trip").on(t.tripId, t.status), index("bookings_phone").on(t.phoneHash)]);
 
@@ -1148,3 +1163,84 @@ export const geofenceRevisions = pgTable("geofence_revisions", {
   validTo: timestamp("valid_to", { withTimezone: true }),
   snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
 }, (t) => [uniqueIndex("geofence_revisions_rev").on(t.geofenceId, t.rev), index("geofence_revisions_from").on(t.geofenceId, t.validFrom), index("geofence_revisions_window").on(t.validFrom, t.validTo)]);
+
+/** Unguessable family / safety link for a trip (and optionally one passenger). Token stored as SHA-256. */
+export const familyLinks = pgTable("family_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  passengerId: uuid("passenger_id").references(() => passengers.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  tokenEnc: text("token_enc"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("family_links_token").on(t.tokenHash), index("family_links_trip").on(t.tripId)]);
+
+/** CisTech / non-FRSC agency requests to open a trip manifest. */
+export const manifestRequests = pgTable("manifest_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  requesterUserId: uuid("requester_user_id").notNull().references(() => users.id),
+  requesterTenantId: uuid("requester_tenant_id").references(() => tenants.id),
+  reason: text("reason"),
+  /** pending | approved | denied */
+  status: text("status").notNull().default("pending"),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("manifest_requests_trip").on(t.tripId, t.status)]);
+
+/** Record that a sealed manifest was auto-sent to the driver, operator or FRSC at departure. */
+export const manifestDispatches = pgTable("manifest_dispatches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  audience: text("audience").notNull(),
+  recipientUserId: uuid("recipient_user_id").references(() => users.id, { onDelete: "set null" }),
+  recipientTenantId: uuid("recipient_tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("manifest_dispatches_trip").on(t.tripId)]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  href: text("href"),
+  kind: text("kind").notNull().default("info"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+
+/** Trip update thread (notes, delays, checkpoints). No coordinates in the body. */
+export const tripNotes = pgTable("trip_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+  authorLabel: text("author_label").notNull(),
+  kind: text("kind").notNull().default("note"),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("trip_notes_trip").on(t.tripId, t.createdAt)]);
+
+export const cashDeskCloses = pgTable("cash_desk_closes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  closedBy: uuid("closed_by").references(() => users.id),
+  expectedCashKobo: integer("expected_cash_kobo").notNull(),
+  countedKobo: integer("counted_kobo").notNull(),
+  varianceKobo: integer("variance_kobo").notNull(),
+  notes: text("notes"),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("cash_desk_trip").on(t.tripId)]);
+
+/** Photo of a paper manifest; AI suggestion only until a clerk confirms the seats. */
+export const manifestPhotos = pgTable("manifest_photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  uploadedBy: uuid("uploaded_by").references(() => users.id),
+  suggestion: jsonb("suggestion"),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("manifest_photos_trip").on(t.tripId)]);
+

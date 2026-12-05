@@ -74,6 +74,26 @@ export async function updateOrg(id: string, _: ActionResult, fd: FormData): Prom
   return { ok: "Saved." };
 }
 
+export async function savePilot(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!canAdminTenant(v, id)) return fail("You cannot edit this organisation.");
+  const rawMax = String(fd.get("pilotMaxVehicles") ?? "").trim();
+  const rawEnd = String(fd.get("pilotEndsAt") ?? "").trim();
+  const maxVehicles = rawMax === "" ? null : Number(rawMax);
+  if (maxVehicles != null && (!Number.isInteger(maxVehicles) || maxVehicles < 1 || maxVehicles > 500)) return fail("Pilot vehicle cap must be 1–500, or blank to end the pilot.");
+  let endsAt: Date | null = null;
+  if (rawEnd) {
+    const d = new Date(rawEnd + (rawEnd.length === 10 ? "T23:59:59+01:00" : ""));
+    if (Number.isNaN(d.getTime())) return fail("Enter a valid pilot end date.");
+    endsAt = d;
+  }
+  const { setPilot } = await import("@/lib/pilot");
+  await setPilot(id, maxVehicles, endsAt);
+  await audit(v.user.id, "org_pilot_update", "tenant", id, `max=${maxVehicles} ends=${endsAt?.toISOString() ?? ""}`, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: "Pilot settings saved." };
+}
+
 export async function setOrgStatus(id: string, status: "active" | "suspended", _: ActionResult, fd: FormData): Promise<ActionResult> {
   const v = await viewer();
   if (!isSuper(v)) return fail("Only the super admin can suspend organisations.");

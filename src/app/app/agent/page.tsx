@@ -6,6 +6,8 @@ import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
+import { gateApp } from "@/lib/appGate";
 import { tenantIdsWith, isClerkFor } from "@/lib/permissions";
 import { boardingView } from "@/lib/boardingView";
 import { takenSeats } from "@/lib/bookings";
@@ -20,8 +22,10 @@ export const metadata = appMetadata("agent");
 const hhmm = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
 
 export default async function AgentApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const v = await getActiveViewer();
-  if (!v || !canUseApp(v, "agent")) redirect("/app/agent/login");
+  const gate = await gateApp("agent");
+  if (gate.kind === "login") redirect("/app?next=/app/agent");
+  if (gate.kind === "wrong") return <WrongRole v={gate.v} attempted="agent" />;
+  const v = gate.v;
   const sp = await searchParams;
   const paging = await pagingFor(v, sp);
   const tab = sp.tab ?? "trips";

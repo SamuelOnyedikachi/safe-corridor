@@ -85,7 +85,7 @@ export async function addPassenger(tripId: string, _: FormState, fd: FormData): 
   if (capture) return { error: capture };
   const [veh] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, t.vehicleId));
   if (p.data.seatNo > veh.seats) return { error: `This vehicle has ${veh.seats} seats.` };
-  const held = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(and(eq(schema.bookings.tripId, tripId), eq(schema.bookings.seatNo, p.data.seatNo), inArray(schema.bookings.status, ["held", "paid"]), sql`(${schema.bookings.status} = 'paid' or ${schema.bookings.holdExpiresAt} > now())`));
+  const held = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(and(eq(schema.bookings.tripId, tripId), eq(schema.bookings.seatNo, p.data.seatNo), inArray(schema.bookings.status, ["held", "paid", "deposit_paid"]), sql`(${schema.bookings.status} = 'paid' or ${schema.bookings.holdExpiresAt} > now())`));
   if (held.length) return { error: `Seat ${p.data.seatNo} is held by an online booking.` };
   const minor = p.data.ageBand === "child";
   if (minor && !p.data.guardianSeat) return { error: "A child needs the seat number of the accompanying adult." };
@@ -181,6 +181,10 @@ export async function setBoarding(pid: string, status: "booked" | "boarded" | "n
   const { t } = await passengerFor(pid);
   if (!openFor(t)) return;
   await db.update(schema.passengers).set({ boardingStatus: status, boardedAt: status === "boarded" ? new Date() : null }).where(eq(schema.passengers.id, pid));
+  if (status === "boarded") {
+    const { sendSafetyLink } = await import("@/lib/familyLinks");
+    await sendSafetyLink(pid, await clientIp()).catch((e) => console.error("[safety-link]", e));
+  }
   revalidatePath(`/park/trips/${t.id}`);
 }
 
@@ -217,7 +221,32 @@ export async function arriveTrip(tripId: string) {
   const { v, t } = await tripFor(tripId);
   if (t.status !== "departed") return;
   await db.update(schema.trips).set({ status: "arrived", arrivedAt: new Date(), arrivedBy: "staff" }).where(eq(schema.trips.id, tripId));
+  const { expireFamilyLinksForTrip } = await import("@/lib/familyLinks");
+  await expireFamilyLinksForTrip(tripId);
   const open = await db.select().from(schema.incidents).where(and(eq(schema.incidents.tripId, t.id), eq(schema.incidents.status, "open")));
   for (const i of open) await appendEvent(i.id, "note", v.user.id, "Trip marked arrived by park staff.");
   revalidatePath(`/park/trips/${tripId}`);
+}
+
+export async function confirmManifestRows(tripId: string, fd: FormData): Promise<FormState> {
+  const { v, t } = await tripFor(tripId);
+  if (!["scheduled", "boarding"].includes(t.status) || t.manifestClosedAt) return { error: "Trip has departed. Manifest is closed." };
+  const n = Number(fd.get("count") ?? 0);
+  if (!Number.isInteger(n) || n < 1 || n > 80) return { error: "Nothing to add." };
+  let added = 0, skipped = 0;
+  for (let i = 0; i < n; i++) {
+    if (fd.get(`inc-${i}`) !== "on") continue;
+    const one = new FormData();
+    one.set("seatNo", String(fd.get(`seat-${i}`) ?? ""));
+    one.set("name", String(fd.get(`name-${i}`) ?? ""));
+    one.set("phone", String(fd.get(`phone-${i}`) ?? ""));
+    one.set("nokName", String(fd.get(`nokName-${i}`) ?? ""));
+    one.set("nokPhone", String(fd.get(`nokPhone-${i}`) ?? ""));
+    one.set("consent", "on");
+    const r = await addPassenger(tripId, {}, one);
+    if (r && "ok" in r && r.ok) added++; else skipped++;
+  }
+  if (!added) return { error: skipped ? "No rows could be added. Check seats, names and next of kin." : "No rows selected." };
+  await audit(v.user.id, "manifest_snap_confirm", "trip", tripId, `added=${added} skipped=${skipped}`, await clientIp());
+  return { ok: `Added ${added} passenger${added === 1 ? "" : "s"} from the paper manifest${skipped ? ` (${skipped} skipped)` : ""}.` };
 }

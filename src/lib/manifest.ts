@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { decrypt } from "./crypto";
 import { maskNin } from "./directory";
+import { starName, starPhone } from "./manifestPii";
 import { textPdf, type PdfLine } from "./pdf";
 import { audit } from "./audit";
 import { checksDone, levelInfo } from "./verification";
@@ -13,7 +14,7 @@ const fmt = (d: Date | null | undefined) => (d ? new Intl.DateTimeFormat("en-GB"
 const naira = (k: number | null | undefined) => (k == null ? "-" : `N${(k / 100).toLocaleString("en-NG")}`);
 export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
-/** Builds the sealed manifest PDF for a trip. NINs are masked in the PDF (last digits only). */
+/** Builds the sealed manifest PDF for a trip. Names, phones, NIN and next of kin are masked. */
 export async function buildManifestPdf(tripId: string, closedAt: Date, closedByName: string | null) {
   const [row] = await db.select({ t: schema.trips, r: schema.routes, plate: schema.vehicles.plate, model: schema.vehicles.model, tenant: schema.tenants.name, driver: schema.users.displayName })
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
@@ -30,8 +31,11 @@ export async function buildManifestPdf(tripId: string, closedAt: Date, closedByN
   ];
   for (const p of pax) {
     const nin = p.ninEnc ? maskNin(decrypt(p.ninEnc)) : "-";
-    const phone = decrypt(p.phoneEnc) || "-";
-    L.push({ text: `${String(p.seatNo).padEnd(5)} ${decrypt(p.nameEnc).slice(0, 30).padEnd(30)}  NOK ${decrypt(p.nokNameEnc).slice(0, 22)} ${decrypt(p.nokPhoneEnc)}  ${naira(p.farePaidKobo)}  ${levelInfo(p.verificationLevel).code}  ${p.boardingStatus}`, gap: 3 });
+    const phone = p.phoneEnc ? starPhone(decrypt(p.phoneEnc)) : "-";
+    const name = starName(decrypt(p.nameEnc)).slice(0, 30).padEnd(30);
+    const nok = starName(decrypt(p.nokNameEnc)).slice(0, 22);
+    const nokPh = starPhone(decrypt(p.nokPhoneEnc));
+    L.push({ text: `${String(p.seatNo).padEnd(5)} ${name}  NOK ${nok} ${nokPh}  ${naira(p.farePaidKobo)}  ${levelInfo(p.verificationLevel).code}  ${p.boardingStatus}`, gap: 3 });
     L.push({ text: `      phone ${phone}  NIN ${nin}  ${p.nokRelationship ?? ""}  ${checksDone(p.checks ?? {}, !!p.ninEnc).join(", ")}${p.paymentMethod ? `  paid ${p.paymentMethod}` : ""}`, size: 8 });
   }
   L.push({ text: "This PDF is the record of the manifest at departure. Its SHA-256 is stored by the platform; recompute it to check the file is unaltered.", size: 8, gap: 12 });
@@ -52,6 +56,7 @@ export async function closeManifest(tripId: string, userId: string | null, ip?: 
   if (!r.length) { const [again] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId)); return { closedAt: again.manifestClosedAt, sha256: again.manifestSha256, already: true }; }
   await recordRevenueShares(tripId);
   await audit(userId, "manifest_close", "trip", tripId, `sha256=${hash}`, ip);
+  try { const { dispatchManifest } = await import("./manifestAccess"); await dispatchManifest(tripId); } catch (e) { console.error("[manifest] dispatch failed", e); }
   return { closedAt, sha256: hash, already: false };
 }
 

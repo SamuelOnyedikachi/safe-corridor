@@ -13,7 +13,8 @@ import { pagingFor } from "@/lib/paging.server";
 import { pageSlice } from "@/lib/paging";
 import { addDays, lagosDate } from "@/lib/schedules";
 import { RunForm } from "./RunForm";
-import { isFinance } from "@/lib/permissions";
+import { isFinance, tenantIdsWith } from "@/lib/permissions";
+import { unrecordedCashSummary } from "@/lib/cashDesk";
 import { aiFlags } from "@/lib/ai/config";
 import { settlementFlags } from "@/lib/ai/settlement";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -34,6 +35,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const canRun = v.isSuperAdmin || isFinance(v);
   const ai = await aiFlags("settlementFlags", "assistant");
   const flags = ai.settlementFlags ? await settlementFlags(scope ?? null).catch(() => []) : null;
+  const opIds = tenantIdsWith(v, ["owner_admin"]);
+  const cash = opIds.length ? await Promise.all(opIds.map(async (id) => ({ id, ...(await unrecordedCashSummary(id, 30)) }))) : [];
   return (
     <AdminPage v={v} active="/finance" title="Finance"
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
@@ -43,6 +46,18 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         ))}
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}
+      {cash.length > 0 && (
+        <Panel title="What unrecorded cash may be costing you" hint="Last 30 days vs the sealed manifest">
+          <ul className="space-y-2 text-sm" data-testid="unrecorded-cash">
+            {cash.map((c) => (
+              <li key={c.id} className="rounded-lg bg-fg/5 p-3">
+                <p><b>{formatNaira(c.unrecorded)}</b> not closed at the cash desk · {c.missingCloses} trip{c.missingCloses === 1 ? "" : "s"} with no desk close</p>
+                <p className="text-xs text-snow/55">Expected cash {formatNaira(c.expected)} · counted {formatNaira(c.closed)} · variance {formatNaira(c.variance)} · {c.trips} departed trips</p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       {canRun && <Panel title="Settlement" info={{ text: "Runs automatically after 02:00 WAT for the previous day: online fares minus fees are paid out.", doc: "finance#settlement" }}><RunForm day={addDays(lagosDate(new Date()), -1)} /></Panel>}
       {flags && (
         <Panel title="Unusual days" right={<span className="ai-pill">AI</span>}>

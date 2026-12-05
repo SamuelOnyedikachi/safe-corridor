@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
+import { gateApp } from "@/lib/appGate";
 import { driverContext } from "@/lib/driver";
 import { mapClientConfig } from "@/lib/map/config";
 import { inboxFor, pendingAlerts } from "@/lib/messages";
@@ -14,13 +16,17 @@ import { appSignOut } from "../actions";
 import { aiFlags } from "@/lib/ai/config";
 import { ReportProblem } from "@/components/ai/ReportProblem";
 import type { LngLat } from "@/lib/geo";
+import { JoinCodes, TripNoteForm } from "@/app/park/trips/[id]/DeskTools";
+import { listNotifications } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 export const metadata = appMetadata("driver");
 
 export default async function DriverAppPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const v = await getActiveViewer();
-  if (!v || !canUseApp(v, "driver")) redirect("/app/driver/login");
+  const gate = await gateApp("driver");
+  if (gate.kind === "login") redirect("/app?next=/app/driver");
+  if (gate.kind === "wrong") return <WrongRole v={gate.v} attempted="driver" />;
+  const v = gate.v;
   const tab = (await searchParams).tab ?? "trip";
   const alerts = await pendingAlerts(v.user.id);
   if (tab === "messages") {
@@ -56,6 +62,19 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
       <DriverApp trip={trip} config={mapClientConfig({ staff: false })} />
+      {trip && (
+        <>
+          <Card icon="QrCode" title="Walk-on PIN and QR" hint="Passengers scan or enter this PIN">
+            <JoinCodes tripId={trip.id} />
+          </Card>
+          <Card icon="MessageSquare" title="Trip update" hint="Family see this on the safety link">
+            <TripNoteForm tripId={trip.id} />
+          </Card>
+          <Card icon="ClipboardList" title="Passenger manifest" hint="Details stay hidden until you reveal a field">
+            <a className="btn btn-soft" href={`/trips/${trip.id}/manifest`}>Open manifest</a>
+          </Card>
+        </>
+      )}
       {ai.triage && <Card icon="Flag" title="Report a problem" hint="Not an emergency"><ReportProblem voice={ai.voice} /></Card>}
     </AppShell>
   );

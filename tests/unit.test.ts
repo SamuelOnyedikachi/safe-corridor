@@ -5,6 +5,9 @@ import { normalizeNgPhone, maskPhone } from "@/lib/phone";
 import { computeLevel } from "@/lib/verification";
 import { evaluateFix, evaluateTick, nextEscalation, corridorActive, DEFAULTS, type CorridorLike } from "@/lib/rules";
 import { canViewManifest, homeFor } from "@/lib/permissions";
+import { starName, starPhone, starNin, isPiiField } from "@/lib/manifestPii";
+import { sanitizeNote } from "@/lib/tripNotes";
+import { depositFor } from "@/lib/cashDesk";
 import { toDark } from "@/lib/map/darkStyle";
 import { nearestTown } from "@/lib/towns";
 import type { Viewer } from "@/lib/auth";
@@ -125,7 +128,40 @@ describe("manifest permissions", () => {
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: true, agencyGranted: true })).toBe(true);
     expect(canViewManifest(v("driver"), trip, { activeIncident: true, agencyGranted: false })).toBe(false);
   });
-  it("home pages by role", () => { expect(homeFor(v("driver"))).toBe("/driver"); expect(homeFor(v("park_clerk"))).toBe("/park"); expect(homeFor(v("central_operator"))).toBe("/dashboard"); expect(homeFor(v("owner_admin"))).toBe("/dashboard"); expect(homeFor(v("control_operator"))).toBe("/control"); expect(homeFor(v("agency_officer"))).toBe("/control"); });
+  it("assigned driver may open their own trip; an unassigned driver may not", () => {
+    const drv = (id: string) => ({ user: { id }, isSuperAdmin: false, memberships: [{ tenantId: "t1", tenantName: "x", tenantType: "company", role: "driver" }] }) as unknown as Viewer;
+    expect(canViewManifest(drv("u1"), { tenantId: "t1", driverUserId: "u1" }, { activeIncident: false, agencyGranted: false })).toBe(true);
+    expect(canViewManifest(drv("u2"), { tenantId: "t1", driverUserId: "u1" }, { activeIncident: false, agencyGranted: false })).toBe(false);
+  });
+  it("FRSC after departure, and a request-approved agency, may open a manifest", () => {
+    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, isFrsc: true, departed: true })).toBe(true);
+    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, isFrsc: true, departed: false })).toBe(false);
+    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, requestApproved: true })).toBe(true);
+    expect(canViewManifest(v("central_operator", "p"), trip, { activeIncident: false, agencyGranted: false, requestApproved: true })).toBe(true);
+  });
+  it("home pages by role", () => { expect(homeFor(v("driver"))).toBe("/app/driver"); expect(homeFor(v("park_clerk"))).toBe("/park"); expect(homeFor(v("central_operator"))).toBe("/dashboard"); expect(homeFor(v("owner_admin"))).toBe("/dashboard"); expect(homeFor(v("control_operator"))).toBe("/control"); expect(homeFor(v("agency_officer"))).toBe("/app/agency"); });
+});
+
+describe("manifest masking and notes", () => {
+  it("stars names, phones and NIN without leaking the rest", () => {
+    expect(starName("Ada Okafor")).toMatch(/^Ada/);
+    expect(starName("Ada Okafor")).toContain("*");
+    expect(starName("Ada Okafor")).not.toContain("Okafor");
+    expect(starPhone("2348030001234")).toMatch(/^234/);
+    expect(starPhone("2348030001234")).toContain("*");
+    expect(starPhone("2348030001234")).not.toMatch(/0001234/);
+    expect(starNin("12345678901")).toContain("*");
+    expect(starNin("12345678901")).not.toContain("3456789");
+    expect(isPiiField("name")).toBe(true);
+    expect(isPiiField("seat")).toBe(false);
+  });
+  it("strips coordinates from family trip notes", () => {
+    expect(sanitizeNote("Near 7.9012, 6.7534 after Lokoja")).toContain("[location hidden]");
+    expect(sanitizeNote("Near 7.9012, 6.7534 after Lokoja")).not.toContain("7.9012");
+  });
+  it("computes a 20% seat deposit", () => {
+    expect(depositFor(10_000_00)).toBe(200_000);
+  });
 });
 
 describe("dark map style", () => {

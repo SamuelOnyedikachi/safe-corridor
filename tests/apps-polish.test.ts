@@ -41,3 +41,24 @@ describe("role apps polish", () => {
     expect(tripTone("needs_review").label).toBe("needs review");
   });
 });
+
+describe("manifest reveal is audited", () => {
+  it("records each field reveal on the server", () => {
+    const src = read("src/lib/manifestAccess.ts");
+    expect(src).toContain("manifest_reveal");
+    expect(src).toContain("manifest_reveal_denied");
+    expect(read("src/components/manifest/RevealField.tsx")).toContain("passengerId");
+  });
+});
+
+describe("private family shares hide the plate and phone", () => {
+  it("omits plate, code and operator on a private trip, and never puts a phone on the live payload", () => {
+    const live = read("src/lib/familyLinks.ts");
+    expect(live).toContain("plate: isPrivate ? null");
+    expect(live).toContain("code: isPrivate ? null");
+    expect(live).toContain("operator: isPrivate ? null");
+    expect(read("src/app/api/share/[token]/live/route.ts")).not.toMatch(/phone/i);
+    const share = read("src/lib/privateTrips.ts");
+    expect(share).toContain("plate: null, code: null, operator: null");
+  });
+});

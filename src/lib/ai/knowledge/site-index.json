@@ -1394,7 +1394,7 @@
    "anchor": "access",
    "title": "Who can see what",
    "page": "Manifests and privacy",
-   "text": "Who can see what. Passenger details open only to the operator, to the central room and agencies during an active incident, and to the super admin. Anyone else who tries is shown a refusal, and the attempt is logged.",
+   "text": "Who can see what. The operator and park on the trip, the assigned driver, and FRSC (after departure) can open every trip manifest. CisTech and other agencies can open one during an active incident, with an incident grant, or after an approved request. Anyone else who tries is shown a refusal, and the attempt is logged. At departure the sealed manifest is sent in-app to the driver, the operator and FRSC.",
    "access": "staff",
    "pages": [
     "/console",
@@ -1489,7 +1489,7 @@
    "anchor": "masking",
    "title": "Masking",
    "page": "Manifests and privacy",
-   "text": "Masking. Names, phones, NIN and next of kin are masked in lists. A phone is stored encrypted and shown masked. There is no public passenger list. Searches and profile views are written to the audit log. Self-reported travels are journeys passengers add themselves. They appear in the passenger directory for review. Confirm one only if the park or operator recognises the journey. Searches and profile views in the directory are written to the audit log, and names, phones, NIN and next of kin are masked in the list.",
+   "text": "Masking. Names, phones, NIN and next of kin are shown with asterisks on a manifest. Each field has its own show/hide control; revealing one field does not reveal the others, and each reveal is fetched and audited on the server. The sealed PDF stays masked. A phone is stored encrypted. There is no public passenger list. Searches and profile views are written to the audit log. Self-reported travels are journeys passengers add themselves. They appear in the passenger directory for review. Confirm one only if the park or operator recognises the journey. Searches and profile views in the directory are written to the audit log, and names, phones, NIN and next of kin are masked in the list.",
    "access": "staff",
    "pages": [
     "/console",
@@ -2852,7 +2852,7 @@
    "anchor": null,
    "title": "Organisation details",
    "page": "Organisation details",
-   "text": "Organisation details · Details · Alarm rules · Agency alert feed · People"
+   "text": "Organisation details · Details · Free pilot · Alarm rules · Agency alert feed · People"
   },
   {
    "id": "page:/admin/parks",
@@ -3019,6 +3019,15 @@
    "buttons": [
     "Send application"
    ]
+  },
+  {
+   "id": "page:/app",
+   "kind": "page",
+   "route": "/app",
+   "anchor": null,
+   "title": "Sign in",
+   "page": "Sign in",
+   "text": "Sign in"
   },
   {
    "id": "page:/app/agency",
@@ -3202,6 +3211,10 @@
     {
      "name": "consent",
      "label": "consent"
+    },
+    {
+     "name": "pay",
+     "label": "pay"
     }
    ]
   },
@@ -3391,7 +3404,7 @@
    "anchor": null,
    "title": "Finance",
    "page": "Finance",
-   "text": "Finance · Payment provider · Settlement · Unusual days · Daily statements",
+   "text": "Finance · Payment provider · What unrecorded cash may be costing you · Settlement · Unusual days · Daily statements",
    "fields": [
     {
      "name": "day",
@@ -3428,6 +3441,50 @@
     "Suggest from description",
     "Apply"
    ]
+  },
+  {
+   "id": "page:/join",
+   "kind": "page",
+   "route": "/join",
+   "anchor": null,
+   "title": "Join a trip",
+   "page": "Join a trip",
+   "text": "Join a trip",
+   "fields": [
+    {
+     "name": "plate",
+     "label": "ABC 123 XY"
+    },
+    {
+     "name": "pin",
+     "label": "pin"
+    },
+    {
+     "name": "name",
+     "label": "name"
+    },
+    {
+     "name": "phone",
+     "label": "0803 000 0000"
+    },
+    {
+     "name": "nokName",
+     "label": "nok name"
+    },
+    {
+     "name": "nokPhone",
+     "label": "nok phone"
+    }
+   ]
+  },
+  {
+   "id": "page:/join/q/[token]",
+   "kind": "page",
+   "route": "/join/q/[token]",
+   "anchor": null,
+   "title": "Join this trip",
+   "page": "Join this trip",
+   "text": "Join this trip"
   },
   {
    "id": "page:/login",
@@ -3598,6 +3655,22 @@
     {
      "name": "consent",
      "label": "consent"
+    },
+    {
+     "name": "naira",
+     "label": "naira"
+    },
+    {
+     "name": "notes",
+     "label": "notes"
+    },
+    {
+     "name": "kind",
+     "label": "kind"
+    },
+    {
+     "name": "body",
+     "label": "Left the park, light traffic after Lokoja…"
     }
    ]
   },
@@ -3609,6 +3682,15 @@
    "title": "Passengers",
    "page": "Passengers",
    "text": "Passengers · Search · Self-reported travels to review · Results · Passenger profile"
+  },
+  {
+   "id": "page:/pilot",
+   "kind": "page",
+   "route": "/pilot",
+   "anchor": null,
+   "title": "Start with a free pilot on a few vehicles",
+   "page": "Start with a free pilot on a few vehicles",
+   "text": "Start with a free pilot on a few vehicles"
   },
   {
    "id": "page:/reports",
@@ -4127,6 +4209,28 @@
    ],
    "buttons": [
     "Save details"
+   ]
+  },
+  {
+   "id": "section:/admin/orgs/[id]#free-pilot",
+   "kind": "section",
+   "route": "/admin/orgs/[id]",
+   "anchor": "free-pilot",
+   "title": "Free pilot",
+   "page": "Organisation details",
+   "text": "Free pilot · Organisation details · e.g. 8 · pilot ends at",
+   "fields": [
+    {
+     "name": "pilotMaxVehicles",
+     "label": "e.g. 8"
+    },
+    {
+     "name": "pilotEndsAt",
+     "label": "pilot ends at"
+    }
+   ],
+   "buttons": [
+    "Save pilot"
    ]
   },
   {
@@ -4832,6 +4936,15 @@
    "title": "Unusual days",
    "page": "Finance",
    "text": "Unusual days · Finance"
+  },
+  {
+   "id": "section:/finance#what-unrecorded-cash-may-be-costing-you",
+   "kind": "section",
+   "route": "/finance",
+   "anchor": "what-unrecorded-cash-may-be-costing-you",
+   "title": "What unrecorded cash may be costing you",
+   "page": "Finance",
+   "text": "What unrecorded cash may be costing you · Finance"
   },
   {
    "id": "section:/park#new-departure",

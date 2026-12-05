@@ -1,11 +1,13 @@
 import type { Viewer } from "./auth";
+import { homeFor } from "./permissions";
+import { safeNext } from "./totp";
 
 /** Installable role apps at their own URL (not linked from the homepage). Each has its own manifest, icon, scope and sign-in. */
 export const APPS = {
   driver: { name: "Safe Corridor Driver", short: "SC Driver", color: "#1FA45B", roles: ["driver"], who: "Drivers", tabs: [["trip", "Trip"], ["messages", "Messages"], ["me", "Me"]] },
   agent: { name: "Safe Corridor Boarding", short: "SC Boarding", color: "#3B82F6", roles: ["park_clerk", "owner_admin"], who: "Boarding agents and park clerks", tabs: [["trips", "Trips"], ["scan", "Scan"], ["me", "Me"]] },
   passenger: { name: "Safe Corridor Passenger", short: "SC Passenger", color: "#F5B841", roles: [], who: "Passengers", tabs: [["tickets", "Tickets"], ["book", "Book"], ["sos", "SOS"], ["me", "Me"]] },
-  agency: { name: "Safe Corridor Agency", short: "SC Agency", color: "#E5484D", roles: ["agency_officer"], who: "NSCDC, Police, FRSC and NEMA officers", tabs: [["alerts", "Alerts"], ["me", "Me"]] },
+  agency: { name: "Safe Corridor Agency", short: "SC Agency", color: "#E5484D", roles: ["agency_officer"], who: "NSCDC, Police, FRSC and NEMA officers", tabs: [["alerts", "Alerts"], ["manifests", "Manifests"], ["me", "Me"]] },
   ambulance: { name: "Safe Corridor Ambulance", short: "SC Ambulance", color: "#F04438", roles: ["ambulance"], who: "Verified ambulance crews and dispatchers", tabs: [["jobs", "Jobs"], ["me", "Me"]] },
   park: { name: "Safe Corridor Park", short: "SC Park", color: "#8B5CF6", roles: ["park_manager", "park_clerk", "owner_admin"], who: "Destination park managers", tabs: [["arrivals", "Arrivals"], ["scan", "Scan out"], ["me", "Me"]] },
 } as const;
@@ -13,13 +15,27 @@ export type AppSlug = keyof typeof APPS;
 export const APP_SLUGS = Object.keys(APPS) as AppSlug[];
 export const isAppSlug = (s: string): s is AppSlug => s in APPS;
 
-/** Passenger app: any active account (passenger accounts have accountType "passenger"); others need one of the app's roles. */
+/** Passenger app: passenger accounts and phone sessions. Staff and drivers are sent to their own app instead. */
 export function canUseApp(v: Viewer | null, slug: AppSlug) {
   if (!v) return false;
-  if (slug === "passenger") return true;
+  if (slug === "passenger") return !v.isSuperAdmin && ((v.user as { accountType?: string }).accountType === "passenger" || v.memberships.length === 0);
   if (v.isSuperAdmin && slug !== "driver") return true;
   const roles = APPS[slug].roles as readonly string[];
   return v.memberships.some((m) => roles.includes(m.role));
+}
+
+/** After sign-in: honour next= only when this viewer may open that path. */
+export function safeRoleNext(next: unknown, v: Viewer): string {
+  const dest = safeNext(next, "");
+  if (!dest) return homeFor(v);
+  const m = /^\/app\/(driver|passenger|park|agent|agency|ambulance)(\/|$|\?)/.exec(dest);
+  if (m) return canUseApp(v, m[1] as AppSlug) ? dest : homeFor(v);
+  if (!v.memberships.some((x) => x.role === "driver" || x.role === "ambulance") && (v.isSuperAdmin || v.memberships.some((x) => x.role !== "driver" && x.role !== "ambulance"))) {
+    return dest;
+  }
+  // Drivers and ambulance crew stay in their apps unless the destination is account set-up.
+  if (dest.startsWith("/account")) return dest;
+  return homeFor(v);
 }
 
 export function appManifest(slug: AppSlug) {

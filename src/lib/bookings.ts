@@ -8,6 +8,7 @@ import { cleanNin } from "./verification";
 import { paymentProvider, providerProblems, PROVIDERS, providerName, type ProviderName } from "./payments";
 import type { WebhookEvent } from "./payments/types";
 import { audit } from "./audit";
+import { depositFor } from "./cashDesk";
 
 export const bookingRef = () => "SCB-" + randomBytes(5).toString("hex").toUpperCase();
 
@@ -28,11 +29,11 @@ export async function bookableTrips(limit = 60) {
 
 export async function takenSeats(tripId: string) {
   const pax = await db.select({ s: schema.passengers.seatNo }).from(schema.passengers).where(eq(schema.passengers.tripId, tripId));
-  const live = await db.select({ s: schema.bookings.seatNo }).from(schema.bookings).where(and(eq(schema.bookings.tripId, tripId), inArray(schema.bookings.status, ["held", "paid"]), sql`(${schema.bookings.status} = 'paid' or ${schema.bookings.holdExpiresAt} > now())`));
+  const live = await db.select({ s: schema.bookings.seatNo }).from(schema.bookings).where(and(eq(schema.bookings.tripId, tripId), inArray(schema.bookings.status, ["held", "paid", "deposit_paid"]), sql`(${schema.bookings.status} in ('paid','deposit_paid') or ${schema.bookings.holdExpiresAt} > now())`));
   return [...new Set([...pax.map((p) => p.s), ...live.map((b) => b.s)])].sort((a, b) => a - b);
 }
 
-export interface HoldInput { tripId: string; seatNo: number; name: string; phone: string; nin?: string | null; nokName: string; nokPhone: string; nokRelationship?: string | null; channel?: string }
+export interface HoldInput { tripId: string; seatNo: number; name: string; phone: string; nin?: string | null; nokName: string; nokPhone: string; nokRelationship?: string | null; channel?: string; depositOnly?: boolean }
 
 /** Holds a seat for BOOKING_HOLD_MINUTES (default 10). The partial unique index makes two holds on one seat impossible. */
 export async function holdSeat(i: HoldInput) {
@@ -53,10 +54,11 @@ export async function holdSeat(i: HoldInput) {
   if ((await takenSeats(i.tripId)).includes(i.seatNo)) return { error: `Seat ${i.seatNo} was just taken. Pick another.` };
   const { holdMinutes } = await getSettings();
   try {
+    const deposit = i.depositOnly ? depositFor(amount) : null;
     const [b] = await db.insert(schema.bookings).values({
       tripId: i.tripId, seatNo: i.seatNo, reference: bookingRef(), nameEnc: encrypt(name), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"),
       ninEnc: nin ? encrypt(nin) : null, ninHash: nin ? hmac(nin, "nin") : null, nokNameEnc: encrypt(i.nokName.trim()), nokPhoneEnc: encrypt(nok), nokRelationship: i.nokRelationship?.trim() || null,
-      amountKobo: amount, status: "held", holdExpiresAt: new Date(Date.now() + holdMinutes * 60_000), channel: i.channel ?? "web",
+      amountKobo: amount, depositKobo: deposit, balanceDueKobo: deposit ? amount - deposit : null, status: "held", holdExpiresAt: new Date(Date.now() + holdMinutes * 60_000), channel: i.channel ?? "web",
     }).returning();
     return { ok: true as const, booking: b };
   } catch { return { error: `Seat ${i.seatNo} was just taken. Pick another.` }; }
@@ -75,7 +77,7 @@ export async function startPayment(reference: string, appUrl = process.env.APP_U
   const p = paymentProvider();
   const phone = decrypt(b.phoneEnc);
   const r = await p.initialize({
-    reference: b.reference, amountKobo: b.amountKobo, name: decrypt(b.nameEnc), email: `${phone}@passengers.safecorridor.ng`,
+    reference: b.reference, amountKobo: b.depositKobo ?? b.amountKobo, name: decrypt(b.nameEnc), email: `${phone}@passengers.safecorridor.ng`,
     callbackUrl: `${appUrl.replace(/\/$/, "")}/book/done?reference=${encodeURIComponent(b.reference)}`, description: `Seat ${b.seatNo}`, metadata: { bookingId: b.id, seat: b.seatNo },
   });
   return { checkoutUrl: r.checkoutUrl, provider: p.name };
@@ -86,7 +88,9 @@ export async function confirmBooking(reference: string, amountKobo: number, prov
   const [b] = await db.select().from(schema.bookings).where(eq(schema.bookings.reference, reference));
   if (!b) return { error: "Unknown booking reference." };
   if (b.status === "paid" && b.passengerId) return { ok: true as const, passengerId: b.passengerId, already: true };
-  if (amountKobo < b.amountKobo) return { error: `Amount paid (${amountKobo}) is less than the fare (${b.amountKobo}).` };
+  const dueNow = b.depositKobo ?? b.amountKobo;
+  if (amountKobo < dueNow) return { error: `Amount paid (${amountKobo}) is less than the amount due (${dueNow}).` };
+  const isDeposit = !!b.depositKobo && amountKobo < b.amountKobo;
   const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, b.tripId));
   // Paid after the hold expired: keep the seat if it is still free, otherwise refund.
   const clash = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(and(eq(schema.passengers.tripId, b.tripId), eq(schema.passengers.seatNo, b.seatNo)));
@@ -100,9 +104,12 @@ export async function confirmBooking(reference: string, amountKobo: number, prov
   const [p] = await db.insert(schema.passengers).values({
     tripId: b.tripId, seatNo: b.seatNo, nameEnc: b.nameEnc, phoneEnc: b.phoneEnc, phoneHash: b.phoneHash, nokNameEnc: b.nokNameEnc, nokPhoneEnc: b.nokPhoneEnc,
     nokRelationship: b.nokRelationship, ninEnc: b.ninEnc, ninHash: b.ninHash, checks: phone ? { phonePresent: true } : {}, verificationLevel: 0,
-    farePaidKobo: amountKobo, paymentMethod: "online", paymentRef: `${provider}:${reference}`, source: "booking", bookingId: b.id, boardingStatus: "booked",
+    farePaidKobo: amountKobo, paymentMethod: isDeposit ? "hold" : "online", paymentRef: `${provider}:${reference}`, source: "booking", bookingId: b.id, boardingStatus: "booked",
   }).returning({ id: schema.passengers.id });
-  await db.update(schema.bookings).set({ status: "paid", paidAt: new Date(), passengerId: p.id }).where(eq(schema.bookings.id, b.id));
+  await db.update(schema.bookings).set({
+    status: isDeposit ? "deposit_paid" : "paid", paidAt: new Date(), passengerId: p.id,
+    balanceDueKobo: isDeposit ? b.amountKobo - amountKobo : 0,
+  }).where(eq(schema.bookings.id, b.id));
   await audit(null, "booking_paid", "booking", b.id, `${provider} ${amountKobo}`, null);
   return { ok: true as const, passengerId: p.id, already: false };
 }

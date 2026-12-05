@@ -28,5 +28,5 @@ export async function parkArrive(tripId: string) {
 
 export async function appSignOut(slug: string) {
   await destroySession();
-  redirect(isAppSlug(slug) ? `/app/${slug}/login` : "/login");
+  redirect(slug === "home" || slug === "app" || isAppSlug(slug) ? "/app" : "/login");
 }

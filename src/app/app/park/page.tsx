@@ -6,6 +6,8 @@ import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getActiveViewer } from "@/lib/guard";
 import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
+import { gateApp } from "@/lib/appGate";
 import { tenantIdsWith } from "@/lib/permissions";
 import { AppShell, appMetadata, Badge, Card, Empty, ProfileCard, RouteLine, SettingsList, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
 import { NavIcon } from "@/components/nav/Icon";
@@ -19,8 +21,10 @@ const hhmm = (d: Date | null) => d ? new Intl.DateTimeFormat("en-NG", { hour: "2
 
 /** Destination park: vehicles heading here and arrived, passengers scanned out (disembarked). */
 export default async function ParkApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const v = await getActiveViewer();
-  if (!v || !canUseApp(v, "park")) redirect("/app/park/login");
+  const gate = await gateApp("park");
+  if (gate.kind === "login") redirect("/app?next=/app/park");
+  if (gate.kind === "wrong") return <WrongRole v={gate.v} attempted="park" />;
+  const v = gate.v;
   const sp = await searchParams;
   const tab = sp.tab ?? "arrivals";
   const paging = await pagingFor(v, sp);

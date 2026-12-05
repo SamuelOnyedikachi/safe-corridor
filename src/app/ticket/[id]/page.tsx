@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import { db, schema } from "@/db";
 import { checkTicketToken, decrypt } from "@/lib/crypto";
+import { ensureFamilyLink } from "@/lib/familyLinks";
 import { Logo } from "@/components/Logo";
 import { Sos } from "./Sos";
 import { ThemeToggle } from "@/components/app/AppClient";
@@ -18,7 +19,8 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
     .innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).where(eq(schema.passengers.id, id));
   if (!row) notFound();
-  const statusUrl = `${process.env.APP_URL ?? ""}/status/${row.trip.code}`;
+  const family = await ensureFamilyLink(row.trip.id, row.p.id);
+  const statusUrl = family.url;
   const qr = await QRCode.toDataURL(statusUrl, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
   const boardQr = await QRCode.toDataURL(`${process.env.APP_URL ?? ""}/ticket/${id}?t=${t}`, { margin: 1, width: 220, color: { dark: "#0B1426", light: "#FFFFFF" } });
   const st = row.trip.status;
@@ -48,8 +50,8 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
           <div className="border-b border-fg/[0.06] p-5"><Sos pid={id} t={t} live={st === "departed"} /></div>
           <div className="flex items-center gap-4 p-5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt="QR code for trip status" className="h-24 w-24 shrink-0 rounded-lg bg-white p-1.5 ring-1 ring-fg/10" />
-            <div className="min-w-0"><p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p><p className="mt-1 text-xs text-snow/60">Family scan: trip status.</p></div>
+            <img src={qr} alt="QR code for the family safety link" className="h-24 w-24 shrink-0 rounded-lg bg-white p-1.5 ring-1 ring-fg/10" />
+            <div className="min-w-0"><p className="font-semibold">{decrypt(row.p.nameEnc).split(" ")[0]}</p><p className="mt-1 text-xs text-snow/60">Family scan: live safety link for this vehicle only.</p></div>
           </div>
           <p className="border-t border-fg/[0.06] px-5 py-4 text-center text-xs text-snow/50">{row.phone ? `Operator line ${row.phone} · ` : ""}Emergency 112 · FRSC 122</p>
         </div>

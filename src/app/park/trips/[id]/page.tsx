@@ -18,6 +18,9 @@ import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { formatNaira } from "@/lib/money";
 import { aiFlags } from "@/lib/ai/config";
 import { ZoneHistory } from "@/components/geofence/ZoneHistory";
+import { CashDeskForm, JoinCodes, TripNoteForm } from "./DeskTools";
+import { ManifestSnap } from "./ManifestSnap";
+import { expectedCashKobo } from "@/lib/cashDesk";
 
 export const dynamic = "force-dynamic";
 const fmt = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -42,7 +45,8 @@ export default async function BoardingPage({ params, searchParams }: { params: P
   const open = ["scheduled", "boarding"].includes(row.t.status) && !row.t.manifestClosedAt;
   const vs = await getVerificationSettings();
   const minL = effectiveMinLevel(vs.minLevel, row.tenant.settings?.minVerification);
-  const ai = await aiFlags("ticketSnap", "idSnap", "triage");
+  const ai = await aiFlags("ticketSnap", "idSnap", "triage", "manifestSnap");
+  const cash = await expectedCashKobo(id);
   const modes = { nokCall: vs.nokCall, phoneOtp: vs.phoneOtp, nin: vs.nin, ninCapture: vs.ninCapture, photoId: vs.photoId, phonePresent: vs.phonePresent, minLevel: vs.minLevel };
   const required = (Object.entries(modes) as [string, string | number][]).filter(([k, m]) => k !== "minLevel" && m === "required").map(([k]) => k);
   return (
@@ -73,6 +77,10 @@ export default async function BoardingPage({ params, searchParams }: { params: P
           );
         })()}
         {open && <section className="card p-5"><h2 className="mb-4 font-semibold">Add passenger</h2><AddPassenger tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} modes={modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></section>}
+        {open && ai.manifestSnap && <section className="card p-5"><h2 className="mb-3 font-semibold">Photograph the paper manifest</h2><p className="mb-3 text-sm text-snow/60">The model only suggests seats. You confirm each row before it is added.</p><ManifestSnap tripId={id} seats={row.veh.seats} taken={pax.map((p) => p.seatNo)} /></section>}
+        <section className="card p-5"><h2 className="mb-3 font-semibold">Trip update for family</h2><TripNoteForm tripId={id} /></section>
+        {["boarding", "departed"].includes(row.t.status) && <section className="card p-5"><h2 className="mb-3 font-semibold">Walk-on join codes</h2><JoinCodes tripId={id} /></section>}
+        {row.t.manifestClosedAt && <section className="card p-5"><h2 className="mb-3 font-semibold">Cash desk</h2><CashDeskForm tripId={id} expectedNaira={Math.round(cash.expected / 100)} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
         {row.t.status !== "scheduled" && <section id="zones" className="card p-5"><h2 className="mb-3 font-semibold">Zone history</h2><ZoneHistory v={v} filter={{ trip: id }} paging={zonePaging} name="zones" hide={["trip", "vehicle"]} empty="No geofence, advisory or park events on this trip yet." /></section>}
         <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>

@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { desc, eq, gt, and } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getActiveViewer } from "@/lib/guard";
+import { canUseApp } from "@/lib/apps";
+import { WrongRole } from "@/components/app/WrongRole";
 import { hmac, ticketToken } from "@/lib/crypto";
 import { getPassengerSession } from "@/lib/directory";
 import { bookableTrips } from "@/lib/bookings";
@@ -29,10 +31,12 @@ const when = (d: Date) => new Intl.DateTimeFormat("en-NG", { weekday: "short", d
 
 /** Passenger app: tickets found by the signed-in phone (account phone or phone-code session), booking, and SOS for a trip under way. */
 export default async function PassengerApp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const v = await getActiveViewer();
+  const raw = await getActiveViewer();
+  const v = raw && canUseApp(raw, "passenger") ? raw : null;
+  if (raw && !v) { const { WrongRole } = await import("@/components/app/WrongRole"); return <WrongRole v={raw} attempted="passenger" />; }
   const sess = v ? null : await getPassengerSession();
   const phoneHash = v?.user.phone ? hmac(v.user.phone, "phone") : sess?.phoneHash ?? null;
-  if (!v && !sess) redirect("/app/passenger/login");
+  if (!v && !sess) redirect("/app?next=/app/passenger");
   const sp = await searchParams;
   const tab = sp.tab ?? "tickets";
   const paging = await pagingFor(v, sp);

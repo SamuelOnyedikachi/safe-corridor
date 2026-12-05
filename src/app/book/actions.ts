@@ -16,7 +16,7 @@ export async function holdAndPay(tripId: string, _: { error?: string }, fd: Form
   if (fd.get("consent") !== "on") return { error: "Tick the consent box to continue." };
   const r = await holdSeat({
     tripId, seatNo: Number(fd.get("seat")), name: String(fd.get("name") ?? ""), phone: String(fd.get("phone") ?? ""), nin: String(fd.get("nin") ?? ""),
-    nokName: String(fd.get("nokName") ?? ""), nokPhone: String(fd.get("nokPhone") ?? ""), nokRelationship: String(fd.get("nokRelationship") ?? ""), channel: "web",
+    nokName: String(fd.get("nokName") ?? ""), nokPhone: String(fd.get("nokPhone") ?? ""), nokRelationship: String(fd.get("nokRelationship") ?? ""), channel: "web", depositOnly: String(fd.get("pay") ?? "") === "deposit",
   });
   if ("error" in r) return { error: r.error };
   const h = await headers();
@@ -31,8 +31,9 @@ export async function mockPay(reference: string, ok: boolean) {
   if (providerName() !== "mock") throw new Error("Mock payments are off.");
   const [b] = await db.select().from(schema.bookings).where(eq(schema.bookings.reference, reference));
   if (!b) throw new Error("Unknown booking.");
-  const ev = mockEvent(reference, b.amountKobo, ok);
-  if (ok) markMockPaid(reference, b.amountKobo);
+  const amount = b.depositKobo ?? b.amountKobo;
+  const ev = mockEvent(reference, amount, ok);
+  if (ok) markMockPaid(reference, amount);
   await handlePaymentWebhook("mock", ev.body, new Headers({ "x-paystack-signature": ev.signature }));
   redirect(`/book/done?reference=${encodeURIComponent(reference)}${ok ? "" : "&declined=1"}`);
 }

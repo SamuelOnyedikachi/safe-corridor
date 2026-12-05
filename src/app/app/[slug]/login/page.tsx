@@ -24,6 +24,10 @@ export default async function AppLogin({ params }: { params: Promise<{ slug: str
   const raw = await getViewer();
   const v = await activeOnly(raw);
   if (v && canUseApp(v, slug)) redirect(`/app/${slug}`);
+  if (v && !canUseApp(v, slug)) {
+    const { WrongRole } = await import("@/components/app/WrongRole");
+    return <WrongRole v={v} attempted={slug} />;
+  }
   if (slug === "passenger" && (await getPassengerSession())) redirect("/app/passenger");
   return (
     <main className="sc-auth sc-app sc-app-bg relative mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center px-5 py-10" data-app={slug}>
@@ -33,7 +37,6 @@ export default async function AppLogin({ params }: { params: Promise<{ slug: str
       <h1 className="mt-5 text-center text-2xl font-semibold">{a.short}</h1>
       <p className="mt-1 text-center text-sm text-snow/55">For {a.who.charAt(0).toLowerCase() + a.who.slice(1)}</p>
       {raw && !v && <p className="mt-5 rounded-xl bg-amber/12 p-3 text-sm text-amber ring-1 ring-amber/30"><Link className="font-semibold underline" href={`/account?force=password&next=/app/${slug}`}>Finish account set-up</Link> to continue.</p>}
-      {v && !canUseApp(v, slug) && <p className="mt-5 rounded-xl bg-alert/12 p-3 text-sm text-alert ring-1 ring-alert/30">No access to the {a.short} app.</p>}
       <div className="card mt-7 p-5 sm:p-6">
         <LoginForm next={`/app/${slug}`} />
       </div>
