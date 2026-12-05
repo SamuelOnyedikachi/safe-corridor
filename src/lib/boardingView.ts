@@ -1,9 +1,8 @@
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { decrypt, ticketToken } from "./crypto";
-import { maskPhone } from "./phone";
 import { levelInfo, checksDone } from "./verification";
-import { maskNin } from "./directory";
+import { starName, starPhone, starNin } from "./manifestPii";
 import { getVerificationSettings, effectiveMinLevel } from "./settings";
 import type { PaxRow, StepModes } from "@/app/park/trips/[id]/Boarding";
 
@@ -16,7 +15,7 @@ export async function boardingView(id: string) {
   const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, id)).orderBy(asc(schema.passengers.seatNo));
   const rows: PaxRow[] = pax.map((p) => {
     const lv = levelInfo(p.verificationLevel); const ph = decrypt(p.phoneEnc);
-    return { id: p.id, seatNo: p.seatNo, name: decrypt(p.nameEnc), phone: ph ? maskPhone(ph) : null, nokName: decrypt(p.nokNameEnc), nokPhone: maskPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}`, ninMasked: p.ninEnc ? maskNin(decrypt(p.ninEnc)) : null, checks: checksDone(p.checks ?? {}, !!p.ninEnc), hasPhotoId: !!p.checks?.photoId, ninStatus: p.checks?.nin?.status ?? null };
+    return { id: p.id, seatNo: p.seatNo, name: starName(decrypt(p.nameEnc)), phone: ph ? starPhone(ph) : null, nokName: starName(decrypt(p.nokNameEnc)), nokPhone: starPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}`, ninMasked: p.ninEnc ? starNin(decrypt(p.ninEnc)) : null, checks: checksDone(p.checks ?? {}, !!p.ninEnc), hasPhotoId: !!p.checks?.photoId, ninStatus: p.checks?.nin?.status ?? null };
   });
   const open = ["scheduled", "boarding"].includes(row.t.status) && !row.t.manifestClosedAt;
   const vs = await getVerificationSettings();

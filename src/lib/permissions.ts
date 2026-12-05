@@ -35,16 +35,29 @@ export type ManifestCtx = {
  */
 export function canViewManifest(v: Viewer | null, trip: { tenantId: string; destParkTenantIds?: string[]; driverUserId?: string | null }, ctx: ManifestCtx) {
   if (!v) return false;
+  if (v.isSuperAdmin) return true;
   if (v.memberships.some((m) => ["owner_admin", "control_operator", "park_clerk"].includes(m.role) && m.tenantId === trip.tenantId)) return true;
   // Destination park manager: the trip is coming to their park (they scan passengers out).
   if (trip.destParkTenantIds?.length && v.memberships.some((m) => m.role === "park_manager" && trip.destParkTenantIds!.includes(m.tenantId))) return true;
   if (trip.driverUserId && v.user?.id && v.user.id === trip.driverUserId && v.memberships.some((m) => m.role === "driver")) return true;
   if (ctx.isFrsc && (ctx.departed || ctx.activeIncident) && v.memberships.some((m) => m.role === "agency_officer")) return true;
   const cistech = ctx.cistechRead === "always" || ctx.activeIncident || !!ctx.requestApproved;
-  if (v.isSuperAdmin) return cistech;
   if (isCentral(v) && cistech) return true;
   if (v.memberships.some((m) => m.role === "agency_officer") && (ctx.agencyGranted || ctx.requestApproved)) return true;
   return false;
+}
+
+/** Only a super admin or an FRSC officer may export a sealed manifest as a PDF, and only with a recorded reason. */
+export function canExportManifestPdf(v: Viewer | null, isFrsc = false) {
+  if (!v) return false;
+  if (v.isSuperAdmin) return true;
+  return !!isFrsc && v.memberships.some((m) => m.role === "agency_officer");
+}
+
+export function manifestRoleLabel(v: Viewer, isFrsc = false): string {
+  if (v.isSuperAdmin) return "super admin";
+  if (isFrsc) return "FRSC officer";
+  return roleHintFor(v).label;
 }
 
 /** Who may approve a manifest request for this trip: operator admin, central room, super admin. */

@@ -201,3 +201,12 @@ html[data-theme="light"] .maplibregl-ctrl-group { box-shadow: 0 2px 8px rgba(20,
 @media (prefers-reduced-motion: reduce) { .sc-sos-ring { animation: none; } }
 /* App header and tab bar: solid so scrolled text never shows through. */
 .sc-tabbar { background: var(--color-panel); }
+
+/* In-platform sealed manifest: discourage casual copy and watermark printed copies. */
+.sc-sealed { user-select: none; -webkit-user-select: none; }
+.sc-sealed-mark { pointer-events: none; position: fixed; inset: 0; z-index: 40; overflow: hidden; opacity: .12; }
+.sc-sealed-mark span { display: block; padding: 1.75rem 1rem; font-size: 1rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+@media print {
+  .sc-sealed-mark { opacity: .3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sc-sealed-noprint { display: none !important; }
+}

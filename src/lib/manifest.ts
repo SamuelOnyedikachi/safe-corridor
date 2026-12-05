@@ -15,7 +15,7 @@ const naira = (k: number | null | undefined) => (k == null ? "-" : `N${(k / 100)
 export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** Builds the sealed manifest PDF for a trip. Names, phones, NIN and next of kin are masked. */
-export async function buildManifestPdf(tripId: string, closedAt: Date, closedByName: string | null) {
+export async function buildManifestPdf(tripId: string, closedAt: Date, closedByName: string | null, opts?: { watermark?: string }) {
   const [row] = await db.select({ t: schema.trips, r: schema.routes, plate: schema.vehicles.plate, model: schema.vehicles.model, tenant: schema.tenants.name, driver: schema.users.displayName })
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).leftJoin(schema.users, eq(schema.users.id, schema.trips.driverUserId)).where(eq(schema.trips.id, tripId));
@@ -39,14 +39,17 @@ export async function buildManifestPdf(tripId: string, closedAt: Date, closedByN
     L.push({ text: `      phone ${phone}  NIN ${nin}  ${p.nokRelationship ?? ""}  ${checksDone(p.checks ?? {}, !!p.ninEnc).join(", ")}${p.paymentMethod ? `  paid ${p.paymentMethod}` : ""}`, size: 8 });
   }
   L.push({ text: "This PDF is the record of the manifest at departure. Its SHA-256 is stored by the platform; recompute it to check the file is unaltered.", size: 8, gap: 12 });
-  return textPdf(L, { title: `Manifest ${row.t.code}` });
+  return textPdf(L, { title: `Manifest ${row.t.code}`, watermark: opts?.watermark });
 }
 
 /** Closes the manifest: timestamp, PDF snapshot, SHA-256, revenue shares, audit. Idempotent. */
 export async function closeManifest(tripId: string, userId: string | null, ip?: string | null) {
   const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
   if (!t) throw new Error("Trip not found");
-  if (t.manifestClosedAt) return { closedAt: t.manifestClosedAt, sha256: t.manifestSha256, already: true };
+  if (t.manifestClosedAt) {
+    const sealed = await ensureSealedPdf(tripId);
+    return { closedAt: t.manifestClosedAt, sha256: "hash" in sealed ? sealed.hash : t.manifestSha256, already: true };
+  }
   const closedAt = new Date();
   const [u] = userId ? await db.select({ n: schema.users.displayName }).from(schema.users).where(eq(schema.users.id, userId)) : [];
   const pdf = await buildManifestPdf(tripId, closedAt, u?.n ?? null);
@@ -83,5 +86,32 @@ export async function verifyManifestPdf(tripId: string) {
   const [t] = await db.select({ pdf: schema.trips.manifestPdf, hash: schema.trips.manifestSha256 }).from(schema.trips).where(eq(schema.trips.id, tripId));
   if (!t?.pdf || !t.hash) return null;
   return sha256(t.pdf) === t.hash;
+}
+
+function asBuf(b: Buffer | Uint8Array | null | undefined): Buffer | null {
+  if (!b || !b.length) return null;
+  return Buffer.isBuffer(b) ? b : Buffer.from(b);
+}
+
+/**
+ * Return the sealed PDF, rebuilding it from the passenger record when the stored file is missing
+ * (retention, a seed, or a close path that only set the timestamp). The original SHA-256 is kept
+ * when it already exists, so a format change does not overwrite the proof of what was first sealed.
+ */
+export async function ensureSealedPdf(tripId: string): Promise<{ pdf: Buffer; hash: string; rebuilt: boolean; intact: boolean } | { error: "not_found" | "not_closed" }> {
+  const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
+  if (!t) return { error: "not_found" };
+  if (!t.manifestClosedAt && !t.manifestSha256) return { error: "not_closed" };
+  const existing = asBuf(t.manifestPdf);
+  if (existing && t.manifestSha256) {
+    return { pdf: existing, hash: t.manifestSha256, rebuilt: false, intact: sha256(existing) === t.manifestSha256 };
+  }
+  const [u] = t.manifestClosedBy ? await db.select({ n: schema.users.displayName }).from(schema.users).where(eq(schema.users.id, t.manifestClosedBy)) : [];
+  const pdf = await buildManifestPdf(tripId, t.manifestClosedAt ?? new Date(), u?.n ?? null);
+  const newHash = sha256(pdf);
+  const hash = t.manifestSha256 ?? newHash;
+  const intact = !t.manifestSha256 || newHash === t.manifestSha256;
+  await db.update(schema.trips).set({ manifestPdf: pdf, manifestSha256: hash }).where(eq(schema.trips.id, tripId));
+  return { pdf, hash, rebuilt: true, intact };
 }
 

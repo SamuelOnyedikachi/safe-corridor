@@ -57,7 +57,9 @@ export async function setConvoyStatus(id: string, to: "moving" | "arrived" | "ca
   const ok = (cv.status === "planned" && (to === "moving" || to === "cancelled")) || (cv.status === "moving" && (to === "arrived" || to === "cancelled"));
   if (!ok) return { error: `A convoy that is ${CONVOY_STATUS_LABEL[cv.status as ConvoyStatus].toLowerCase()} cannot be ${to === "moving" ? "started" : to}.` };
   if (to === "moving") {
-    await db.update(schema.trips).set({ status: "departed", departedAt: now, departedBy: "convoy", manifestClosedAt: now }).where(and(eq(schema.trips.convoyId, id), inArray(schema.trips.status, ["scheduled", "boarding"])));
+    const leaving = await db.update(schema.trips).set({ status: "departed", departedAt: now, departedBy: "convoy" }).where(and(eq(schema.trips.convoyId, id), inArray(schema.trips.status, ["scheduled", "boarding"]))).returning({ id: schema.trips.id });
+    const { closeManifest } = await import("./manifest");
+    for (const t of leaving) await closeManifest(t.id, null).catch((e) => console.error("[convoy] close manifest", t.id, e));
     await db.update(schema.convoys).set({ status: "moving", departedAt: now, updatedAt: now }).where(eq(schema.convoys.id, id));
   } else if (to === "arrived") {
     await db.update(schema.trips).set({ status: "arrived", arrivedAt: now, arrivedBy: "convoy" }).where(and(eq(schema.trips.convoyId, id), eq(schema.trips.status, "departed")));

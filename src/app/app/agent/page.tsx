@@ -14,6 +14,7 @@ import { takenSeats } from "@/lib/bookings";
 import { AppShell, appMetadata, Badge, Card, Empty, ProfileCard, RouteLine, RowLink, SettingsList, SettingsRow, SignOutButton, ThemeToggle, tripTone } from "@/components/app/AppShell";
 import { Scanner } from "@/components/app/Scanner";
 import { AddPassenger, PaxList, TripControls } from "@/app/park/trips/[id]/Boarding";
+import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 import { appSignOut, scanBoard } from "../actions";
 import { aiFlags } from "@/lib/ai/config";
 
@@ -61,11 +62,11 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
             <div className="col-span-2 rounded-xl bg-fg/[0.04] px-2 py-2"><p className="text-[10px] font-semibold uppercase tracking-[.06em] text-snow/45">Driver</p><p className="truncate text-sm font-semibold">{b.driver ?? "Not assigned"}</p></div>
           </div>
           <p className="mt-3 text-xs text-snow/50">Minimum verification L{b.minL}{b.required.length ? ` · required: ${b.required.join(", ")}` : " · no checks required"}</p>
-          {b.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/55">Manifest sealed · SHA-256 {b.t.manifestSha256?.slice(0, 12)}…</p>}
+          {(b.t.manifestClosedAt || b.t.manifestSha256) && <div className="mt-3"><SealedPdfLink tripId={b.t.id} closed /></div>}
           <div className="mt-4 border-t border-fg/[0.06] pt-4"><TripControls tripId={b.t.id} status={b.t.status} /></div>
         </section>
         {b.open && <Card icon="UserPlus" title="Add passenger"><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></Card>}
-        <Card icon="Users" title="Passengers" hint={`${b.pax.length} on the manifest`} ><PaxList rows={b.rows} open={b.open} modes={b.modes} /></Card>
+        <Card icon="Users" title="Passengers" hint={`${b.pax.length} on the manifest`} ><PaxList tripId={b.t.id} rows={b.rows} open={b.open} modes={b.modes} /></Card>
       </AppShell>
     );
   }

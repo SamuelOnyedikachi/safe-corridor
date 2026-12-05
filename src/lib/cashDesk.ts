@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { audit } from "./audit";
 import type { Viewer } from "./auth";
@@ -66,16 +66,31 @@ export async function recordBalancePayment(v: Viewer, passengerId: string, amoun
 /** Operator summary: sealed-manifest cash that was never closed at the desk, plus desk variance. */
 export async function unrecordedCashSummary(tenantId: string, days = 30) {
   const since = new Date(Date.now() - days * 86_400_000);
-  const trips = await db.select({ t: schema.trips }).from(schema.trips)
-    .where(and(eq(schema.trips.tenantId, tenantId), inArray(schema.trips.status, ["departed", "arrived"]), sql`${schema.trips.departedAt} > ${since}`));
+  const trips = await db.select({ id: schema.trips.id }).from(schema.trips)
+    .where(and(
+      eq(schema.trips.tenantId, tenantId),
+      inArray(schema.trips.status, ["departed", "arrived"]),
+      isNotNull(schema.trips.departedAt),
+      gt(schema.trips.departedAt, since),
+    ));
   let expected = 0, closed = 0, variance = 0, missingCloses = 0;
-  for (const { t } of trips) {
+  for (const t of trips) {
     const exp = await expectedCashKobo(t.id);
     expected += exp.expected;
-    const [c] = await db.select().from(schema.cashDeskCloses).where(eq(schema.cashDeskCloses.tripId, t.id)).orderBy(sql`closed_at desc`).limit(1);
+    const [c] = await db.select().from(schema.cashDeskCloses).where(eq(schema.cashDeskCloses.tripId, t.id)).orderBy(desc(schema.cashDeskCloses.closedAt)).limit(1);
     if (!c) { missingCloses++; }
-    else { closed += c.countedKobo; variance += c.varianceKobo; }
+    else { closed += c.countedKobo ?? 0; variance += c.varianceKobo ?? 0; }
   }
   const unrecorded = Math.max(0, expected - closed);
   return { trips: trips.length, expected, closed, variance, missingCloses, unrecorded, days };
+}
+
+/** Same as unrecordedCashSummary, but never throws — the finance page must stay up. */
+export async function unrecordedCashSummarySafe(tenantId: string, days = 30) {
+  try {
+    return { ...await unrecordedCashSummary(tenantId, days), error: null as string | null };
+  } catch (e) {
+    console.error("[finance] unrecorded cash", e);
+    return { trips: 0, expected: 0, closed: 0, variance: 0, missingCloses: 0, unrecorded: 0, days, error: "Unrecorded cash could not be loaded." };
+  }
 }

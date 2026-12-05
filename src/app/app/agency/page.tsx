@@ -8,6 +8,7 @@ import { gateApp } from "@/lib/appGate";
 import { agencyIncidents } from "@/lib/agency";
 import { agencyManifestList } from "@/lib/manifestAccess";
 import { ManifestRequestForm } from "@/components/manifest/RequestForms";
+import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import { publishedBriefs } from "@/lib/ai/brief";
 import type { Trigger } from "@/lib/rules";
@@ -58,7 +59,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
               <Badge tone={r.access === "auto" || r.access === "approved" ? "ok" : r.access === "pending" ? "warn" : "mute"}>{r.access === "auto" ? "Auto" : r.access === "approved" ? "Approved" : r.access === "pending" ? "Pending" : "Request"}</Badge>
             </div>
             {(r.access === "auto" || r.access === "approved")
-              ? <Link href={`/trips/${r.id}/manifest`} className="btn btn-soft mt-3 w-full">Open manifest</Link>
+              ? <div className="mt-3 grid grid-cols-1 gap-2"><Link href={`/trips/${r.id}/manifest`} className="btn btn-soft">Open manifest</Link><SealedPdfLink tripId={r.id} closed className="btn btn-primary w-full" /></div>
               : r.access === "pending"
                 ? <p className="mt-3 text-sm text-snow/60">Your request is waiting for review.</p>
                 : <ManifestRequestForm tripId={r.id} />}

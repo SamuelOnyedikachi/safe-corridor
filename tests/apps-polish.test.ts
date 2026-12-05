@@ -62,3 +62,40 @@ describe("private family shares hide the plate and phone", () => {
     expect(share).toContain("plate: null, code: null, operator: null");
   });
 });
+
+describe("sc-out3 manifest and finance fixes", () => {
+  it("has a visible sealed-PDF download and per-field Show/Hide reveal", () => {
+    expect(read("src/components/manifest/SealedPdfLink.tsx")).toContain("View sealed manifest");
+    expect(read("src/components/manifest/SealedPdfLink.tsx")).toContain("data-testid=\"sealed-view\"");
+    expect(read("src/components/manifest/SealedPdfLink.tsx")).toContain("/manifest/sealed");
+    expect(read("src/app/trips/[id]/manifest/page.tsx")).toContain("SealedPdfLink");
+    expect(read("src/app/park/trips/[id]/page.tsx")).toContain("SealedPdfLink");
+    const reveal = read("src/components/manifest/RevealField.tsx");
+    expect(reveal).toContain("Show");
+    expect(reveal).toContain("Hide");
+    expect(reveal).toContain("aria-label");
+    expect(read("src/app/park/trips/[id]/Boarding.tsx")).not.toContain("bg-ink text-sm font-semibold text-white");
+    expect(read("src/app/park/trips/[id]/Boarding.tsx")).toContain("RevealField");
+  });
+  it("rebuilds a missing sealed PDF and keeps finance up if cash summary fails", () => {
+    expect(read("src/lib/manifest.ts")).toContain("export async function ensureSealedPdf");
+    expect(read("src/app/api/trips/[id]/manifest.pdf/route.ts")).toContain("ensureSealedPdf");
+    expect(read("src/lib/cashDesk.ts")).toContain("gt(schema.trips.departedAt, since)");
+    expect(read("src/lib/cashDesk.ts")).toContain("unrecordedCashSummarySafe");
+    expect(read("src/app/finance/page.tsx")).toContain("unrecordedCashSummarySafe");
+  });
+});
+
+describe("sealed manifest stays in the platform", () => {
+  it("locks PDF GET and requires a reason to export", () => {
+    const route = read("src/app/api/trips/[id]/manifest.pdf/route.ts");
+    expect(route).toContain("export async function GET");
+    expect(route).toContain("export async function POST");
+    expect(route).toContain("canExportManifestPdf");
+    expect(route).toContain("manifest_pdf_export");
+    expect(route).toContain("watermark");
+    expect(read("src/components/manifest/ExportPdfForm.tsx")).toContain("name=\"reason\"");
+    expect(read("src/app/trips/[id]/manifest/sealed/page.tsx")).toContain("sc-sealed-mark");
+    expect(read("src/app/globals.css")).toContain("@media print");
+  });
+});

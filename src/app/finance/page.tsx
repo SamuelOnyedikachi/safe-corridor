@@ -14,7 +14,7 @@ import { pageSlice } from "@/lib/paging";
 import { addDays, lagosDate } from "@/lib/schedules";
 import { RunForm } from "./RunForm";
 import { isFinance, tenantIdsWith } from "@/lib/permissions";
-import { unrecordedCashSummary } from "@/lib/cashDesk";
+import { unrecordedCashSummarySafe } from "@/lib/cashDesk";
 import { aiFlags } from "@/lib/ai/config";
 import { settlementFlags } from "@/lib/ai/settlement";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -36,7 +36,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const ai = await aiFlags("settlementFlags", "assistant");
   const flags = ai.settlementFlags ? await settlementFlags(scope ?? null).catch(() => []) : null;
   const opIds = tenantIdsWith(v, ["owner_admin"]);
-  const cash = opIds.length ? await Promise.all(opIds.map(async (id) => ({ id, ...(await unrecordedCashSummary(id, 30)) }))) : [];
+  const cash = opIds.length ? await Promise.all(opIds.map(async (id) => ({ id, ...(await unrecordedCashSummarySafe(id, 30)) }))) : [];
   return (
     <AdminPage v={v} active="/finance" title="Finance"
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
@@ -51,8 +51,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <ul className="space-y-2 text-sm" data-testid="unrecorded-cash">
             {cash.map((c) => (
               <li key={c.id} className="rounded-lg bg-fg/5 p-3">
-                <p><b>{formatNaira(c.unrecorded)}</b> not closed at the cash desk · {c.missingCloses} trip{c.missingCloses === 1 ? "" : "s"} with no desk close</p>
-                <p className="text-xs text-snow/55">Expected cash {formatNaira(c.expected)} · counted {formatNaira(c.closed)} · variance {formatNaira(c.variance)} · {c.trips} departed trips</p>
+                {c.error ? <p className="text-sm text-amber">{c.error}</p> : (
+                  <>
+                    <p><b>{formatNaira(c.unrecorded)}</b> not closed at the cash desk · {c.missingCloses} trip{c.missingCloses === 1 ? "" : "s"} with no desk close</p>
+                    <p className="text-xs text-snow/55">Expected cash {formatNaira(c.expected)} · counted {formatNaira(c.closed)} · variance {formatNaira(c.variance)} · {c.trips} departed trips</p>
+                  </>
+                )}
               </li>
             ))}
           </ul>

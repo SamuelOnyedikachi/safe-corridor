@@ -2,6 +2,7 @@
 import { InfoTip } from "@/components/ui/Tooltip";
 import { useActionState, useState, useTransition } from "react";
 import { AiSnap } from "@/components/ai/AiSnap";
+import { RevealField } from "@/components/manifest/RevealField";
 import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, verifyPassengerNin, markPhotoId, type FormState } from "../../actions";
 
 export type StepModes = { nokCall: string; phoneOtp: string; nin: string; ninCapture: string; photoId: string; phonePresent: string; minLevel: number };
@@ -45,7 +46,10 @@ export function AddPassenger({ tripId, seats, taken, modes, ai }: { tripId: stri
           {idSeen && <select name="photoIdType" required className="field !w-auto !py-1">{<option value="">ID type…</option>}{ID_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
         </div>
       )}
-      <label className="flex items-start gap-2 text-sm sm:col-span-6"><input type="checkbox" name="consent" required className="mt-1" /><span>I read the privacy notice to the passenger. Their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them.</span></label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-6"><input type="checkbox" name="consent" required className="mt-1" />
+        <span>
+          I read the privacy notice to the passenger. Their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them.
+        </span></label>
       <div className="flex items-center gap-3 sm:col-span-6">
         <button className="btn btn-ink" disabled={pending}>{pending ? "Saving…" : "Add to manifest"}</button>
         {state.error && <span className="text-sm font-medium text-alert">{state.error}</span>}
@@ -55,7 +59,7 @@ export function AddPassenger({ tripId, seats, taken, modes, ai }: { tripId: stri
   );
 }
 
-export function PaxList({ rows, open, modes }: { rows: PaxRow[]; open: boolean; modes: StepModes }) {
+export function PaxList({ tripId, rows, open, modes }: { tripId: string; rows: PaxRow[]; open: boolean; modes: StepModes }) {
   const [idType, setIdType] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -65,10 +69,14 @@ export function PaxList({ rows, open, modes }: { rows: PaxRow[]; open: boolean; 
     <ul className="divide-y divide-fg/5">
       {rows.map((p) => (
         <li key={p.id} className="flex flex-wrap items-center gap-3 p-4">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink text-sm font-semibold text-white tabular">{p.seatNo}</span>
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-fg/15 text-sm font-semibold text-snow ring-1 ring-fg/30 tabular">{p.seatNo}</span>
           <div className="min-w-[180px] flex-1">
-            <div className="font-semibold">{p.name} {p.ageBand && p.ageBand !== "adult" && <span className="pill bg-fg/5 capitalize">{p.ageBand}</span>}</div>
-            <div className="text-xs text-snow/60">{p.phone ?? "No phone"} · NOK {p.nokName} {p.nokPhone}{p.ninMasked ? ` · NIN ${p.ninMasked}` : ""}</div>
+            <div className="font-semibold"><RevealField tripId={tripId} passengerId={p.id} field="name" masked={p.name} label="name" /> {p.ageBand && p.ageBand !== "adult" && <span className="pill bg-fg/5 capitalize">{p.ageBand}</span>}</div>
+            <div className="mt-0.5 space-y-0.5 text-xs text-snow/70">
+              <div>{p.phone ? <RevealField tripId={tripId} passengerId={p.id} field="phone" masked={p.phone} label="phone" /> : "No phone"}</div>
+              <div>NOK <RevealField tripId={tripId} passengerId={p.id} field="nokName" masked={p.nokName} label="next of kin name" /> <RevealField tripId={tripId} passengerId={p.id} field="nokPhone" masked={p.nokPhone} label="next of kin phone" /></div>
+              {p.ninMasked && <div>NIN <RevealField tripId={tripId} passengerId={p.id} field="nin" masked={p.ninMasked} label="NIN" /></div>}
+            </div>
             <div className="mt-1 flex flex-wrap gap-1" data-testid="checks">{p.checks.length ? p.checks.map((c) => <span key={c} className="pill bg-safe/10 text-[11px] text-safe">✓ {c}</span>) : <span className="text-[11px] text-snow/40">No checks done</span>}</div>
             {msg[p.id] && <div className="mt-1 text-xs font-medium text-safe">{msg[p.id]}</div>}
           </div>

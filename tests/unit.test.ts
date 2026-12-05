@@ -4,7 +4,7 @@ import { encrypt, decrypt, ticketToken, checkTicketToken, hmac } from "@/lib/cry
 import { normalizeNgPhone, maskPhone } from "@/lib/phone";
 import { computeLevel } from "@/lib/verification";
 import { evaluateFix, evaluateTick, nextEscalation, corridorActive, DEFAULTS, type CorridorLike } from "@/lib/rules";
-import { canViewManifest, homeFor } from "@/lib/permissions";
+import { canViewManifest, canExportManifestPdf, homeFor } from "@/lib/permissions";
 import { starName, starPhone, starNin, isPiiField } from "@/lib/manifestPii";
 import { sanitizeNote } from "@/lib/tripNotes";
 import { depositFor } from "@/lib/cashDesk";
@@ -123,10 +123,22 @@ describe("manifest permissions", () => {
     expect(canViewManifest(v("park_clerk", "t2"), trip, { activeIncident: false, agencyGranted: false })).toBe(false);
     expect(canViewManifest(v("central_operator", "p"), trip, { activeIncident: false, agencyGranted: false })).toBe(false);
     expect(canViewManifest(v("central_operator", "p"), trip, { activeIncident: true, agencyGranted: false })).toBe(true);
-    expect(canViewManifest(v("corridor_admin", "p", true), trip, { activeIncident: false, agencyGranted: false })).toBe(false);
+    expect(canViewManifest(v("corridor_admin", "p", true), trip, { activeIncident: false, agencyGranted: false })).toBe(true);
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: true, agencyGranted: false })).toBe(false);
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: true, agencyGranted: true })).toBe(true);
     expect(canViewManifest(v("driver"), trip, { activeIncident: true, agencyGranted: false })).toBe(false);
+  });
+  it("only a super admin or FRSC officer may export a PDF", () => {
+    expect(canExportManifestPdf(v("corridor_admin", "p", true), false)).toBe(true);
+    expect(canExportManifestPdf(v("agency_officer", "a"), true)).toBe(true);
+    expect(canExportManifestPdf(v("agency_officer", "a"), false)).toBe(false);
+    expect(canExportManifestPdf(v("owner_admin"), false)).toBe(false);
+    expect(canExportManifestPdf(v("driver"), false)).toBe(false);
+    expect(canExportManifestPdf(v("park_clerk"), false)).toBe(false);
+  });
+  it("super admin can open every trip's manifest, with or without an incident", () => {
+    expect(canViewManifest(v("corridor_admin", "p", true), trip, { activeIncident: false, agencyGranted: false })).toBe(true);
+    expect(canViewManifest(v("corridor_admin", "p", true), { tenantId: "other" }, { activeIncident: false, agencyGranted: false })).toBe(true);
   });
   it("assigned driver may open their own trip; an unassigned driver may not", () => {
     const drv = (id: string) => ({ user: { id }, isSuperAdmin: false, memberships: [{ tenantId: "t1", tenantName: "x", tenantType: "company", role: "driver" }] }) as unknown as Viewer;

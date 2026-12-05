@@ -17,7 +17,7 @@ import { aiFlags } from "@/lib/ai/config";
 import { ReportProblem } from "@/components/ai/ReportProblem";
 import type { LngLat } from "@/lib/geo";
 import { JoinCodes, TripNoteForm } from "@/app/park/trips/[id]/DeskTools";
-import { listNotifications } from "@/lib/notifications";
+import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 
 export const dynamic = "force-dynamic";
 export const metadata = appMetadata("driver");
@@ -55,8 +55,10 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   const ctx = await driverContext();
   const ai = await aiFlags("triage", "voice");
   let trip = null;
+  let closed = false;
   if (ctx?.trip) {
     const [r] = await db.select({ r: schema.routes, plate: schema.vehicles.plate }).from(schema.routes).innerJoin(schema.vehicles, eq(schema.vehicles.id, ctx.trip.vehicleId)).where(eq(schema.routes.id, ctx.trip.routeId));
+    closed = !!ctx.trip.manifestClosedAt;
     trip = { id: ctx.trip.id, code: ctx.trip.code, status: ctx.trip.status, origin: r.r.origin, destination: r.r.destination, plate: r.plate, path: r.r.path as LngLat[] };
   }
   return (
@@ -71,7 +73,10 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
             <TripNoteForm tripId={trip.id} />
           </Card>
           <Card icon="ClipboardList" title="Passenger manifest" hint="Details stay hidden until you reveal a field">
-            <a className="btn btn-soft" href={`/trips/${trip.id}/manifest`}>Open manifest</a>
+            <div className="flex flex-wrap gap-2">
+              <a className="btn btn-soft" href={`/trips/${trip.id}/manifest`}>Open manifest</a>
+              <SealedPdfLink tripId={trip.id} closed={closed} />
+            </div>
           </Card>
         </>
       )}

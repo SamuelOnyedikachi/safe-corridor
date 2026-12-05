@@ -8,9 +8,9 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { isClerkFor } from "@/lib/permissions";
 import { decrypt, ticketToken } from "@/lib/crypto";
-import { maskPhone } from "@/lib/phone";
+import { starName, starPhone, starNin } from "@/lib/manifestPii";
+import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 import { levelInfo, checksDone } from "@/lib/verification";
-import { maskNin } from "@/lib/directory";
 import { getVerificationSettings, effectiveMinLevel } from "@/lib/settings";
 import { StaffHeader } from "@/components/StaffHeader";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
@@ -40,7 +40,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
   const pax = await db.select().from(schema.passengers).where(eq(schema.passengers.tripId, id)).orderBy(asc(schema.passengers.seatNo));
   const rows: PaxRow[] = pax.map((p) => {
     const lv = levelInfo(p.verificationLevel); const ph = decrypt(p.phoneEnc);
-    return { id: p.id, seatNo: p.seatNo, name: decrypt(p.nameEnc), phone: ph ? maskPhone(ph) : null, nokName: decrypt(p.nokNameEnc), nokPhone: maskPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}`, ninMasked: p.ninEnc ? maskNin(decrypt(p.ninEnc)) : null, checks: checksDone(p.checks ?? {}, !!p.ninEnc), hasPhotoId: !!p.checks?.photoId, ninStatus: p.checks?.nin?.status ?? null };
+    return { id: p.id, seatNo: p.seatNo, name: starName(decrypt(p.nameEnc)), phone: ph ? starPhone(ph) : null, nokName: starName(decrypt(p.nokNameEnc)), nokPhone: starPhone(decrypt(p.nokPhoneEnc)), level: p.verificationLevel, levelCode: lv.code, levelLabel: lv.label, boarding: p.boardingStatus, ageBand: p.ageBand, ticketUrl: `/ticket/${p.id}?t=${ticketToken(p.id)}`, ninMasked: p.ninEnc ? starNin(decrypt(p.ninEnc)) : null, checks: checksDone(p.checks ?? {}, !!p.ninEnc), hasPhotoId: !!p.checks?.photoId, ninStatus: p.checks?.nin?.status ?? null };
   });
   const open = ["scheduled", "boarding"].includes(row.t.status) && !row.t.manifestClosedAt;
   const vs = await getVerificationSettings();
@@ -59,7 +59,12 @@ export default async function BoardingPage({ params, searchParams }: { params: P
             <p className="text-sm text-snow/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
             <h1 className="text-2xl font-semibold">{row.t.code} <span className="text-base font-medium text-snow/60">{row.r.origin} → {row.r.destination}</span></h1>
             <p className="text-sm text-snow/60">Departs {fmt(row.t.scheduledAt)} WAT · <span className="capitalize">{row.t.status}</span>{row.t.departedBy === "geofence" ? <span className="text-snow/50" data-testid="departed-by-geofence"> (auto: left the park)</span> : null} · {pax.length}/{row.veh.seats} seats · minimum verification L{minL}{required.length ? ` · required checks: ${required.join(", ")}` : " · no checks required"}</p>
-            {row.t.manifestClosedAt && <p className="mt-1 text-xs text-snow/60">Manifest closed {fmt(row.t.manifestClosedAt)} WAT · SHA-256 <code className="tabular">{row.t.manifestSha256?.slice(0, 16)}…</code> · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>Sealed PDF</a></p>}
+            {(row.t.manifestClosedAt || row.t.manifestSha256) && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <SealedPdfLink tripId={id} closed />
+                <p className="text-xs text-snow/60">{row.t.manifestClosedAt ? `Closed ${fmt(row.t.manifestClosedAt)} WAT` : "Sealed"}{row.t.manifestSha256 ? ` · SHA-256 ${row.t.manifestSha256.slice(0, 16)}…` : ""}</p>
+              </div>
+            )}
           </div>
           <TripControls tripId={id} status={row.t.status} />
         </section>
@@ -83,7 +88,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
         {row.t.manifestClosedAt && <section className="card p-5"><h2 className="mb-3 font-semibold">Cash desk</h2><CashDeskForm tripId={id} expectedNaira={Math.round(cash.expected / 100)} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
         {row.t.status !== "scheduled" && <section id="zones" className="card p-5"><h2 className="mb-3 font-semibold">Zone history</h2><ZoneHistory v={v} filter={{ trip: id }} paging={zonePaging} name="zones" hide={["trip", "vehicle"]} empty="No geofence, advisory or park events on this trip yet." /></section>}
-        <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
+        <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList tripId={id} rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
       </main>
     </div>
   );

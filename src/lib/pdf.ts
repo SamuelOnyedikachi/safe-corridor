@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/[^\x20-\x7E]/g, (c) => ({ "₦": "N", "→
 
 export interface PdfLine { text: string; size?: number; bold?: boolean; gap?: number }
 
-export function textPdf(lines: PdfLine[], opts: { title?: string } = {}): Buffer {
+export function textPdf(lines: PdfLine[], opts: { title?: string; watermark?: string } = {}): Buffer {
   const W = 595, H = 842, M = 40;
   const pages: string[] = [];
   let y = H - M, cur: string[] = [];
@@ -28,7 +28,8 @@ export function textPdf(lines: PdfLine[], opts: { title?: string } = {}): Buffer
     const pageId = 5 + i * 2, contentId = pageId + 1;
     kids.push(`${pageId} 0 R`);
     const footer = `BT /F1 7 Tf ${M} 20 Td (${esc(`${opts.title ?? "Safe Corridor"} - page ${i + 1} of ${pages.length}`)}) Tj ET`;
-    const stream = content + "\n" + footer;
+    const mark = opts.watermark ? [760, 560, 360, 160].map((yy) => `BT /F1 8 Tf ${M} ${yy} Td (${esc(opts.watermark!)}) Tj ET`).join("\n") : "";
+    const stream = content + "\n" + footer + (mark ? "\n" + mark : "");
     objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`;
     objs[contentId] = `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream`;
   });

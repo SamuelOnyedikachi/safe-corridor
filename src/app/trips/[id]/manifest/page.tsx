@@ -4,16 +4,17 @@ import { pageSlice } from "@/lib/paging";
 import { InfoTip } from "@/components/ui/Tooltip";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
-import { canApproveManifestRequest, canViewManifest } from "@/lib/permissions";
+import { canApproveManifestRequest } from "@/lib/permissions";
 import { levelInfo, checksDone } from "@/lib/verification";
 import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/auth";
 import { StaffHeader } from "@/components/StaffHeader";
-import { manifestContext, maskPassengerRow, requestManifest } from "@/lib/manifestAccess";
+import { manifestContext, maskPassengerRow } from "@/lib/manifestAccess";
 import { RevealField } from "@/components/manifest/RevealField";
+import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 import { ManifestRequestForm, RequestActions } from "@/components/manifest/RequestForms";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,15 @@ export default async function ManifestPage({ params, searchParams }: { params: P
             <h1 className="text-2xl font-semibold">Manifest {row.t.code}</h1>
             <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>
           </div>
-          <div className="space-y-1 text-right"><p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-snow">Viewing is audited. Do not share passenger data.<InfoTip text="Every manifest view is written to the audit log with who opened it and why. Passenger data must not be copied or shared." doc="manifests-privacy#audit" className="ml-1 align-middle" /></p>{row.t.manifestSha256 && <p className="text-xs text-snow/60">Sealed {row.t.manifestClosedAt?.toISOString().slice(0, 16).replace("T", " ")} UTC · SHA-256 {row.t.manifestSha256.slice(0, 16)}… · <a className="font-semibold text-safe underline" href={`/api/trips/${id}/manifest.pdf`}>PDF</a></p>}</div>
+          <div className="space-y-2 text-right">
+            <p className="rounded-md bg-amber/15 px-3 py-2 text-xs font-medium text-snow">Viewing is audited. Do not share passenger data.<InfoTip text="Every manifest view is written to the audit log with who opened it and why. Passenger data must not be copied or shared." doc="manifests-privacy#audit" className="ml-1 align-middle" /></p>
+            {(row.t.manifestClosedAt || row.t.manifestSha256) && (
+              <div className="flex flex-col items-end gap-2">
+                <SealedPdfLink tripId={id} closed />
+                {row.t.manifestSha256 && <p className="text-xs text-snow/60">Sealed {row.t.manifestClosedAt?.toISOString().slice(0, 16).replace("T", " ")} UTC · SHA-256 {row.t.manifestSha256.slice(0, 16)}…</p>}
+              </div>
+            )}
+          </div>
         </div>
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
