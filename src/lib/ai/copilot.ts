@@ -101,7 +101,19 @@ function resultsForModel(rs: ToolResult[]) {
   }));
 }
 
-function systemPrompt(v: Viewer, allowed: { href: string; label: string }[], tools: { name: string; args: string; describe: string }[], catalog: string, area?: CopilotArea | null): string {
+/** Map replay context sent with a question: the moment shown on the map, and the timeline window around it (ISO). */
+export type ReplayContext = { at: string; from?: string | null; to?: string | null };
+const watText = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Lagos" }).format(new Date(iso));
+/** Validate a replay context from the browser (times in the past, within a year). */
+export function cleanReplay(raw: unknown): ReplayContext | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const ok = (x: unknown) => typeof x === "string" && x.length < 40 && Number.isFinite(Date.parse(x)) && Date.parse(x) <= Date.now() + 60_000 && Date.parse(x) > Date.now() - 366 * 86_400_000;
+  if (!ok(r.at)) return null;
+  return { at: new Date(Date.parse(r.at as string)).toISOString(), from: ok(r.from) ? new Date(Date.parse(r.from as string)).toISOString() : null, to: ok(r.to) ? new Date(Date.parse(r.to as string)).toISOString() : null };
+}
+
+function systemPrompt(v: Viewer, allowed: { href: string; label: string }[], tools: { name: string; args: string; describe: string }[], catalog: string, area?: CopilotArea | null, replay?: ReplayContext | null): string {
   const dataTools = area ? [] : tools.filter((t) => t.name !== "query_metrics");
   return [
     "You are the Safe Corridor operations analyst and guide for staff of a Nigerian road-transport safety platform. You answer data questions with numbers computed by tools, and you explain where things are in the app.",
@@ -132,6 +144,10 @@ function systemPrompt(v: Viewer, allowed: { href: string; label: string }[], too
       "The <area> block has the counts already computed for this area; quote them directly when they answer the question (reply only, no tool call). Use query_metrics for anything else (rankings, breakdowns, periods).",
       "Zone events (vehicles entering, leaving or staying in geofences, advisories, risk zones and parks, with the outcome: alarm, warning, notified…) recorded inside the area are counted with query_metrics entity zone_events (group by geofence, kind, outcome, operator or day).",
     ] : []),
+    ...(replay ? [
+      `REPLAY MODE: the person is replaying the map at ${watText(replay.at)} WAT${replay.from && replay.to ? ` (timeline ${watText(replay.from)} to ${watText(replay.to)})` : ""}. "Now", "at this time", "then" and "here" refer to that moment, not the present.`,
+      "For what happened in a geofence zone over a time range, call zone_activity {zone, date, from, to}; when no date or time is given it uses the replay moment.",
+    ] : []),
     'For questions about the app, answer {"reply": "1–3 short sentences", "links": [{"href": "/path#anchor", "label": "…"}]} using the site knowledge given. Answer with one JSON object only.',
   ].filter(Boolean).join("\n");
 }
@@ -156,7 +172,8 @@ function knowledgeAnswer(hits: KHit[], allowedHrefs: { href: string; label: stri
 }
 
 /** One assistant turn. Never throws; returns a reply that is safe to show and store. */
-export async function copilotAnswer(v: Viewer, question: string, history: CopilotMessage[] = []): Promise<CopilotAnswer> {
+export async function copilotAnswer(v: Viewer, question: string, history: CopilotMessage[] = [], opts: { replay?: ReplayContext | null } = {}): Promise<CopilotAnswer> {
+  const replay = opts.replay ?? null;
   const now = () => new Date().toISOString();
   const actor: AiActor = { userId: v.user.id, key: `u:${v.user.id}`, kind: "staff" };
   const q = maskPii(question).replace(/\s+/g, " ").trim().slice(0, 600);
@@ -170,10 +187,10 @@ export async function copilotAnswer(v: Viewer, question: string, history: Copilo
   const catalog = metricsCatalogFor(v);
   const inArea = chatArea(history);
   const areaText = inArea ? maskPii(inArea.note.summary).slice(0, 1800) : "";
-  const system = systemPrompt(v, allowed, tools, catalog, inArea?.note);
+  const system = systemPrompt(v, allowed, tools, catalog, inArea?.note, replay);
   const histText = history.slice(-6).map((m) => `${m.role}: ${maskPii(m.text).slice(0, 240)}${m.result?.kind === "metric" && m.result.spec ? ` [computed: ${JSON.stringify(m.result.spec)}]` : ""}`).join("\n");
   const knowledge = hits.map((h) => ({ title: h.e.title, page: h.e.page, href: h.href, who: h.e.who, excerpt: h.e.kind === "doc" ? h.e.text.slice(0, 320) : undefined, steps: h.e.steps?.slice(0, 4), fields: h.e.fields?.slice(0, 8).map((f) => f.label) }));
-  const prompt = `${inArea ? `<area>${areaText}</area>\n` : ""}<knowledge>${JSON.stringify(knowledge)}</knowledge>\n<history>${histText || hist}</history>\n<input>${q}</input>`;
+  const prompt = `${inArea ? `<area>${areaText}</area>\n` : ""}${replay ? `<replay>${JSON.stringify(replay)}</replay>\n` : ""}<knowledge>${JSON.stringify(knowledge)}</knowledge>\n<history>${histText || hist}</history>\n<input>${q}</input>`;
   const out = await runAi("copilot", actor, system.length + prompt.length, (p) => p.text({ task: "copilot", system, prompt, maxTokens: 500, temperature: 0.1 }));
   if (!out.ok && ["off", "disabled", "rate_limited"].includes(out.code)) return { role: "assistant", text: out.code === "rate_limited" ? "Too many assistant requests in the last hour. Try again a little later." : (await copilotStatus()).reason ?? out.error, at: now(), refused: true };
   const parsed = out.ok ? Model.safeParse(extractJson(out.value) ?? {}) : null;
@@ -188,13 +205,17 @@ export async function copilotAnswer(v: Viewer, question: string, history: Copilo
   if (spec) {
     if (!spec.filters.operator && spec.groupBy !== "operator" && CATALOG[spec.entity].filters.includes("operator") && entitiesFor(v).includes(spec.entity)) { const op = await operatorMentioned(v, q).catch(() => null); if (op) spec.filters.operator = op; }
     local = spec.entity === "operators" && !spec.groupBy && spec.measure === "count" && !spec.filters.status && !prevSpec ? { tool: "count_operators", args: { region: regionIn(q) } } : { tool: "query_metrics", args: spec as unknown as ToolArgs };
-  } else local = routeQuestion(q);
+  } else local = routeQuestion(q, { replayAt: replay?.at });
+  // "What happened in zone X between 9 and 11": the zone tool, even if an analytic reading also matched.
+  const zoneLocal = routeQuestion(q, { replayAt: replay?.at });
+  if (zoneLocal?.tool === "zone_activity") local = zoneLocal;
   // "How many vehicles does GUO have?": a visible operator named in the question narrows any ungrouped computation.
   const named = spec?.filters.operator;
   if (named) for (const c of calls) if (c.tool === "query_metrics" && !(c.args.filters as Record<string, unknown> | undefined)?.operator && c.args.groupBy !== "operator") c.args = { ...c.args, filters: { ...((c.args.filters as object) ?? {}), operator: named } };
   // In an area chat only query_metrics is limited to the area; list tools would answer for the whole network, so they are dropped.
-  if (inArea) calls = calls.filter((c) => c.tool === "query_metrics");
-  if (inArea && local && local.tool !== "query_metrics") local = null;
+  if (inArea) calls = calls.filter((c) => c.tool === "query_metrics" || c.tool === "zone_activity");
+  if (inArea && local && local.tool !== "query_metrics" && local.tool !== "zone_activity") local = null;
+  if (local?.tool === "zone_activity" && !calls.some((c) => c.tool === "zone_activity")) calls = [local, ...calls.filter((c) => !LIST_TOOLS.has(c.tool))].slice(0, MAX_CALLS);
   // A model reply that only quotes the area's own counts needs no tool.
   if (inArea && !calls.length && m?.reply && !m.clarify && numbersGrounded(m.reply, `${q} ${areaText}`)) {
     return { role: "assistant", text: maskPii(m.reply).slice(0, 900), at: now(), ai: out.ok, links: safeLinks(m.links ?? [], linkable, 3) };
@@ -214,7 +235,7 @@ export async function copilotAnswer(v: Viewer, question: string, history: Copilo
         const t0 = Date.now();
         if (!def.allowed(v)) { denied.push(`Your account can't see ${def.label.toLowerCase()}, so I can't answer that. If you need it, ask ${def.owner}.`); await logAiCall({ feature: `copilot.tool.${call.tool}`, provider: "local", actor, ok: false, latencyMs: 0, error: "denied" }); continue; }
         try {
-          const ctx = { area: inArea?.area ?? null };
+          const ctx = { area: inArea?.area ?? null, replayAt: replay?.at ?? null };
           let r = await runTool(v, call.tool, call.args, ctx);
           // A model-written query that does not validate falls back to the local analyst's query for the same question.
           if (r.kind === "error" && local?.tool === "query_metrics" && call !== local && JSON.stringify(call.args) !== JSON.stringify(local.args)) r = await runTool(v, local.tool, local.args, ctx);
@@ -306,12 +327,12 @@ export async function deleteSession(userId: string, id: string) {
 }
 
 /** Ask in a session (created if missing). Stores the masked question and the answer. */
-export async function askInSession(v: Viewer, sessionId: string | null, question: string, area?: CopilotArea | null) {
+export async function askInSession(v: Viewer, sessionId: string | null, question: string, area?: CopilotArea | null, replay?: ReplayContext | null) {
   let s = sessionId ? await getSession(v.user.id, sessionId) : null;
   if (!s) s = await createSession(v.user.id, area);
   else if (area && chatArea(s.messages)?.note.summary !== area.summary) s = { ...s, messages: [...s.messages, areaNote(area)] };
   const userMsg: CopilotMessage = { role: "user", text: maskPii(question).replace(/\s+/g, " ").trim().slice(0, 600), at: new Date().toISOString() };
-  const answer = await copilotAnswer(v, question, s.messages);
+  const answer = await copilotAnswer(v, question, s.messages, { replay });
   const messages = [...s.messages, userMsg, answer].slice(-MAX_MESSAGES);
   const title = s.messages.length ? s.title : titleFrom(userMsg.text);
   await db.update(schema.aiChatSessions).set({ messages, title, updatedAt: new Date() }).where(eq(schema.aiChatSessions.id, s.id));

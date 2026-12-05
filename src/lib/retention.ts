@@ -7,6 +7,7 @@ import { getSettings } from "./settings";
  * (RETENTION_DAYS default 90) unless an incident on the trip is under legal hold.
  * Self-reported travels follow the same period. Confirmed reports linked to a passenger on a legal-hold trip are kept.
  * Driver-message history older than the same period is dropped unless it is tied to a legal-hold incident.
+ * Map replay can only go back as far as positions are kept (the same period).
  */
 export async function runRetention() {
   const days = (await getSettings()).retentionDays;
@@ -39,11 +40,16 @@ export async function runRetention() {
   const fieldReports = await db.execute(sql`delete from field_reports r where r.created_at < now() - ${d}::interval
     and not exists (select 1 from incidents i where (i.id = r.incident_id or (r.trip_id is not null and i.trip_id = r.trip_id)) and i.legal_hold)`);
   const idImages = await db.execute(sql`delete from ai_images where created_at < now() - ${d}::interval`);
+  // Map replay history follows the positions it replays: trip status changes go with the same period (legal hold kept);
+  // closed geofence revisions (zone shapes and settings, no personal data) are kept for a year.
+  const tripEvents = await db.execute(sql`delete from trip_events e where e.at < now() - ${d}::interval
+    and not exists (select 1 from incidents i where i.trip_id = e.trip_id and i.legal_hold)`);
+  await db.execute(sql`delete from geofence_revisions where valid_to is not null and valid_to < now() - interval '365 days'`);
   await db.execute(sql`delete from movement_advisories where cleared_at is not null and cleared_at < now() - ${d}::interval`);
   await db.execute(sql`delete from ai_calls where at < now() - interval '365 days'`);
   await db.execute(sql`delete from otp_codes where expires_at < now() - interval '1 day'`);
   await db.execute(sql`delete from sessions where expires_at < now()`);
   await db.execute(sql`delete from passenger_sessions where expires_at < now()`);
   const n = (x: unknown) => (x as { count?: number } | undefined)?.count ?? 0;
-  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs), fieldReports: n(fieldReports), idImages: n(idImages) };
+  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs), fieldReports: n(fieldReports), idImages: n(idImages), tripEvents: n(tripEvents) };
 }

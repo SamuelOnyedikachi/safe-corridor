@@ -615,6 +615,21 @@
    ]
   },
   {
+   "id": "doc:control-room#replay",
+   "kind": "doc",
+   "route": "/docs/control-room",
+   "anchor": "replay",
+   "title": "Replay",
+   "page": "Control room",
+   "text": "Replay. Replay in the dock turns the control room map into a time machine: pick a time, play it back at up to 600x, pause and query. The count cards and the selected-trip panel hide while you replay; the left panel stays live so a new alert is never missed. Back to live returns. Details are in Live map replay.",
+   "access": "staff",
+   "pages": [
+    "/control",
+    "/control/search",
+    "/control/reports"
+   ]
+  },
+  {
    "id": "doc:control-room#search",
    "kind": "doc",
    "route": "/docs/control-room",
@@ -977,6 +992,21 @@
    ]
   },
   {
+   "id": "doc:geofences#replay",
+   "kind": "doc",
+   "route": "/docs/geofences",
+   "anchor": "replay",
+   "title": "Replay and revisions",
+   "page": "Geofences",
+   "text": "Replay and revisions. Replay on a zone's page opens the map in replay mode, focused on that zone and its surroundings, at the most recent hour. Use the media bar to play, pause, seek and change speed; drop the zone chip to see the whole map. Every saved change to a zone (shape, radius, type, hours, rules or switching it off) starts a new revision, listed under Revision history with the time it was in force. Replay draws the revision that applied at that moment, so an alarm from last week shows against last week's shape. Revisions stay after a zone is deleted and are removed a year after they were replaced. The assistant answers questions like \"what happened in zone Okene bypass junction betw",
+   "access": "staff",
+   "pages": [
+    "/admin/geofences",
+    "/admin/geofences/[id]",
+    "/drill/zone_events"
+   ]
+  },
+  {
    "id": "doc:geofences#types",
    "kind": "doc",
    "route": "/docs/geofences",
@@ -1313,6 +1343,17 @@
    "title": "Reading the map",
    "page": "Live map",
    "text": "Reading the map. Vehicles are shown as small top-down icons coloured by status (or arrows in the simpler marker style). A private traveller's car is always a blue car icon labelled “Private trip” (the plate and code stay off the map; the hover card follows the same masking as the rest of the page). Ambulances use a rose ambulance icon with a roof cross. Motor parks use a small building icon, not a bare dot. Point advisories, incidents and alerts use the same family of coloured pins as landmarks. Your own location stays a simple blue dot. Tap a vehicle to see its route, progress and last update. Search finds a vehicle, trip code, operator, route or town.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:live-map#replay",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "replay",
+   "title": "Replay",
+   "page": "Live map",
+   "text": "Replay. Staff only, signed in. Press Replay in the map dock to go back in time: the map shows where vehicles were, which incidents were open and which zone events happened at the moment on the timeline. A thin amber frame and the pulsing Replay chip show you are not looking at live data; Back to live (or Esc) returns to now. The live widgets hide while you replay. The media bar at the bottom works like a player: Play / Pause (Space or K). At the end of the window the button restarts it. Rewind and Fast-forward (J and L, or the arrow keys) jump back or ahead; the jump grows with the speed. Shift + arrow steps to the previous or next event. Speed : 1x to 600x. At 60x an hour plays in a minute.",
    "access": "public",
    "pages": []
   },
@@ -2732,7 +2773,7 @@
    "anchor": null,
    "title": "/admin/geofences/[id]",
    "page": "/admin/geofences/[id]",
-   "text": "/admin/geofences/[id] · Zone · Entry and exit history"
+   "text": "/admin/geofences/[id] · Zone · Revision history · Entry and exit history"
   },
   {
    "id": "page:/admin/import",
@@ -3896,6 +3937,15 @@
    "title": "Entry and exit history",
    "page": "/admin/geofences/[id]",
    "text": "Entry and exit history · /admin/geofences/[id]"
+  },
+  {
+   "id": "section:/admin/geofences/[id]#revision-history",
+   "kind": "section",
+   "route": "/admin/geofences/[id]",
+   "anchor": "revision-history",
+   "title": "Revision history",
+   "page": "/admin/geofences/[id]",
+   "text": "Revision history · /admin/geofences/[id]"
   },
   {
    "id": "section:/admin/geofences/[id]#zone",

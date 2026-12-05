@@ -159,7 +159,7 @@ export function placeLauncher(spot: Spot, badge: number, tab: { w: number; h: nu
 }
 
 /* ---------- Tool routing (used by the mock provider and as the fallback when the model is unavailable) ---------- */
-export const TOOL_NAMES = ["query_metrics", "count_operators", "delayed_trips", "list_incidents", "list_vehicles", "list_parks", "list_routes", "departures_today", "list_settlements", "list_advisories", "list_private_trips", "landmark_review", "list_ambulance_jobs", "list_ambulance_providers"] as const;
+export const TOOL_NAMES = ["query_metrics", "count_operators", "delayed_trips", "list_incidents", "list_vehicles", "list_parks", "list_routes", "departures_today", "list_settlements", "list_advisories", "list_private_trips", "landmark_review", "list_ambulance_jobs", "list_ambulance_providers", "zone_activity"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 export type Period = "today" | "yesterday" | "week" | "month";
 export type ToolArgs = { region?: string; period?: Period; status?: "open" | "closed" | "all" | "overdue"; limit?: number } & Record<string, unknown>;
@@ -186,8 +186,77 @@ export function regionIn(q: string): string | undefined {
   return m?.[1]?.trim();
 }
 
-export function routeQuestion(q: string): ToolCall | null {
+/* ---------- "What happened in zone X between 9 and 11am on <date>?" (map replay) ---------- */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** "9", "9am", "09:30", "11 pm", "21:15" → minutes after midnight (null if not a time). `pmHint` applies to a bare hour. */
+export function parseClock(s: string, pmHint?: "am" | "pm"): number | null {
+  const m = /^\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*$/i.exec(s);
+  if (!m) return null;
+  let h = Number(m[1]); const min = Number(m[2] ?? 0);
+  const ap = (m[3]?.[0]?.toLowerCase() === "p" ? "pm" : m[3] ? "am" : pmHint);
+  if (h > 23 || min > 59) return null;
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  return h * 60 + min;
+}
+/** A date in the question, as YYYY-MM-DD (WAT): ISO, "3 Dec", "Dec 3rd", "yesterday", "today". `base` is "today" (replay date when replaying). */
+export function parseDay(q: string, base: string): string | null {
   const t = q.toLowerCase();
+  const iso = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(t);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const shift = (d: string, days: number) => new Date(Date.parse(`${d}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  if (/\byesterday\b/.test(t)) return shift(base, -1);
+  if (/\btoday\b|\bthis morning\b|\bthis afternoon\b|\bthis evening\b/.test(t)) return base;
+  const a = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?:\s+(20\d{2}))?/.exec(t);
+  const b = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(20\d{2}))?/.exec(t);
+  const hit = a ? { d: Number(a[1]), m: MONTHS.indexOf(a[2]), y: a[3] } : b ? { d: Number(b[2]), m: MONTHS.indexOf(b[1]), y: b[3] } : null;
+  if (!hit || hit.d < 1 || hit.d > 31) return null;
+  let y = hit.y ? Number(hit.y) : Number(base.slice(0, 4));
+  const cand = `${y}-${String(hit.m + 1).padStart(2, "0")}-${String(hit.d).padStart(2, "0")}`;
+  if (!hit.y && cand > base) y -= 1; // "3 Dec" asked in January means last December
+  return `${y}-${String(hit.m + 1).padStart(2, "0")}-${String(hit.d).padStart(2, "0")}`;
+}
+/** The zone named in a question: quoted, "zone X", "X zone", or "in/at/inside X" before the time words. */
+export function zoneNameIn(q: string): string | null {
+  const quoted = /["“'‘]([^"”'’]{2,60})["”'’]/.exec(q);
+  if (quoted) return quoted[1].trim();
+  const stop = "(?=\\s+(?:between|from|on|yesterday|today|this|last|during|at\\s+\\d|since)\\b|[?.!,]|$)";
+  const z1 = new RegExp(`\\b(?:zone|geofence)\\s+(?:called\\s+|named\\s+)?(?!(?:between|from|on|yesterday|today|this|last)\\b)([A-Za-z0-9][\\w .'&/-]{1,60}?)${stop}`, "i").exec(q);
+  if (z1) return z1[1].replace(/\s+(zone|geofence)$/i, "").trim();
+  const z2 = new RegExp(`\\b(?:in|at|inside|around|near|within)\\s+(?:the\\s+)?(?!(?:between|from|on|yesterday|today|this|last)\\b)([A-Za-z0-9][\\w .'&/–-]{1,60}?)(?:\\s+(?:zone|geofence))?${stop}`, "i").exec(q);
+  return z2 ? z2[1].replace(/\s+(zone|geofence)$/i, "").trim() : null;
+}
+/**
+ * "What happened in zone Okene bypass between 9 and 11am on 3 Dec?" → zone_activity { zone, date, from, to } (WAT).
+ * `replayAt` (ISO) is the map replay moment: it sets the default date and window (the hour before it).
+ */
+export function parseZoneActivity(q: string, opts: { replayAt?: string | null; now?: Date } = {}): ToolCall | null {
+  const t = q.toLowerCase();
+  const asks = /\b(what happened|what went on|what was going on|what's been happening|activity|happen(?:ed|ing)?|went on|replay|timeline|events?)\b/.test(t);
+  const zoneWord = /\b(zone|geofence|geo-fence)\b/.test(t);
+  if (!asks || (!zoneWord && !/\b(between|from)\b/.test(t))) return null;
+  const zone = zoneNameIn(q);
+  if (!zone) return null;
+  const ref = opts.replayAt ? new Date(opts.replayAt) : opts.now ?? new Date();
+  const base = new Date(ref.getTime() + 3_600_000).toISOString().slice(0, 10);
+  const date = parseDay(q, base) ?? base;
+  const r = /\b(?:between|from)\s+(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:and|to|until|till|-|–)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(q);
+  const args: ToolArgs = { zone, date };
+  if (r) {
+    const endAp = /pm/i.test(r[2]) ? "pm" : /am/i.test(r[2]) ? "am" : undefined;
+    let a = parseClock(r[1], /am|pm/i.test(r[1]) ? undefined : endAp);
+    const b = parseClock(r[2]);
+    if (a != null && b != null && a > b && endAp === "pm" && !/am|pm/i.test(r[1])) a = parseClock(r[1], "am");
+    if (a != null && b != null) { args.from = hhmm(a); args.to = hhmm(b); }
+  }
+  return { tool: "zone_activity", args };
+}
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+export function routeQuestion(q: string, opts: { replayAt?: string | null } = {}): ToolCall | null {
+  const t = q.toLowerCase();
+  const zoneAct = parseZoneActivity(q, opts);
+  if (zoneAct) return zoneAct;
   // Anything that needs a computed number (how many, which … most, total, average, trend, by X) is aggregated in SQL.
   const spec = parseAnalytic(q, null, regionIn(q));
   if (spec) {

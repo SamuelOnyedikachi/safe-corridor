@@ -12,14 +12,7 @@ export interface ZoneEventRow {
   plate: string; vehicleId: string; tripId: string | null; tripCode: string | null; operator: string; tenantId: string; outcome: string; dwellMin: number | null; incidentId: string | null;
   lat: number | null; lon: number | null;
 }
-export const EVENT_LABEL: Record<string, string> = { enter: "Entered", exit: "Left", dwell: "Dwell", depart: "Left park" };
-export const OUTCOME_LABEL: Record<string, string> = {
-  alarm: "Alarm raised", notified: "Control room notified", logged: "Logged", outside_hours: "Outside active hours", warned: "Warning sent", acknowledged: "Warning acknowledged", unacknowledged: "Not acknowledged: alarm raised",
-  suppressed: "Not sent (rate limit)", no_driver: "No driver to warn", departed: "Trip departed", not_released: "Left without release",
-};
-export const OUTCOME_TONE: Record<string, "ok" | "warn" | "bad" | "mute" | "info"> = {
-  alarm: "bad", not_released: "bad", unacknowledged: "bad", acknowledged: "ok", notified: "info", warned: "warn", departed: "ok", logged: "mute", outside_hours: "mute", suppressed: "mute", no_driver: "mute",
-};
+export { EVENT_LABEL, OUTCOME_LABEL, OUTCOME_TONE } from "./labels";
 export const TYPE_LABEL: Record<string, string> = { geofence: "Geofence", advisory: "Advisory", corridor: "Risk zone", park: "Origin park" };
 export const kindLabelOf = (zoneType: string, kind: string | null) => (zoneType === "geofence" && isZoneKind(kind) ? ZONE_KIND_LABEL[kind] : TYPE_LABEL[zoneType] ?? "Zone");
 

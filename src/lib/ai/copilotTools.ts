@@ -19,6 +19,7 @@ import type { Period, ToolArgs, ToolName } from "./copilotShared";
 import { catalogText, normalizeSpec } from "./metrics";
 import { entitiesFor, runMetrics } from "./metricsQuery";
 import type { Trigger } from "@/lib/rules";
+import { canAskZoneActivity, zoneActivity } from "@/lib/replay/zoneActivity";
 
 export type ToolResult = {
   tool: ToolName; title: string; summary: string; total: number;
@@ -47,6 +48,7 @@ export const TOOLS: Record<ToolName, ToolDef> = {
   landmark_review: { name: "landmark_review", label: "Landmark review", describe: "Landmarks waiting in the review queue (mostly OpenStreetMap health facilities), with counts by kind.", args: "{ region?: string }", owner: "a corridor admin or the central room", allowed: (v) => canManageAdvisories(v) },
   list_ambulance_jobs: { name: "list_ambulance_jobs", label: "Ambulance requests", describe: "Ambulance requests sent from incidents: service, status, incident type, times.", args: "{ period?: 'today'|'yesterday'|'week'|'month', status?: 'open'|'all' }", owner: "your control room supervisor", allowed: (v) => canUseControlRoom(v) },
   list_ambulance_providers: { name: "list_ambulance_providers", label: "Ambulance services", describe: "Ambulance services that applied or are verified: name, type, base state, status, units, availability.", args: "{ region?: string }", owner: "the platform super admin", allowed: (v) => v.isSuperAdmin },
+  zone_activity: { name: "zone_activity", label: "Zone activity", describe: "What happened in one geofence zone between two times on a date (WAT): entries, exits, alarms, incidents inside the zone and vehicles recorded in it, with a timeline. Use for 'what happened in zone X between 9 and 11am on <date>'. Defaults to the map replay time when the person is replaying.", args: "{ zone: string, date?: 'YYYY-MM-DD', from?: 'HH:MM', to?: 'HH:MM' }", owner: "your control room supervisor or operator admin", allowed: canAskZoneActivity },
   list_advisories: { name: "list_advisories", label: "Advisories", describe: "Active road advisories (roadblocks, floods, closures, security).", args: "{}", owner: "the central room", allowed: (v) => v.isSuperAdmin || v.memberships.some((m) => m.role !== "driver") },
 };
 
@@ -71,9 +73,10 @@ const naira = (kobo: number) => `₦${Math.round(kobo / 100).toLocaleString("en-
 const inTenants = (col: SQL | Parameters<typeof inArray>[0], ids: string[] | null): SQL | undefined => (ids === null ? undefined : ids.length ? inArray(col as Parameters<typeof inArray>[0], ids) : sql`false`);
 
 /** ctx.area: the chat's map area (server-side only). It limits every query_metrics call to that area. */
-export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}, ctx: { area?: Area | null } = {}): Promise<ToolResult> {
+export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}, ctx: { area?: Area | null; replayAt?: string | null } = {}): Promise<ToolResult> {
   const def = TOOLS[name];
   if (!def || !def.allowed(v)) throw new Error("not_allowed");
+  if (name === "zone_activity") return zoneActivity(v, args, { replayAt: ctx.replayAt });
   if (name === "query_metrics") {
     const n = normalizeSpec(args);
     if (!n.ok) return { tool: name, kind: "error", title: "Analytics", summary: `I can't compute that (${n.error}).`, total: 0, columns: [], rows: [] };
@@ -91,6 +94,7 @@ export async function runTool(v: Viewer, name: ToolName, args: ToolArgs = {}, ct
 async function runListTool(v: Viewer, name: ToolName, args: ToolArgs): Promise<ToolResult> {
   const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 15);
   switch (name) {
+    case "zone_activity": return zoneActivity(v, args);
     case "count_operators": {
       const region = args.region ? resolveRegion(args.region) : null;
       if (args.region && !region) return { tool: name, title: "Operators", summary: `I don't recognise the region "${String(args.region).slice(0, 40)}". Try a state, a zone such as North-East, or "north"/"south".`, total: 0, columns: [], rows: [] };

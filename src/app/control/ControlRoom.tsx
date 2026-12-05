@@ -21,6 +21,12 @@ import { pageSlice } from "@/lib/paging";
 import { ControlDrill, CARD_META, type CardKey } from "./ControlDrill";
 import { MapLegend } from "@/components/map/MapLegend";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import ReplayBar from "@/components/replay/ReplayBar";
+import ReplayLayer from "@/components/replay/ReplayLayer";
+import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
+
+/** Live layers switched off while replaying: vehicles, incident and warning points, advisories and risk zones (parks and routes stay). */
+const HIDE_LIVE = (id: string) => /^sc-(vehicles|vehicle-labels|veh-hover|points|pt-icons|pt-amb|point-labels|shape-|corridor-|lines|gf-|adv-|route-band)/.test(id);
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
 const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" }, { id: "legend", title: "Map legend", icon: "layers" }] as const;
@@ -59,6 +65,10 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
+  // Map replay (time travel): the bar takes the dock's place; Query area and Ask AI follow the replay time.
+  const replaying = useReplayField("active");
+  useEffect(() => { replayFromUrl(); return () => replay.exit({ keepUrl: true }); }, []);
+  useEffect(() => { if (replaying) { setSel(null); setCard(null); } }, [replaying]);
   // Sidebar collapse (chevron), remembered in this browser; the map is resized after the width change.
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => { try { setCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1"); } catch { /* storage off */ } }, []);
@@ -208,13 +218,15 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           ],
           shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color, id: a.id, title: a.title, kind: a.kind, severity: a.severity, area: a.area, until: a.expiresAt } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
+        {replaying && map && <ReplayLayer map={map} hide={HIDE_LIVE} dark={prefs.style !== "light"} />}
+        {replaying && <div className="pointer-events-none absolute inset-0 z-[5] ring-2 ring-inset ring-amber/30" aria-hidden />}
         <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart
           onItem={(it) => {
             const id = hostVehicleId(it);
             if (!id) { setSel(null); return; }
             if (snap.trips.some((t) => t.id === id)) { setSel(id); setTab("trips"); return true; }
           }} />
-        {widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
+        {!replaying && widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
           {stats.map(([k, n, c]) => (
             <button key={k} type="button" data-testid={`cr-card-${k}`} aria-pressed={card === k} onClick={() => setCard(card === k ? null : k)}
               className={`pointer-events-auto flex items-center gap-2.5 rounded-lg bg-night/90 px-3 py-2 text-left ring-1 backdrop-blur transition-colors hover:ring-mint/50 ${card === k ? "ring-mint/60" : "ring-line"}`}>
@@ -234,9 +246,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             items={Object.entries(CONTROL_STATES).map(([k, l]) => ({ key: k, label: l, swatch: STATE_DOT[k] }))}
             extra={[{ key: "incident", label: "Incident", swatch: "bg-alert ring-2 ring-alert/30" }, { key: "park", label: prefs.markers === "realistic" ? "Park (building icon)" : "Park", swatch: "bg-snow/70" }]} />
         )}
-        <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
-          kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} className="!bottom-4" />
-        {selected && (
+        {replaying ? <ReplayBar className="!bottom-4" /> : <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
+          kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} className="!bottom-4" onReplay={() => replay.enter()} />}
+        {selected && !replaying && (
           <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
             <div className="flex items-start justify-between">
               <div><p className="text-xs text-snow/50">{selected.operator}</p><h2 className="text-lg font-semibold tabular">{selected.code}</h2><p className="text-sm text-snow/70">{selected.plate} · {selected.origin} → {selected.destination}</p></div>

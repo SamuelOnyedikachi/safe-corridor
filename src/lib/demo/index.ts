@@ -15,6 +15,8 @@ import { generateScheduledTrips } from "@/lib/schedules";
 type Corridor = { stops: string[]; km: number; minutes: number; path: LngLat[] };
 const ROUTES = CORRIDORS as unknown as Corridor[];
 
+/** Hours of simulated movement kept for map replay. */
+export const SIM_HISTORY_HOURS = () => Math.min(72, Math.max(1, Number(process.env.SIM_HISTORY_HOURS ?? 24)));
 export const DEMO_TIME_SCALE = () => Math.max(1, Number(process.env.DEMO_TIME_SCALE ?? 5));
 const PUBLIC_DELAY = async () => (await getSettings()).publicDelayMin;
 
@@ -340,10 +342,12 @@ export async function advanceDemo(now = new Date()) {
   }
   await Promise.all(updates);
   if (posRows.length) await db.insert(schema.positions).values(posRows);
-  // Keep demo history short, and drop finished demo trips after a while so the tables stay small.
+  // Keep simulated history to the replay window (SIM_HISTORY_HOURS, default 24), and drop finished simulated trips after
+  // the same time so the tables stay small but map replay still has something to play back.
+  const keepMs = SIM_HISTORY_HOURS() * 3_600_000;
   const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
-  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - ((await PUBLIC_DELAY()) + 60) * 60_000))));
-  const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - 3 * 3_600_000))));
+  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - Math.max(keepMs, ((await PUBLIC_DELAY()) + 60) * 60_000)))));
+  const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - Math.max(3 * 3_600_000, keepMs)))));
   await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
   return moved;
 }

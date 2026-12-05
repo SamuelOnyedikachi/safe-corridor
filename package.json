@@ -16,6 +16,7 @@
     "db:seed:reference": "tsx --env-file-if-exists=.env src/db/seed-reference.ts",
     "simulate": "tsx --env-file-if-exists=.env scripts/simulate.ts",
     "simulate:zones": "tsx --env-file-if-exists=.env scripts/zone-demo.ts",
+    "simulate:replay": "tsx --env-file-if-exists=.env scripts/replay-history.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
     "user:reset-2fa": "tsx --env-file-if-exists=.env src/db/reset-2fa.ts",
     "test": "vitest run",

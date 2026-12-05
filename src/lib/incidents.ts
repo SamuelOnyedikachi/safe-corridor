@@ -25,11 +25,11 @@ function chainHash(prev: string, e: { incidentId: string; type: string; actorUse
   return createHash("sha256").update(prev + "|" + canonical(e)).digest("hex");
 }
 
-export async function appendEvent(incidentId: string, type: string, actorUserId: string | null, note?: string | null, data?: unknown) {
+export async function appendEvent(incidentId: string, type: string, actorUserId: string | null, note?: string | null, data?: unknown, when?: Date) {
   const [last] = await db.select({ hash: schema.incidentEvents.hash }).from(schema.incidentEvents)
     .where(eq(schema.incidentEvents.incidentId, incidentId)).orderBy(desc(schema.incidentEvents.id)).limit(1);
   const prevHash = last?.hash ?? "genesis";
-  const at = new Date();
+  const at = when ?? new Date();
   const clean = data == null ? null : JSON.parse(JSON.stringify(data));
   const payload = { incidentId, type, actorUserId, note: note ?? null, data: clean, at: at.toISOString() };
   await db.insert(schema.incidentEvents).values({ incidentId, type, actorUserId, note: note ?? null, data: clean, at, prevHash, hash: chainHash(prevHash, payload) });

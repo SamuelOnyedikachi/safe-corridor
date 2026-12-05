@@ -92,6 +92,13 @@
       "when": 1796900000000,
       "tag": "0012_groups_private_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0013_replay_history",
+      "breakpoints": true
     }
   ]
 }

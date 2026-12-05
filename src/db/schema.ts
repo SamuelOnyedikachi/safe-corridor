@@ -158,6 +158,9 @@ export const riskCorridors = pgTable("risk_corridors", {
   version: integer("version").notNull().default(1),
   active: boolean("active").notNull().default(true),
   updatedBy: uuid("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set by a trigger when the risk zone is switched off; used by map replay. */
+  endedAt: timestamp("ended_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -354,7 +357,7 @@ export const positions = pgTable("positions", {
   source: text("source").notNull(),
   late: boolean("late").notNull().default(false),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("positions_trip_at").on(t.tripId, t.at), index("positions_vehicle_at").on(t.vehicleId, t.at)]);
+}, (t) => [index("positions_trip_at").on(t.tripId, t.at), index("positions_vehicle_at").on(t.vehicleId, t.at), index("positions_at").on(t.at)]);
 
 export const incidents = pgTable("incidents", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -381,7 +384,7 @@ export const incidents = pgTable("incidents", {
   lon: doublePrecision("lon"),
   legalHold: boolean("legal_hold").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("incidents_status").on(t.status)]);
+}, (t) => [index("incidents_status").on(t.status), index("incidents_created_at").on(t.createdAt)]);
 
 export const incidentEvents = pgTable("incident_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
@@ -457,12 +460,14 @@ export const advisories = pgTable("advisories", {
   active: boolean("active").notNull().default(true),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
+  /** Set by a trigger when the advisory is switched off (cleared when switched back on); used by map replay. */
+  endedAt: timestamp("ended_at", { withTimezone: true }),
   isDemo: boolean("is_demo").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("advisories_active").on(t.active, t.expiresAt)]);
+}, (t) => [index("advisories_active").on(t.active, t.expiresAt), index("advisories_window").on(t.startsAt, t.endedAt)]);
 
 /** Landmarks for incidents: police, hospitals, FRSC, fuel. Entered by admins or imported from a cited dataset. */
 export const landmarks = pgTable("landmarks", {
@@ -859,7 +864,7 @@ export type CopilotLink = { href: string; label: string };
 export type CopilotResult = { tool: string; title: string; summary: string; total: number; columns: string[]; rows: (string | number)[][]; rowLinks?: (string | null)[]; link?: CopilotLink | null; kind?: "metric" | "list" | "error"; partial?: boolean; spec?: unknown; bars?: number[] };
 export type CopilotMessage = { role: "user" | "assistant"; text: string; at: string; links?: CopilotLink[]; ai?: boolean; result?: CopilotResult; more?: CopilotResult[]; steps?: string[]; refused?: boolean; area?: CopilotArea };
 /** A map area attached to a chat (Query area → Ask AI / Open in AI chat). The summary holds counts only, no personal data. */
-export type CopilotArea = { input: unknown; label: string; size: string; summary: string };
+export type CopilotArea = { input: unknown; label: string; size: string; summary: string; /** Map replay moment the summary describes (ISO), when asked from replay. */ at?: string };
 
 export const aiImages = pgTable("ai_images", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1053,7 +1058,7 @@ export const zoneEvents = pgTable("zone_events", {
   incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
   messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("zone_events_geofence").on(t.geofenceId, t.at), index("zone_events_vehicle").on(t.vehicleId, t.at), index("zone_events_trip").on(t.tripId, t.at), index("zone_events_tenant").on(t.tenantId, t.at)]);
+}, (t) => [index("zone_events_geofence").on(t.geofenceId, t.at), index("zone_events_vehicle").on(t.vehicleId, t.at), index("zone_events_trip").on(t.tripId, t.at), index("zone_events_tenant").on(t.tenantId, t.at), index("zone_events_at").on(t.at)]);
 
 /** Government trips: a convoy is several vehicles travelling together under one government group (each vehicle runs a trip). */
 export const convoys = pgTable("convoys", {
@@ -1119,3 +1124,27 @@ export type PrivateTrip = typeof privateTrips.$inferSelect;
 export type Dispatch = typeof dispatches.$inferSelect;
 export type Geofence = typeof geofences.$inferSelect;
 export type ZoneEvent = typeof zoneEvents.$inferSelect;
+
+/** Trip status timeline for map replay. Written by a database trigger on trips.status (see migration 0013). */
+export const tripEvents = pgTable("trip_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+}, (t) => [index("trip_events_at").on(t.at), index("trip_events_trip_at").on(t.tripId, t.at)]);
+
+/**
+ * Versioned geofence geometry and settings: one row per saved change, open-ended (valid_to null) for the current one.
+ * Written by a database trigger on geofences; kept after a zone is deleted so replay can still draw it.
+ */
+export const geofenceRevisions = pgTable("geofence_revisions", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  geofenceId: uuid("geofence_id").notNull(),
+  tenantId: uuid("tenant_id"),
+  rev: integer("rev").notNull(),
+  validFrom: timestamp("valid_from", { withTimezone: true }).notNull().defaultNow(),
+  validTo: timestamp("valid_to", { withTimezone: true }),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+}, (t) => [uniqueIndex("geofence_revisions_rev").on(t.geofenceId, t.rev), index("geofence_revisions_from").on(t.geofenceId, t.validFrom), index("geofence_revisions_window").on(t.validFrom, t.validTo)]);

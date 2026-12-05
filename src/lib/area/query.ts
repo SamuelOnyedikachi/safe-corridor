@@ -36,7 +36,7 @@ export type Tone = "ok" | "warn" | "alert" | "muted" | "info";
 export interface AreaItem { type: "trip" | "incident" | "park" | "landmark" | "advisory" | "private" | "ambulance" | "driver" | "passenger" | "alert" | "departure" | "zone"; id: string; title: string; sub?: string; badge?: { label: string; tone: Tone }; at?: LngLat | null; href?: string | null; tripId?: string | null; distanceM?: number | null; lmKind?: string }
 export interface AreaSection { id: string; title: string; icon: string; total: number; items: AreaItem[]; by?: { label: string; n: number }[]; note?: string }
 export interface AreaStat { key: string; label: string; value: number; sub?: string; section: string; tone?: Tone }
-export interface AreaResult { area: { label: string; size: string; center: LngLat; kind: string; description: string; input: AreaInput }; at: string; stats: AreaStat[]; sections: AreaSection[]; help: AreaItem[]; summary: string; hidden: string[] }
+export interface AreaResult { area: { label: string; size: string; center: LngLat; kind: string; description: string; input: AreaInput }; at: string; stats: AreaStat[]; sections: AreaSection[]; help: AreaItem[]; summary: string; hidden: string[]; /** Set when the result describes a past moment (map replay), ISO. */ asOf?: string }
 
 const OPS_ROLES = ["owner_admin", "control_operator", "park_clerk"] as const;
 const list = (xs: string[]) => sql.join(xs.map((x) => sql`${x}::uuid`), sql`, `);

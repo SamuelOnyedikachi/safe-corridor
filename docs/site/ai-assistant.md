@@ -15,6 +15,8 @@ The overlay answers where things are and how to do them, deep-links to the exact
 
 Counts, rankings, totals, averages and trends are computed over every record you can see, not a page of results. That covers fleet, trips, incidents, money, private trips (central room), landmarks and the review queue (corridor admins and central), ambulance requests (control room scope) and ambulance services (super admin). Private travellers are never counted as an operator.
 
+
+**Zone activity and replay.** Ask "what happened in zone Okene bypass junction between 9 and 11am on 3 Dec" (or "yesterday", or a date) and the assistant lists the zone events, incidents raised inside and vehicles recorded inside in that window, with a link that opens the replay there. Without a time it uses the replay moment, or the last two hours. While the map is in replay, questions are answered as at the replay moment, and Query area answers use the area as it was then. The same scope applies as on the map.
 ## Features and switches {#features}
 The super admin turns each AI feature on or off. Switches take effect within seconds; all are on by default once a provider is set.
 

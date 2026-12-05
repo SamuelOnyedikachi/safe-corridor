@@ -1,5 +1,6 @@
 "use client";
 import { InfoTip } from "@/components/ui/Tooltip";
+import { replayContext } from "@/lib/client/replayStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -115,7 +116,7 @@ export function Copilot() {
     const m = q.trim(); if (!m || busy) return;
     setText(""); setBusy(true);
     setMsgs((x) => [...x, { role: "user", text: m, at: new Date().toISOString() }]);
-    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: st.sessionId, message: m }) });
+    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: st.sessionId, message: m, replay: replayContext() ?? undefined }) });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (j.off) { setStatus({ on: false, reason: j.error }); return; }

@@ -13,6 +13,9 @@ The left panel has two tabs. **Alerts** lists open incidents with a countdown to
 ## Map dock {#dock}
 The centre dock holds **Map** (style), **Filters**, **Widgets** and **Markers**. **Markers** switches between symbols (dots and arrows) and realistic vehicle and building icons. The choice is saved on your account.
 
+
+## Replay {#replay}
+**Replay** in the dock turns the control room map into a time machine: pick a time, play it back at up to 600x, pause and query. The count cards and the selected-trip panel hide while you replay; the left panel stays live so a new alert is never missed. **Back to live** returns. Details are in [Live map replay](/docs/live-map#replay).
 ## Reading a vehicle {#vehicles}
 Hovering a vehicle shows a small chevron for its heading. The detail card shows speed, off-route distance and last fix. Off-route is measured against the route's buffer (set on the route).
 

@@ -31,7 +31,7 @@ export function mockTextAnswer(task: string, prompt: string): string {
   if (task === "triage") return JSON.stringify(heuristicTriage(input));
   if (task.startsWith("search:")) return JSON.stringify(heuristicSearch(input, task.slice(7) as "incidents" | "audit"));
   if (task === "assistant") return JSON.stringify({ ...heuristicIntent(input), reply: null });
-  if (task === "copilot") return JSON.stringify(routeQuestion(input) ?? { reply: null, links: [] });
+  if (task === "copilot") { let replayAt: string | undefined; try { replayAt = (JSON.parse(between(prompt, "replay") || "{}") as { at?: string }).at; } catch { /* none */ } return JSON.stringify(routeQuestion(input, { replayAt }) ?? { reply: null, links: [] }); }
   // Second pass (final wording): the mock leaves it to the computed answer.
   if (task === "copilot_answer") return JSON.stringify({ reply: null });
   if (task === "brief") {

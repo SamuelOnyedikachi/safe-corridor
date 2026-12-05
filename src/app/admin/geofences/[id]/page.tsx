@@ -15,6 +15,8 @@ import { drillHref } from "@/lib/drill";
 import { fmtArea } from "@/lib/mapTools";
 import { polygonAreaM2, type LngLat } from "@/lib/geo";
 import { getArea } from "@/lib/areas";
+import { canUseControlRoom } from "@/lib/nav";
+import { History } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Geofence" };
@@ -43,12 +45,22 @@ export default async function GeofencePage({ params, searchParams }: { params: P
   const area = g.areaRef ? getArea(g.areaRef) : null;
   const shapeLabel = g.shape === "circle" ? "Circle" : g.shape === "area" ? `${area?.name ?? "Boundary"} (${area?.level === "senatorial" ? "senatorial district" : area?.level ?? "boundary"})` : `Drawn area, ${ring.length} corners`;
   const alerts = [g.alertEnter && "on enter", g.alertExit && "on exit", g.dwellMin && `after ${g.dwellMin} min inside`].filter(Boolean).join(", ") || "none (log only)";
+  // Replay: the control room for accounts that open it, otherwise the staff live map; scoped to this zone and its surroundings.
+  const replayBase = canUseControlRoom(v) ? "/control" : "/";
+  const replayHref = (at?: Date) => `${replayBase}?replay=${at ? encodeURIComponent(at.toISOString()) : "1"}&zone=${g.id}`;
+  const revisions = await db.execute<{ rev: number; valid_from: Date; valid_to: Date | null; name: string; kind: string; active: boolean | null; radius_m: number | null; shape: string }>(sql`
+    select r.rev, r.valid_from, r.valid_to, r.snapshot->>'name' as name, r.snapshot->>'kind' as kind, (r.snapshot->>'active')::boolean as active, (r.snapshot->>'radius_m')::int as radius_m, r.snapshot->>'shape' as shape
+    from geofence_revisions r where r.geofence_id = ${id}::uuid order by r.rev desc limit 20`).catch(() => []);
+  const wat = (d: Date | string) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(d));
   const stat = (label: string, n: number, href?: string) => (
     <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{href ? <Link href={href} data-drill="" className="hover:text-mint hover:underline">{n}</Link> : n}</div><div className="text-xs text-snow/50">{label}</div></div>
   );
   return (
     <AdminPage v={v} active="/admin/geofences" title={g.name} icon="Hexagon" wide
-      actions={canEditZone(v, g) ? <Link href={`/admin/geofences?edit=${g.id}`} className="btn btn-ghost !py-1.5 text-sm">Edit zone</Link> : undefined}>
+      actions={<div className="flex items-center gap-2">
+        <Link href={replayHref()} className="btn btn-ghost !py-1.5 text-sm" data-testid="zone-replay" title="Replay what happened in and around this zone"><History className="mr-1.5 inline h-4 w-4 text-amber" aria-hidden />Replay</Link>
+        {canEditZone(v, g) && <Link href={`/admin/geofences?edit=${g.id}`} className="btn btn-ghost !py-1.5 text-sm">Edit zone</Link>}
+      </div>}>
       <div className="-mt-2 flex flex-wrap items-center gap-2">
         <BackLink fallback="/admin/geofences" />
         <span className="pill" style={{ background: `${color}22`, color }}>{ZONE_KIND_LABEL[kind]}</span>
@@ -79,6 +91,20 @@ export default async function GeofencePage({ params, searchParams }: { params: P
             data={{ shapes: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }, properties: { id: g.id, zone: 1, title: g.name, kind: ZONE_KIND_LABEL[kind], severity: g.severity, area: windowLabel(g), color } }] } }} />
         </div>
       </div>
+      {revisions.length > 0 && (
+        <Panel title="Revision history" info={{ text: "Every saved change to this zone's shape or settings. Replay draws the zone as it was at the time. Times are WAT.", doc: "geofences#replay" }}>
+          <ul className="divide-y divide-line text-sm" data-testid="zone-revisions">
+            {[...revisions].map((r) => (
+              <li key={r.rev} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className="w-12 font-semibold tabular">Rev {r.rev}</span>
+                <span className="text-snow/70">{wat(r.valid_from)} → {r.valid_to ? wat(r.valid_to) : "now"}</span>
+                <span className="text-xs text-snow/50">{r.name} · {(r.kind ?? "").replace(/_/g, "-")} · {r.shape === "circle" && r.radius_m ? `${r.radius_m} m circle` : r.shape}{r.active === false ? " · disabled" : ""}</span>
+                <Link href={replayHref(new Date(r.valid_to ? Math.min(new Date(r.valid_to).getTime() - 60_000, Date.now() - 60_000) : Date.now() - 3_600_000))} className="ml-auto text-xs font-semibold text-mint hover:underline">Replay</Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <Panel title="Entry and exit history" info={{ text: "Every time a vehicle on a live trip entered, left or stayed in this zone. Times are WAT.", doc: "geofences#history" }}>
         <ZoneHistory v={v} filter={{ geofence: id }} paging={paging} hide={["zone"]} empty="No vehicle has entered this zone yet." />
       </Panel>

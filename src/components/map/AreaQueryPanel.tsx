@@ -8,6 +8,8 @@ import { readAreaQueryView } from "@/lib/area/view";
 import type { AreaItem, AreaResult, AreaSection, Tone } from "@/lib/area/query";
 import type { CopilotMessage } from "@/db/schema";
 import { setCopilot } from "@/components/copilot/store";
+import { replayContext, useReplayMoment } from "@/lib/client/replayStore";
+import { fmtClock, fmtDay } from "@/lib/replay/core";
 import { fmtDist } from "@/lib/mapTools";
 import { InfoTip } from "@/components/ui/Tooltip";
 import { useMapStyle } from "@/lib/client/mapStyle";
@@ -133,6 +135,8 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const [hoverIt, setHoverIt] = useState<AreaItem | null>(null);
   const lastHl = useRef<string | null>(null);
   const [mapStyle] = useMapStyle();
+  // Map replay: results describe the replay moment (vehicles then, incidents then, zone events in the hour before).
+  const moment = useReplayMoment();
   const dark = themeFor(mapStyle) === "dark";
   const view = stack[stack.length - 1]!;
   const push = (v: View) => setStack((s) => [...s, v]);
@@ -143,14 +147,16 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const norm = useMemo(() => { const n = input ? normalizeArea(input) : null; return n?.ok ? n.area : null; }, [input]);
 
   useEffect(() => {
-    setRes(null); setErr(null); setStack([{ kind: "overview" }]); setChat([]); setSid(null);
+    setErr(null);
+    if (moment == null || !res) { setRes(null); setStack([{ kind: "overview" }]); setChat([]); setSid(null); }
     if (!target) return;
     const ctl = new AbortController(); setBusy(true);
-    fetch("/api/map/area", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(target.overlay ? { overlay: target.overlay } : { area: target.input }), signal: ctl.signal })
+    const at = moment != null ? { at: new Date(moment).toISOString() } : {};
+    fetch("/api/map/area", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(target.overlay ? { overlay: target.overlay, ...at } : { area: target.input, ...at }), signal: ctl.signal })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not query this area."); setRes(j.result); })
       .catch((e) => { if ((e as Error).name !== "AbortError") setErr((e as Error).message); }).finally(() => setBusy(false));
     return () => ctl.abort();
-  }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, tick, moment]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => res?.sections.flatMap((s) => s.items) ?? [], [res]);
   const sel = view.kind === "item" ? view.item : null;
@@ -217,7 +223,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const ask = async (text: string) => {
     const m = text.trim(); if (!m || asking || !target) return;
     setQ(""); setAsking(true); setChat((c) => [...c, { role: "user", text: m, at: new Date().toISOString() }]);
-    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: sid, message: m, area: sid || !input ? undefined : { ...input, name: res?.area.label ?? target.label } }) });
+    const r = await fetch("/api/ai/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: sid, message: m, area: sid || !input ? undefined : { ...input, name: res?.area.label ?? target.label }, replay: replayContext() ?? undefined }) });
     const j = await r.json().catch(() => ({}));
     setAsking(false);
     if (!r.ok || !j.ok) { setChat((c) => [...c, { role: "assistant", text: j.error ?? "The assistant is not available right now.", at: new Date().toISOString(), refused: true }]); return; }
@@ -227,7 +233,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
     if (!target || !input) return;
     let id = sid;
     if (!id) {
-      const r = await fetch("/api/ai/copilot/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: { ...input, name: res?.area.label ?? target.label } }) });
+      const r = await fetch("/api/ai/copilot/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: { ...input, name: res?.area.label ?? target.label }, replay: replayContext() ?? undefined }) });
       const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) { setErr(j.error ?? "Could not open the assistant."); return; }
       id = j.session.id as string; setSid(id);
     }
@@ -255,6 +261,11 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
         <button onClick={fitArea} className="rounded-md p-1 text-snow/60 hover:bg-fg/10 hover:text-snow" aria-label="Zoom to area" title="Zoom to area"><LocateFixed className="h-3.5 w-3.5" /></button>
         <button onClick={() => setTick((t) => t + 1)} className="rounded-md p-1 text-snow/60 hover:bg-fg/10 hover:text-snow" aria-label="Refresh" title="Refresh"><RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} /></button>
       </div>
+      {res?.asOf && (
+        <p className="mt-1.5 flex items-center gap-1.5 rounded-md bg-amber/10 px-2 py-1 text-[11px] font-medium text-amber ring-1 ring-amber/25" data-testid="area-asof">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber" />As at {fmtClock(Date.parse(res.asOf), false)} WAT · {fmtDay(Date.parse(res.asOf))} (replay)
+        </p>
+      )}
       {!target.overlay && target.input?.kind === "line" && (
         <label className="mt-1.5 flex items-center gap-2 text-[11px] text-snow/55">Either side<input type="range" min={250} max={10000} step={250} value={bufferM} onChange={(e) => setBufferM(Number(e.target.value))} className="flex-1 accent-mint" aria-label="Distance either side of the line" /><span className="w-12 text-right tabular">{fmtDist(bufferM)}</span></label>
       )}

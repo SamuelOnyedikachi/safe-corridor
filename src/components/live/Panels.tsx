@@ -32,6 +32,7 @@ const P: Record<string, string> = {
   pin: "M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zm0-9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   shield: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z", building: "M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2",
   clock: "M12 7v5l3 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  replay: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   stats: "M4 20V10M10 20V4M16 20v-7M22 20H2", alert: "M12 3 2 20h20L12 3zM12 10v4M12 17h.01", share: "M4 12v7h16v-7M12 3v12M7 8l5-5 5 5",
 };
 export function I({ n, className = "h-4 w-4" }: { n: keyof typeof P | string; className?: string }) {
@@ -399,12 +400,14 @@ function Chip({ on, onClick, children, color }: { on: boolean; onClick: () => vo
   return <button onClick={onClick} aria-pressed={on} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-fg/5 text-snow/70 ring-fg/10 hover:bg-fg/10"}`}>{color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}{children}</button>;
 }
 
-export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, markers, setMarkers, kinds = KINDS.filter((k) => k !== "truck"), statuses = STATUS_LABEL, widgetList = WIDGETS, className = "" }: {
+export function Dock({ feed, style, setStyle, filters, setFilters, operators, widgets, markers, setMarkers, kinds = KINDS.filter((k) => k !== "truck"), statuses = STATUS_LABEL, widgetList = WIDGETS, className = "", onReplay }: {
   /** Kept so existing call sites compile; the Simulation switch now lives in Admin → Platform settings. */
   feed?: unknown; style: MapStyle; setStyle: (s: MapStyle) => void; filters: Filters; setFilters: (f: Filters) => void; operators: string[]; widgets: WidgetState;
   /** Control room: symbol markers (dots and arrows) or realistic ones (vehicle and building icons). */
   markers?: "symbol" | "realistic"; setMarkers?: (m: "symbol" | "realistic") => void;
   kinds?: readonly string[]; statuses?: Record<string, string>; widgetList?: readonly { id: string; title: string; icon: string }[]; className?: string;
+  /** Staff: opens map replay (time travel). */
+  onReplay?: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const tog = (arr: string[], x: string) => (arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x]);
@@ -476,6 +479,8 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
         {btn("filters", "filter", "Filters", nFilters ? <span className="absolute right-1.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint px-1 text-[9px] font-semibold text-abyss">{nFilters}</span> : null)}
         {btn("widgets", "grid", "Widgets", widgets.closed.length ? <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber" /> : null)}
         {markers && setMarkers && btn("markers", markers === "realistic" ? "bus" : "pin", "Markers")}
+        {onReplay && <span className="mx-0.5 h-7 w-px bg-fg/10" aria-hidden />}
+        {onReplay && btn("replay", "replay", "Replay", undefined, () => { setOpen(null); onReplay(); })}
       </nav>
     </>
   );

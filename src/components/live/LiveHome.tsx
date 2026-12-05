@@ -15,6 +15,12 @@ import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverGeof
 import { highlightPaint, hostVehicleId } from "@/lib/map/highlight";
 import { CisAttributionControl } from "@/lib/client/mapAttribution";
 import { persistMapView, readMapView } from "@/lib/client/mapView";
+import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
+
+const ReplayLayer = dynamic(() => import("@/components/replay/ReplayLayer"), { ssr: false });
+const ReplayBar = dynamic(() => import("@/components/replay/ReplayBar"), { ssr: false });
+/** Live layers switched off while replaying (vehicles, ambulances, zones, advisories, the selected trip). */
+const HIDE_LIVE = (id: string) => /^sc-(veh|amb|gf|adv|sel)/.test(id);
 
 const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
 
@@ -49,6 +55,11 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   const [me, setMe] = useState<LngLat | null>(null);
   const widgets = useWidgetState();
   const [offline, setOffline] = useState(false);
+  // Map replay (staff only; the server checks too). Entered from the dock, a shared ?replay= link or a geofence page.
+  const canReplay = signedIn && initial.viewer.staff;
+  const replaying = useReplayField("active") && canReplay;
+  useEffect(() => { if (canReplay) replayFromUrl(); return () => { if (canReplay) replay.exit({ keepUrl: true }); }; }, [canReplay]);
+  useEffect(() => { if (replaying) { setSelected(null); setFollow(false); } }, [replaying]);
 
   // Track geometry for every route in the feed (kept across polls).
   useEffect(() => { for (const r of Object.values(feed.routes)) if (!tracks.current.has(r.id)) tracks.current.set(r.id, makeTrack(r.path)); }, [feed.routes]);
@@ -318,23 +329,25 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       <MapHoverCard tip={hoverTip} />
       <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
-      {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} bottom={104} smart={signedIn} focus={toolFocus}
+      {replaying && mapObj && <ReplayLayer map={mapObj} hide={HIDE_LIVE} dark={style !== "light"} />}
+      {replaying && <div className="pointer-events-none absolute inset-0 z-[5] ring-2 ring-inset ring-amber/30" aria-hidden />}
+      {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} bottom={replaying ? 150 : 104} smart={signedIn} focus={toolFocus}
         onItem={(it) => {
           const id = hostVehicleId(it);
           if (!id) { setSelected(null); return; }
           if (feedRef.current.vehicles.some((x) => x.id === id)) { setSelected(id); flyToVehicle(id); return true; }
         }} />}
-      <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} onVehicle={(id) => { setSelected(id); flyToVehicle(id); }} />
-      {sel && (
+      {!replaying && <Widgets feed={feed} state={widgets} onRoute={(ids) => { setSelected(null); setHlRoutes(ids); fit(ids.flatMap((id) => feed.routes[id]?.path ?? [])); }} onPlace={(at) => map.current?.flyTo({ center: at, zoom: 9, duration: 1000 })} onVehicle={(id) => { setSelected(id); flyToVehicle(id); }} />}
+      {sel && !replaying && (
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}
           onRoute={() => fit(feed.routes[sel.routeId]?.path ?? [])} onClose={() => { setSelected(null); setFollow(false); }} />
       )}
       <MapControls shifted={!!sel} onZoom={(d) => map.current?.zoomTo((map.current?.getZoom() ?? 6) + d, { duration: 250 })} onHome={() => map.current?.fitBounds(NIGERIA, { padding: 30, duration: 800 })}
         onLocate={() => navigator.geolocation?.getCurrentPosition((g) => { const p: LngLat = [g.coords.longitude, g.coords.latitude]; setMe(p); map.current?.flyTo({ center: p, zoom: 10 }); }, () => setToast("Location is blocked in this browser."))}
         onFullscreen={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})} />
-      <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} />
+      {replaying ? <ReplayBar /> : <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} onReplay={canReplay ? () => replay.enter() : undefined} />}
       <Footer offline={offline} />
-      {note && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}
+      {note && !replaying && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}
       {toast && <div role="status" className="absolute bottom-[96px] left-1/2 z-40 -translate-x-1/2 rounded-full sc-glass px-4 py-2 text-sm font-medium shadow-xl">{toast}</div>}
     </div>
   );

@@ -42,6 +42,22 @@ Staff only. Pick a drawn circle, polygon, line or kept measurement (lines are wi
 
 **Ask AI** answers questions about the area from the same scoped data; **Open in AI chat** continues in the assistant with the area pinned to the chat. The assistant never runs its own database queries.
 
+
+## Replay {#replay}
+Staff only, signed in. Press **Replay** in the map dock to go back in time: the map shows where vehicles were, which incidents were open and which zone events happened at the moment on the timeline. A thin amber frame and the pulsing **Replay** chip show you are not looking at live data; **Back to live** (or Esc) returns to now. The live widgets hide while you replay.
+
+The media bar at the bottom works like a player:
+- **Play / Pause** (Space or K). At the end of the window the button restarts it.
+- **Rewind** and **Fast-forward** (J and L, or the arrow keys) jump back or ahead; the jump grows with the speed. Shift + arrow steps to the previous or next event.
+- **Speed**: 1x to 600x. At 60x an hour plays in a minute.
+- **Timeline**: drag or click to seek. Red and amber ticks mark incidents and zone events; the lighter band shows history already loaded.
+- **Date and time (WAT)**: pick any moment within the retention period, use a quick pick (1 h or 3 h ago, 06:00, 10:00 or 18:00 today, yesterday at the same time) or change the timeline window (1 to 24 hours).
+
+Vehicles move along short trails between their recorded positions. A vehicle with no position for a few minutes is drawn faded; after a long gap it is hidden rather than guessed. Incidents appear when they were raised and disappear when they were closed; zone events show as rings for 15 minutes after they happened. Geofences are drawn as they were at that time (see [Geofences](/docs/geofences#replay)).
+
+Replay never shows more than your live view would: operators see their own trips, private trips are central and super admin only, government trips need a grant, and the public map has no replay. Private plates in zone events are masked unless you see everything. Replay goes back as far as positions are kept (the retention period in Platform settings).
+
+**Querying the past.** Pause and use **Query area**: the panel says "As at 10:00 WAT (replay)" and lists the vehicles that were inside then, incidents open then, zone events in the hour before and advisories in force. Passenger lists are not part of replay. Hover cards and **Ask AI** also use the replay moment. The address bar keeps the moment (`?replay=`), so you can share the link with a colleague who has the same access.
 ## Compact toolbar {#compact-toolbar}
 On short screens the toolbar groups related tools (Draw, Annotate, Measure, Analyse) into one button each. The button shows the last tool you used; click it (or press Enter) to open the group to the side, and Esc to close. Tool shortcuts keep working. The toolbar never runs past the map's free height.
 
