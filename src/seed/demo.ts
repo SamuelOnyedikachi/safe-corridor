@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, schema, sql } from "@/db";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, passwordProblem } from "@/lib/auth";
 import { encrypt, hmac } from "@/lib/crypto";
 import { bearing, pathLengthM, pointAlong, type LngLat } from "@/lib/geo";
 import { TOWNS } from "@/lib/towns";
@@ -11,7 +11,15 @@ import { seedDemoGeofences } from "./geofences";
 
 import { DEMO_USERS } from "@/lib/demo/users";
 export { DEMO_USERS };
-export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "Demo-Pass-2026";
+/** Password for map-simulation accounts. Must be set in the environment; there is no default. */
+export function demoMapPassword(env: Record<string, string | undefined> = process.env): string {
+  const pw = env.DEMO_PASSWORD ?? "";
+  if (!pw) throw new Error("DEMO_PASSWORD is not set. Set it in the environment (do not put a password in the repo) and run again. Nothing was changed.");
+  const weak = passwordProblem(pw);
+  if (weak) throw new Error(`DEMO_PASSWORD is too weak: ${weak}`);
+  return pw;
+}
+
 const T = (n: string) => TOWNS.find((t) => t.name === n)!.at;
 
 /** A thin polygon around a road segment, used to make demo risk corridors. */
@@ -55,7 +63,8 @@ export async function seedDemo() {
     { name: "FRSC Sector Command, Abuja", slug: "frsc-demo", type: "agency", state: "FCT", phone: "2348030000303", isDemo: true },
   ]).returning();
 
-  const pw = await hashPassword(DEMO_PASSWORD);
+  const mapPassword = demoMapPassword();
+  const pw = await hashPassword(mapPassword);
   const mk = async (username: string, displayName: string, tenantId: string, role: (typeof schema.roleEnum.enumValues)[number]) => {
     const [u] = await db.insert(schema.users).values({ username, displayName, passwordHash: pw }).returning();
     await db.insert(schema.memberships).values({ userId: u.id, tenantId, role });
@@ -69,7 +78,16 @@ export async function seedDemo() {
   await mk("eastline.admin", "Eastline admin", eastline.id, "owner_admin");
   await mk("eastline.clerk", "Enugu park clerk", eastline.id, "park_clerk");
   await mk("frsc.officer", "FRSC duty officer", frsc.id, "agency_officer");
-  const cancel = await hashPassword("1234"), duress = await hashPassword("9999");
+  const pinOf = (key: string, fallback: () => string) => {
+    const v = (process.env[key] ?? "").trim();
+    if (v && !/^[0-9]{4,6}$/.test(v)) throw new Error(`${key} must be 4–6 digits.`);
+    return v || fallback();
+  };
+  const cancelPin = pinOf("DEMO_CANCEL_PIN", () => String(1000 + Math.floor(Math.random() * 9000)));
+  let duressPin = pinOf("DEMO_DURESS_PIN", () => String(1000 + Math.floor(Math.random() * 9000)));
+  if (duressPin === cancelPin) duressPin = pinOf("DEMO_DURESS_PIN", () => cancelPin === "9999" ? "8888" : "9999");
+  const printedPins = !process.env.DEMO_CANCEL_PIN || !process.env.DEMO_DURESS_PIN;
+  const cancel = await hashPassword(cancelPin), duress = await hashPassword(duressPin);
   const drivers: Record<string, string> = {};
   for (const [u, n, t] of [["driver.emeka", "Emeka Obi", sunrise], ["driver.yusuf", "Yusuf Lawal", sunrise], ["driver.bayo", "Bayo Adekunle", sunrise], ["driver.kelechi", "Kelechi Nwankwo", eastline], ["driver.sani", "Sani Musa", eastline]] as const) {
     const user = await mk(u, n, t.id, "driver");
@@ -168,7 +186,7 @@ export async function seedDemo() {
   await acknowledge(sig.incident.id, central.id);
   await appendEvent(sig.incident.id, "note", central.id, "Called driver twice, no answer. Calling Eastline duty manager.");
   await seedDemoGeofences();
-  console.log(`[demo] seeded. Demo password for all demo users: ${DEMO_PASSWORD}. Driver cancel PIN 1234, duress PIN 9999.`);
+  console.log("[demo] seeded. Account password = DEMO_PASSWORD (not printed)." + (printedPins ? ` Driver PINs (shown once; set DEMO_CANCEL_PIN and DEMO_DURESS_PIN to choose them): cancel ${cancelPin}, duress ${duressPin}.` : " Driver PINs taken from DEMO_CANCEL_PIN and DEMO_DURESS_PIN."));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

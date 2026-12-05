@@ -5,7 +5,7 @@ import { decrypt, encrypt, hmac, ticketToken } from "./crypto";
 import { normalizeNgPhone } from "./phone";
 import { getSettings } from "./settings";
 import { cleanNin } from "./verification";
-import { paymentProvider, PROVIDERS, providerName, type ProviderName } from "./payments";
+import { paymentProvider, providerProblems, PROVIDERS, providerName, type ProviderName } from "./payments";
 import type { WebhookEvent } from "./payments/types";
 import { audit } from "./audit";
 
@@ -68,6 +68,8 @@ export async function expireHolds() {
 }
 
 export async function startPayment(reference: string, appUrl = process.env.APP_URL ?? "") {
+  const missing = providerProblems();
+  if (missing.length) return { error: `Payments are not configured (${missing.join(", ")}). Set them in Coolify, or use PAYMENT_PROVIDER=mock.` };
   const [b] = await db.select().from(schema.bookings).where(eq(schema.bookings.reference, reference));
   if (!b || b.status !== "held" || b.holdExpiresAt < new Date()) return { error: "This seat hold has expired. Pick the seat again." };
   const p = paymentProvider();

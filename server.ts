@@ -139,4 +139,6 @@ async function serveMessages(ws: WebSocket, v: Viewer, req: IncomingMessage) {
   send({ type: "unread", unread: await unreadFor(me) });
 }
 
+const { logReadiness } = await import("./src/lib/ready");
+logReadiness("server");
 server.listen(port, host, () => console.log(`[server] http://${host}:${port}  ws:/ws/live,/ws/messages  redis=${redisConfigured() ? "on" : "off"}`));

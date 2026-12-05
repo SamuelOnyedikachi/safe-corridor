@@ -139,5 +139,6 @@ export async function matchTrips(f: TicketFields, operators: MatchCandidate[], o
     }
     if (s >= 40) out.push({ tripId: t.id, code: t.code, operator: op, route: `${r.origin} → ${r.destination}`, scheduledAt: t.scheduledAt.toISOString(), status: t.status, score: Math.min(100, Math.round(s)), reasons });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 3);
+  const live = (s: string) => (s === "departed" || s === "boarding" ? 1 : 0);
+  return out.sort((a, b) => b.score - a.score || live(b.status) - live(a.status)).slice(0, 3);
 }

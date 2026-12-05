@@ -11,7 +11,7 @@ export function AttributionEditor({ action, current, fallback }: { action: Actio
   const preview = useMemo(() => effectiveAttribution(text), [text]);
   return (
     <ActionForm action={action} className="grid gap-3">
-      <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-snow/70">Attribution (HTML: a, b, i, span; links may use target and rel)</span>
+      <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-snow/70">Attribution (HTML: a, b, i, em, strong, span, small, br)</span>
         <textarea name="mapAttribution" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={ATTRIBUTION_MAX} className="dark-field font-mono text-xs" data-testid="attribution-input" spellCheck={false} />
       </label>
       <div>

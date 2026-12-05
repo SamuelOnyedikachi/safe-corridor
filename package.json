@@ -30,11 +30,14 @@
     "db:seed:geofences": "tsx --env-file-if-exists=.env src/seed/geofences.ts",
     "landmarks:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts",
     "hospitals:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts --health-only",
-    "landmarks:build": "python3 scripts/build-landmarks.py"
+    "landmarks:build": "python3 scripts/build-landmarks.py",
+    "lint": "node scripts/lint.mjs",
+    "live:test": "tsx --env-file-if-exists=.env scripts/live-test.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "ioredis": "^5.11.1",
     "lucide-react": "^1.87.0",
     "maplibre-gl": "^6.20.0",
@@ -45,7 +48,6 @@
     "react-dom": "^19.3.0",
     "tsx": "^4.23.15",
     "ws": "^8.23.1",
-    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

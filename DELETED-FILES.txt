@@ -1,2 +1,2 @@
-Files deleted since 688e443 (remove them when applying this zip):
+Files deleted since the previous zip (remove them when applying this zip):
 - src/app/console/Forms.tsx

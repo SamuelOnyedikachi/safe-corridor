@@ -209,6 +209,9 @@ describe("AI flows (DB, mock provider)", () => {
   const PHONE = "2348030001234";
 
   beforeAll(async () => {
+    // Hold the clock at 13:00 WAT so ticket-snap fixtures stay on the same calendar day (a 6h-old trip would otherwise fall on yesterday between 00:00 and 06:00 WAT).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-05T12:00:00.000Z"));
     if (!process.env.DATABASE_URL?.includes("test")) throw new Error("Refusing to run DB tests against a non-test database");
     await migrate(drizzle(sql), { migrationsFolder: "drizzle" });
     await db.execute(rawSql`truncate tenants, users, audit_log, outbox, otp_codes, platform_settings, ai_calls, ai_embeddings, hotspot_suggestions, duplicate_decisions, ai_images restart identity cascade`);
@@ -239,6 +242,8 @@ describe("AI flows (DB, mock provider)", () => {
       await db.insert(schema.passengers).values({ tripId: tripLive, seatNo: seat, nameEnc: encrypt(name), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"), nokNameEnc: encrypt("Kin"), nokPhoneEnc: encrypt("2348030008888"), ninEnc: encrypt("12345678901"), ninHash: seat === 1 ? hmac("12345678901", "nin") : null });
     }
   });
+
+  afterAll(() => { vi.useRealTimers(); });
 
   it("is a no-op when AI is off, and respects feature switches and the per-user rate limit", async () => {
     setProvider("off");

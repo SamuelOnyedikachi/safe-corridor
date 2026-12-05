@@ -54,11 +54,11 @@ Checks: `npm run typecheck`, `npm test` (needs `.env.test` pointing at a databas
 
 ### Demo accounts for the end-to-end walkthrough (`npm run db:seed:demo`)
 
-`npm run db:seed:demo` creates one account per role with emails `<name>.sc@collab.name.ng` (`superadmin.sc@`, `central.sc@`, `clerk.sc@`, `driver1.sc@`, `nscdc.sc@`, `police.sc@`, `frsc.sc@`, `nema.sc@`, `finance.sc@`, …), all with the **one password you put in `DEMO_ACCOUNT_PASSWORD`**. The password is never stored in the repo or printed; the script refuses to run without it. It is idempotent (re-run it to reset the password), flags every account `is_demo` (Admin → Staff accounts → **Disable all demo accounts**), does not force a password change, and seeds a boarding trip Garrison Park (demo) → Utako Motor Park (demo) plus two vehicles on the road near Okene for the proximity demo. Driver cancel/duress PINs come from `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN`, or are generated and printed once. The full list and the step-by-step script are in [docs/test-walkthrough.md](docs/test-walkthrough.md).
+`npm run db:seed:demo` creates one account per role with emails `<name>.sc@collab.name.ng` (`superadmin.sc@`, `central.sc@`, `clerk.sc@`, `driver1.sc@`, `nscdc.sc@`, `police.sc@`, `frsc.sc@`, `nema.sc@`, `finance.sc@`, …), all with the **one password you put in `DEMO_ACCOUNT_PASSWORD`**. The password is never stored in the repo or printed; the script refuses to run without it. It is idempotent (re-run it to reset the password), flags every account `is_demo` (Admin → Staff accounts → **Disable all sample accounts**), does not force a password change, and seeds a boarding trip Garrison Motor Park, Port Harcourt → Utako Motor Park, Abuja plus two vehicles on the road near Okene for the proximity walkthrough. Driver cancel/duress PINs come from `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN`, or are generated and printed once. The full list and the step-by-step script are in [docs/test-walkthrough.md](docs/test-walkthrough.md).
 
 ### Map demo (`SEED_DEMO=true` or `npm run db:seed:demo-map`)
 
-The older map demo (fictional trips on five corridors). Its password is `DEMO_PASSWORD` (default `Demo-Pass-2026`). Drivers' cancel PIN is `1234` and duress PIN is `9999`. Use it only on a demo instance.
+The older map simulation (fictional trips on five corridors). You must set `DEMO_PASSWORD` in the environment (at least 10 characters; there is no default, and it is never written in the repo). Driver cancel and duress PINs come from `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN`, or are generated and printed once. Use this seed only on a sample instance.
 
 | Username | Role |
 |---|---|
@@ -76,16 +76,16 @@ Demo operators and people are fictional. The seed includes:
 - an acknowledged signal-loss alarm on Benin–Ore
 - 4 risk corridors
 
-## Deploy on Coolify (sc.beuden.com.ng)
+## Deploy on Coolify (sc.collab.name.ng)
 
-1. **DNS.** Add an `A` record for `sc.beuden.com.ng` pointing to the Coolify server, which should be in Nigeria: Lineserve or MTN Cloud, per the plan.
+1. **DNS.** Add an `A` record for `sc.collab.name.ng` pointing to the Coolify server, which should be in Nigeria: Lineserve or MTN Cloud, per the plan.
 2. **Create the resource.** In Coolify, choose **New resource → Docker Compose**, from this Git repo or from the uploaded zip pushed to a repo. Coolify reads `docker-compose.yml`. It defines four services: `web`, `worker`, `redis:7-alpine` (cache and pub/sub, no persistence) and `postgres:16-alpine` with a volume. `docker-compose.hybrid.yml` is the same stack on Postgres + PostGIS + TimescaleDB (opt-in, see below).
 3. **Set environment variables** (see the table below).
    - Required: `SUPER_ADMIN_PASSWORD`, `DATA_ENCRYPTION_KEY`, `INGEST_SHARED_SECRET`, `POSTGRES_PASSWORD`, `MAP_API_URL`, `MAP_API_KEY`.
    - Set `SEED_DEMO=true` only for the demo instance.
-4. **Domain.** On the **web** service, set the domain to `https://sc.beuden.com.ng` and the port to `3000`. Coolify/Traefik issues TLS. The live feed uses a WebSocket at `/ws/live` on the same port (Traefik passes WebSocket upgrades through with no extra config) and falls back to SSE (`/api/live`) automatically. If a proxy buffers SSE, the app already sends `X-Accel-Buffering: no`.
+4. **Domain.** On the **web** service, set the domain to `https://sc.collab.name.ng` and the port to `3000`. Coolify/Traefik issues TLS. The live feed uses a WebSocket at `/ws/live` on the same port (Traefik passes WebSocket upgrades through with no extra config) and falls back to SSE (`/api/live`) automatically. If a proxy buffers SSE, the app already sends `X-Accel-Buffering: no`.
 5. **Deploy.** The `web` container runs migrations, the idempotent seed, and then `npm start` (Next.js plus the WebSocket endpoint). The health check is `GET /api/health`, which returns db status and company-map status. The worker starts after web is healthy.
-6. **Sign in.** Go to `https://sc.beuden.com.ng/login` as `SUPER_ADMIN_USERNAME`. With the demo seed, use the demo accounts.
+6. **Sign in.** Go to `https://sc.collab.name.ng/login` as `SUPER_ADMIN_USERNAME`. After `npm run db:seed:demo`, use the sample accounts.
 7. **Back up.** Keep `DATA_ENCRYPTION_KEY` in a password manager. **Losing it makes stored passenger data unreadable.** Schedule Postgres backups in Coolify.
 
 The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage, `tini`, `/bin/sh /entrypoint.sh` copied with `--chmod=755`, LF line endings enforced by `.gitattributes`, and `curl` used for the health check.
@@ -107,23 +107,23 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `SMS_DRIVER` | no | `log` (default; prints to the worker log) or `termii`. |
 | `TERMII_API_KEY` / `TERMII_SENDER_ID` | with termii | SMS provider. The sender ID must be registered with Termii and NCC. |
 | `CENTRAL_DUTY_PHONE` | no | Phone of the central room tenant, used for pages. |
-| `SEED_DEMO` / `DEMO_PASSWORD` | no | Old map demo data (demo instance only). |
-| `DEMO_ACCOUNT_PASSWORD` | for `db:seed:demo` | The one password for every walkthrough demo account. Read only by `npm run db:seed:demo`; at least 10 characters. |
+| `SEED_DEMO` / `DEMO_PASSWORD` | for `db:seed:demo-map` | Old map-simulation data (sample instance only). `DEMO_PASSWORD` has no default; set it in Coolify or `.env`. |
+| `DEMO_ACCOUNT_PASSWORD` | for `db:seed:demo` | The one password for every walkthrough sample account. Read only by `npm run db:seed:demo`; at least 10 characters. Never commit a value. |
 | `DEMO_CANCEL_PIN` / `DEMO_DURESS_PIN` | no | 4–6 digit PINs for the demo drivers (different from each other). Unset = random, printed once by the seed. |
 | `REDIS_URL` | no | Compose default `redis://redis:6379`. Shared rate limits, live pub/sub (WebSocket fan-out across web and worker) and caching. Blank = in-process fallbacks (single container). |
 | `CISTECH_MANIFEST_READ` | no | `incident_only` (default) or `always`. Whether the super admin and central room can read manifests outside an active incident. Every read is audited either way. |
 | `PROXIMITY_ALERTS` / `PROXIMITY_RADIUS_KM` / `PROXIMITY_AHEAD_KM` | no | Default `true` / 5 (1–50) / 30 (0–200). Warn drivers of other live trips near a major incident, and trips behind on the same corridor. |
 | `AGENCY_AUTO_FEED` | no | Default `true`. Share high-severity incidents with matching agencies (Police/NSCDC for security, FRSC/NEMA for crashes) by state. Incident-scoped, 48 h. |
-| `NIN_PROVIDER` | no | `none` (default: NIN check returns "unavailable") or `mock` (testing only). No real provider is wired yet. |
+| `NIN_PROVIDER` | no | `none` (default: NIN check returns "unavailable"), `mock` (tests only), `prembly` or `dojah`. Prembly needs `PREMBLY_API_KEY` and `PREMBLY_APP_ID`. Dojah needs `DOJAH_API_KEY` and `DOJAH_APP_ID`. |
 | `MISSING_PASSENGER_MINUTES` | no | Default 30 (5–240). After arrival, passengers not scanned out raise one missing-passenger incident (only where scan-out is used). |
 | `PAYMENT_PROVIDER` | no | `mock` (default; payments complete on a local test page), `paystack` or `monnify`. |
 | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | with paystack | Secret key also signs webhooks (`x-paystack-signature`, HMAC-SHA512). Webhook URL: `https://<host>/api/payments/webhook/paystack`. |
 | `MONNIFY_API_KEY` / `MONNIFY_SECRET_KEY` / `MONNIFY_CONTRACT_CODE` / `MONNIFY_BASE_URL` | with monnify | Base URL defaults to `https://sandbox.monnify.com` (live: `https://api.monnify.com`). Webhook URL: `https://<host>/api/payments/webhook/monnify` (`monnify-signature`, HMAC-SHA512 with the secret key). |
 | `PLATFORM_FEE_BPS` / `BOOKING_HOLD_MINUTES` | no | Default 500 (5%, 0–2000) / 10 (3–60). Fee per fare; online seat-hold time. |
-| `USSD_ENABLED` | no | Default false. Turns on the USSD stub at `/api/ussd`. |
+| `USSD_ENABLED` / `USSD_CALLBACK_SECRET` | no | Default false. Turns on the USSD callback at `/api/ussd` (delayed public trip status). When the secret is set, the callback URL must include `?token=` (or send `X-USSD-Token`). |
 | `DISABLE_POSTGIS` | no | Set to `1` to force the TypeScript geometry path even when PostGIS is installed. |
 | `PUBLIC_DELAY_MINUTES` | no | Default 30. Public (signed-out) map and status delay. Staff see their own vehicles live. |
-| `DEMO_TIME_SCALE` | no | Default 5. Speed-up for demo trips added with the Demo button on the home map. |
+| `DEMO_TIME_SCALE` | no | Default 5. Speed-up for simulated trips added from Platform settings → Simulation. |
 | `SEED_ON_START` | no | Default true. The web server re-runs the idempotent base seed (platform tenant, super admin) at startup. |
 | `AI_PROVIDER` | no | `off` (default), `replicate` or `mock` (tests/demo only). Off = no AI UI and nothing sent. See `docs/ai.md`. |
 | `REPLICATE_API_TOKEN` | with replicate | Replicate API token (secret). Without it, AI stays off. |
@@ -139,7 +139,11 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `OVERDUE_PERCENT` | no | Default 150 (110–400). A departed trip that is not yet arrived raises an overdue incident after this percentage of the route's expected time. |
 | `REFERENCE_SEED_DIR` | no | Optional path to CSV files for `npm run db:seed:reference`. Defaults to `data/seed/` in the repo. |
 
-Every value above from `PUBLIC_DELAY_MINUTES` down can also be changed by the super admin on **Admin → Platform settings** without a redeploy. A saved value overrides the environment; clearing it goes back to the environment value. Blank, invalid or out-of-range values (for example `PUBLIC_DELAY_MINUTES=` or `0`) always fall back to the default, so a typo cannot make the public map live or switch retention off. The Termii API key stays in the environment only.
+Every value above from `PUBLIC_DELAY_MINUTES` down can also be changed by the super admin on **Admin → Platform settings** without a redeploy.
+
+For a live configuration check (Monnify, Paystack, Termii, NIN, tracker ingest) see [docs/live-test.md](docs/live-test.md) and run `npm run live:test`. Nigerian USSD aggregators that cover all four networks are summarised in [docs/ussd-nigeria.md](docs/ussd-nigeria.md).
+
+ A saved value overrides the environment; clearing it goes back to the environment value. Blank, invalid or out-of-range values (for example `PUBLIC_DELAY_MINUTES=` or `0`) always fall back to the default, so a typo cannot make the public map live or switch retention off. The Termii API key stays in the environment only.
 
 ## Admin foundations
 
@@ -354,8 +358,8 @@ environment variables (defaults in brackets): `PRIVATE_TRIPS` (true), `PRIVATE_T
 
 - **Tracker gateway.** There is no Teltonika/Queclink decoder in this repo yet. Run Traccar or flespi and forward to `/api/ingest/fix`.
 - **Native app.** A Flutter scaffold is in `/mobile` (driver, boarding agent and passenger modes; `flutter analyze` and its unit tests pass) but it has not been run on a device. Background GPS needs the platform settings listed in `mobile/README.md`.
-- **NIN (L3) verification.** Needs a licensed provider (for example Prembly/Dojah/VerifyMe) and a DPIA. The provider interface and a stub (`NIN_PROVIDER=none`/`mock`) exist; no real API is called.
-- **USSD** is a stub (trip status only). SMS panic for passengers without smartphones is not built.
+- **NIN (L3) verification.** `NIN_PROVIDER=prembly` or `dojah` will call those APIs when keys are set (untested without keys). `none` / `mock` remain. A DPIA is still required before real passenger NINs are checked.
+- **USSD** is trip status only (the same delayed, town-level view as `/status`). SMS panic for passengers without smartphones is not built. To get a code on all networks see [docs/ussd-nigeria.md](docs/ussd-nigeria.md).
 - **SMS delivery.** The Termii driver is written but untested without a key; `log` is the default. There is no voice call-out yet.
 - **Google view** is coded but untested without a key.
 - **Agency room.** Agencies acknowledge, dispatch units and use a comms thread per incident (web and `/app/agency`). There is no CAD/radio integration, and NTEM integration is deferred as decided.

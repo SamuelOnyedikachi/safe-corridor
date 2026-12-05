@@ -64,24 +64,9 @@ export function departureProblem(v: VerificationSettings, operatorMin: number | 
   return null;
 }
 
-/* ---------------- NIN provider (stub) ---------------- */
+/* ---------------- NIN provider ---------------- */
 
-export type NinResult = { status: "verified" | "mismatch" | "not_found" | "unavailable"; provider: string; detail?: string };
-export interface NinProvider { name: string; verify(nin: string, name: string): Promise<NinResult> }
-
-/** NIN_PROVIDER=none (default): no licensed provider is connected, so every check returns "unavailable" and boarding carries on. */
-const noneProvider: NinProvider = { name: "none", verify: async () => ({ status: "unavailable", provider: "none", detail: "No NIN provider is configured (NIN_PROVIDER=none)." }) };
-/** NIN_PROVIDER=mock: for demos only. NINs ending in 0 are "not_found", ending in 9 "mismatch", anything else "verified". */
-const mockProvider: NinProvider = {
-  name: "mock",
-  verify: async (nin) => ({ status: nin.endsWith("0") ? "not_found" : nin.endsWith("9") ? "mismatch" : "verified", provider: "mock" }),
-};
-export function ninProvider(env: Record<string, string | undefined> = process.env): NinProvider {
-  const p = (env.NIN_PROVIDER ?? "none").trim().toLowerCase();
-  if (p === "mock") return mockProvider;
-  // Real providers (VerifyMe, YouVerify, Prembly) plug in here with their API keys; until then they behave like "none".
-  return noneProvider;
-}
-export const ninProviderConfigured = (env: Record<string, string | undefined> = process.env) => ninProvider(env).name !== "none";
+export type { NinResult, NinProvider } from "./nin";
+export { ninProvider, ninProviderConfigured, ninProviderLive, ninProblems } from "./nin";
 
 export const cleanNin = (raw: unknown) => String(raw ?? "").replace(/\D/g, "");

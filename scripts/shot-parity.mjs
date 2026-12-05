@@ -19,7 +19,9 @@ if (fs.existsSync(".env")) {
 
 const BASE = process.env.BASE ?? "http://localhost:3456";
 const OUT = process.env.OUT ?? "/workspace/safecorridor-shots";
-const PW = process.env.DEMO_PASSWORD ?? "Demo-Pass-2026";
+const PW = process.env.DEMO_ACCOUNT_PASSWORD || process.env.DEMO_PASSWORD;
+if (!PW) { console.error("Set DEMO_ACCOUNT_PASSWORD (or DEMO_PASSWORD for map-simulation accounts). Passwords are not stored in the repo."); process.exit(2); }
+
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
@@ -35,7 +37,7 @@ async function session(user, viewport = { width: 1440, height: 900 }) {
   if (user) {
     await page.goto(BASE + "/login");
     await page.fill("#u", user);
-    await page.fill("#p", user === "oluebube" ? (process.env.SUPER_ADMIN_PASSWORD ?? "ChangeMe-Local-123") : PW);
+    await page.fill("#p", user === "oluebube" ? (process.env.SUPER_ADMIN_PASSWORD || (() => { throw new Error("Set SUPER_ADMIN_PASSWORD"); })()) : PW);
     await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20000 }), page.click("button[type=submit], form button")]);
   }
   return { ctx, page };

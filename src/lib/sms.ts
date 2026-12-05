@@ -19,6 +19,8 @@ async function deliver(channel: string, to: string, body: string): Promise<{ ok:
   const s = await getSettings();
   const driver = s.smsDriver;
   if (driver === "termii") {
+    if (!(process.env.TERMII_API_KEY ?? "").trim()) return { ok: false, provider: "termii", error: "TERMII_API_KEY is not set" };
+    if (!s.smsSenderId) return { ok: false, provider: "termii", error: "SMS sender ID is not set" };
     const res = await fetch((process.env.TERMII_BASE_URL ?? "https://v3.api.termii.com") + "/api/sms/send", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -29,7 +31,7 @@ async function deliver(channel: string, to: string, body: string): Promise<{ ok:
     }).catch((e: Error) => ({ ok: false, status: 0, text: async () => e.message }) as unknown as Response);
     return res.ok ? { ok: true, provider: "termii" } : { ok: false, provider: "termii", error: `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}` };
   }
-  console.log(`[sms:${channel}] to=${to.slice(0, 6)}••• body=${body}`);
+  console.log(`[sms:${channel}] to=${to.slice(0, 6)}••• chars=${body.length} purpose-log`);
   return { ok: true, provider: "log" };
 }
 

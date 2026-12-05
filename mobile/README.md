@@ -28,7 +28,7 @@ All calls send `Authorization: Bearer <token>`. The token is an ordinary 12-hour
 cd mobile
 flutter create . --platforms=android,ios --project-name safecorridor_mobile   # generates android/ and ios/ once
 flutter pub get
-flutter run --dart-define=SC_BASE_URL=https://sc.beuden.com.ng
+flutter run --dart-define=SC_BASE_URL=https://sc.collab.name.ng
 ```
 
 Platform settings to add after `flutter create`:

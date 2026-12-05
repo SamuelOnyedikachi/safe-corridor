@@ -53,6 +53,8 @@ async function tick() {
 }
 
 async function main() {
+  const { logReadiness } = await import("../lib/ready");
+  logReadiness("worker");
   console.log(`[worker] started, tick ${TICK_MS} ms, sms driver ${process.env.SMS_DRIVER ?? "log"}, redis ${redisConfigured() ? "on" : "off"}, postgis ${await hasPostgis() ? "on" : "off"}, timescaledb ${await hasTimescale() ? "on" : "off"}, payments ${process.env.PAYMENT_PROVIDER ?? "mock"}`);
   while (!stopping) {
     try { await tick(); } catch (e) { console.error("[worker] tick failed", e); }

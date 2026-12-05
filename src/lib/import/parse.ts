@@ -93,22 +93,53 @@ export function parseCsv(text: string): { headers: string[]; rows: Record<string
   return { headers, rows };
 }
 
+
+/** Cell display text for ExcelJS (handles rich text, formulas, dates and hyperlinks). */
+function cellText(value: unknown): string {
+  if (value == null) return "";
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10);
+  if (typeof value !== "object") return String(value);
+  const v = value as { text?: unknown; result?: unknown; richText?: { text?: string }[]; hyperlink?: string };
+  if (Array.isArray(v.richText)) return v.richText.map((p) => p.text ?? "").join("");
+  if (v.result != null) return cellText(v.result);
+  if (v.text != null) return String(v.text);
+  if (v.hyperlink) return v.hyperlink;
+  return "";
+}
+
+async function parseXlsx(buf: Buffer | Uint8Array): Promise<{ headers: string[]; rows: Record<string, string>[] }> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  // exceljs typings ship a Buffer that does not match @types/node 24.
+  await wb.xlsx.load(Buffer.from(buf) as never);
+  const sheet = wb.worksheets[0];
+  if (!sheet) return { headers: [], rows: [] };
+  const raw: string[][] = [];
+  sheet.eachRow({ includeEmpty: false }, (row) => {
+    const vals: string[] = [];
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      while (vals.length < col - 1) vals.push("");
+      vals.push(cellText(cell.value));
+    });
+    raw.push(vals);
+  });
+  if (!raw.length) return { headers: [], rows: [] };
+  const headers = (raw[0] ?? []).map((h) => canonicalHeader(String(h)));
+  const rows = raw.slice(1).filter((r) => r.some((c) => String(c ?? "").trim())).map((cols) => {
+    const rec: Record<string, string> = {};
+    headers.forEach((h, idx) => { if (h) rec[h] = String(cols[idx] ?? "").trim(); });
+    return rec;
+  });
+  return { headers, rows };
+}
+
 export async function parseTabular(buf: Buffer | Uint8Array, filename: string): Promise<{ headers: string[]; rows: Record<string, string>[] }> {
   const name = filename.toLowerCase();
-  if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-    const XLSX = await import("xlsx");
-    const wb = XLSX.read(buf, { type: "buffer", cellDates: true });
-    const sheet = wb.Sheets[wb.SheetNames[0]!];
-    if (!sheet) return { headers: [], rows: [] };
-    const raw = XLSX.utils.sheet_to_json<(string | number | Date | null)[]>(sheet, { header: 1, defval: "", raw: false }) as (string | number)[][];
-    if (!raw.length) return { headers: [], rows: [] };
-    const headers = (raw[0] ?? []).map((h) => canonicalHeader(String(h)));
-    const rows = raw.slice(1).filter((r) => r.some((c) => String(c ?? "").trim())).map((cols) => {
-      const rec: Record<string, string> = {};
-      headers.forEach((h, idx) => { if (h) rec[h] = String(cols[idx] ?? "").trim(); });
-      return rec;
-    });
-    return { headers, rows };
+  if (name.endsWith(".xls") && !name.endsWith(".xlsx")) {
+    throw new Error("Old .xls files are not supported. Save the sheet as .xlsx or CSV and upload again.");
+  }
+  if (name.endsWith(".xlsx")) {
+    return parseXlsx(buf);
   }
   const text = Buffer.from(buf).toString("utf8");
   return parseCsv(text);

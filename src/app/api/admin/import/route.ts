@@ -37,7 +37,12 @@ export async function POST(req: Request) {
   const tenantIds = isSuper(v) ? null : kind === "passengers" ? clerkTenants(v) : isCentral(v) ? null : tenantIdsWith(v, ["owner_admin"]);
   if (tenantId && tenantIds && !tenantIds.includes(tenantId)) return NextResponse.json({ error: "Not allowed for that operator." }, { status: 403 });
   const buf = Buffer.from(await file.arrayBuffer());
-  const { rows } = await parseTabular(buf, file.name);
+  let rows: Record<string, string>[] = [];
+  try {
+    ({ rows } = await parseTabular(buf, file.name));
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Could not read that file." }, { status: 400 });
+  }
   if (!rows.length) return NextResponse.json({ error: "No data rows in that file." }, { status: 400 });
   const result = await runImport(kind, rows, {
     actorUserId: v.user.id, tenantIds, defaultTenantId: tenantId, dryRun,

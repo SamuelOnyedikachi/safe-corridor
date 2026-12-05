@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: safecorridor
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: safecorridor_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U safecorridor -d safecorridor_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://safecorridor:ci-test-only@localhost:5432/safecorridor_test
+      DATA_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      INGEST_SHARED_SECRET: ci-ingest-secret-1
+      APP_URL: http://localhost:3000
+      PAYMENT_PROVIDER: mock
+      SMS_DRIVER: log
+      NIN_PROVIDER: none
+      AI_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high

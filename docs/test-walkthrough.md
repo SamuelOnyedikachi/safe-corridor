@@ -62,12 +62,12 @@ The role apps are installable PWAs and are not linked from the homepage: open th
 
 | App | Link |
 |---|---|
-| Driver | `https://sc.beuden.com.ng/app/driver` |
-| Boarding agent | `https://sc.beuden.com.ng/app/agent` |
-| Passenger | `https://sc.beuden.com.ng/app/passenger` |
-| Agency | `https://sc.beuden.com.ng/app/agency` |
-| Destination park | `https://sc.beuden.com.ng/app/park` |
-| Ambulance | `https://sc.beuden.com.ng/app/ambulance` |
+| Driver | `https://sc.collab.name.ng/app/driver` |
+| Boarding agent | `https://sc.collab.name.ng/app/agent` |
+| Passenger | `https://sc.collab.name.ng/app/passenger` |
+| Agency | `https://sc.collab.name.ng/app/agency` |
+| Destination park | `https://sc.collab.name.ng/app/park` |
+| Ambulance | `https://sc.collab.name.ng/app/ambulance` |
 
 Tip: use separate browsers or private windows for each account, so several people can be signed in at once.
 

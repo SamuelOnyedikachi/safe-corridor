@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     environment: &env
       DATABASE_URL: ${DATABASE_URL:-postgres://safecorridor:${POSTGRES_PASSWORD:-change-me}@postgres:5432/safecorridor}
-      APP_URL: ${APP_URL:-https://sc.beuden.com.ng}
+      APP_URL: ${APP_URL:-https://sc.collab.name.ng}
       SUPER_ADMIN_USERNAME: ${SUPER_ADMIN_USERNAME:-oluebube}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:?set SUPER_ADMIN_PASSWORD}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY (64 hex chars)}
@@ -21,6 +21,7 @@ services:
       GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
       SMS_DRIVER: ${SMS_DRIVER:-log}
       TERMII_API_KEY: ${TERMII_API_KEY:-}
+      TERMII_BASE_URL: ${TERMII_BASE_URL:-}
       TERMII_SENDER_ID: ${TERMII_SENDER_ID:-}
       SEED_DEMO: ${SEED_DEMO:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
@@ -47,18 +48,26 @@ services:
       PROXIMITY_AHEAD_KM: ${PROXIMITY_AHEAD_KM:-30}
       AGENCY_AUTO_FEED: ${AGENCY_AUTO_FEED:-true}
       NIN_PROVIDER: ${NIN_PROVIDER:-none}
+      PREMBLY_API_KEY: ${PREMBLY_API_KEY:-}
+      PREMBLY_APP_ID: ${PREMBLY_APP_ID:-}
+      PREMBLY_BASE_URL: ${PREMBLY_BASE_URL:-}
+      DOJAH_API_KEY: ${DOJAH_API_KEY:-}
+      DOJAH_APP_ID: ${DOJAH_APP_ID:-}
+      DOJAH_BASE_URL: ${DOJAH_BASE_URL:-}
       MISSING_PASSENGER_MINUTES: ${MISSING_PASSENGER_MINUTES:-30}
       # Payments: mock (default, nothing leaves the server) | paystack | monnify
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
       PLATFORM_FEE_BPS: ${PLATFORM_FEE_BPS:-500}
       BOOKING_HOLD_MINUTES: ${BOOKING_HOLD_MINUTES:-10}
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_BASE_URL: ${PAYSTACK_BASE_URL:-}
       PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
       MONNIFY_API_KEY: ${MONNIFY_API_KEY:-}
       MONNIFY_SECRET_KEY: ${MONNIFY_SECRET_KEY:-}
       MONNIFY_CONTRACT_CODE: ${MONNIFY_CONTRACT_CODE:-}
       MONNIFY_BASE_URL: ${MONNIFY_BASE_URL:-https://sandbox.monnify.com}
       USSD_ENABLED: ${USSD_ENABLED:-false}
+      USSD_CALLBACK_SECRET: ${USSD_CALLBACK_SECRET:-}
       # Demo accounts (npm run db:seed:demo). Only read by that script; never stored in the repo.
       DEMO_ACCOUNT_PASSWORD: ${DEMO_ACCOUNT_PASSWORD:-}
       DEMO_CANCEL_PIN: ${DEMO_CANCEL_PIN:-}
