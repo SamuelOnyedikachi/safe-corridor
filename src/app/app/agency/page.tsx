@@ -14,6 +14,7 @@ import { publishedBriefs } from "@/lib/ai/brief";
 import type { Trigger } from "@/lib/rules";
 import { nearestTown } from "@/lib/towns";
 import { AppShell, appMetadata, Badge, Empty, ProfileCard, SettingsList, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import { NavIcon } from "@/components/nav/Icon";
 import { AgencyAck } from "./AgencyAck";
 import { appSignOut } from "../actions";
@@ -34,11 +35,11 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   const paging = await pagingFor(v, sp);
   if (tab === "me") {
     return (
-      <AppShell slug="agency" tab="me" title="Me">
+      <AppChrome slug="agency" tab="me" title="Me">
         <ProfileCard slug="agency" name={v.user.displayName} detail={v.memberships.filter((m) => m.role === "agency_officer").map((m) => m.tenantName).join(", ")} />
         <SettingsList><ThemeToggle variant="row" /></SettingsList>
         <form action={appSignOut.bind(null, "agency")}><SignOutButton /></form>
-      </AppShell>
+      </AppChrome>
     );
   }
 
@@ -46,7 +47,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
     const list = await agencyManifestList(v);
     const pagingM = await pagingFor(v, sp);
     return (
-      <AppShell slug="agency" tab="manifests" title="Manifests">
+      <AppChrome slug="agency" tab="manifests" title="Manifests">
         <p className="text-sm text-snow/60">{list.frsc ? "FRSC receives every departed trip’s manifest automatically." : "Open a granted or approved manifest, or request access to another trip."}</p>
         {list.rows.length === 0 && <Empty icon="ClipboardList" title="No departed trips">Nothing to show yet.</Empty>}
         {pageSlice(list.rows, pagingM).map((r) => (
@@ -66,14 +67,14 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
           </section>
         ))}
         <Pagination total={list.rows.length} page={pagingM.page} size={pagingM.size} />
-      </AppShell>
+      </AppChrome>
     );
   }
   const rows = await agencyIncidents(v);
   const active = rows.filter((r) => ["open", "acknowledged", "confirmed"].includes(r.i.status));
   const briefs = await publishedBriefs(rows.map((r) => r.i.id)).catch(() => new Map<string, string>());
   return (
-    <AppShell slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
+    <AppChrome slug="agency" tab="alerts" title="Shared incidents" badge={{ alerts: active.filter((r) => !r.g.ackAt).length }}>
       <AutoRefresh seconds={15} />
       {rows.length === 0 && <Empty icon="ShieldCheck" title="All clear">Nothing is shared with your agency right now.</Empty>}
       {pageSlice(rows, paging).map(({ g, i, plate, operator }) => {
@@ -99,6 +100,6 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
         );
       })}
       <Pagination total={rows.length} page={paging.page} size={paging.size} />
-    </AppShell>
+    </AppChrome>
   );
 }

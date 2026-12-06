@@ -12,6 +12,7 @@ import { tenantIdsWith, isClerkFor } from "@/lib/permissions";
 import { boardingView } from "@/lib/boardingView";
 import { takenSeats } from "@/lib/bookings";
 import { AppShell, appMetadata, Badge, Card, Empty, ProfileCard, RouteLine, RowLink, SettingsList, SettingsRow, SignOutButton, ThemeToggle, tripTone } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import { Scanner } from "@/components/app/Scanner";
 import { AddPassenger, PaxList, TripControls } from "@/app/park/trips/[id]/Boarding";
 import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
@@ -31,18 +32,18 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
   const paging = await pagingFor(v, sp);
   const tab = sp.tab ?? "trips";
   if (tab === "scan") {
-    return <AppShell slug="agent" tab="scan" title="Scan to board"><Card icon="ScanLine" title="Scan a ticket" hint="QR code or ticket link"><Scanner action={scanBoard} label="Scan ticket" /></Card></AppShell>;
+    return <AppChrome slug="agent" tab="scan" title="Scan to board"><Card icon="ScanLine" title="Scan a ticket" hint="QR code or ticket link"><Scanner action={scanBoard} label="Scan ticket" /></Card></AppChrome>;
   }
   if (tab === "me") {
     return (
-      <AppShell slug="agent" tab="me" title="Me">
+      <AppChrome slug="agent" tab="me" title="Me">
         <ProfileCard slug="agent" name={v.user.displayName} detail={v.memberships.map((m) => m.tenantName).filter((x, i, a) => a.indexOf(x) === i).join(", ")} />
         <SettingsList>
           <SettingsRow icon="BusFront" title="Open the full park desk" detail="Schedules, manifests and departures" href="/park" />
           <ThemeToggle variant="row" />
         </SettingsList>
         <form action={appSignOut.bind(null, "agent")}><SignOutButton /></form>
-      </AppShell>
+      </AppChrome>
     );
   }
   if (sp.trip && /^[0-9a-f-]{36}$/.test(sp.trip)) {
@@ -51,7 +52,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
     const taken = await takenSeats(sp.trip);
     const ai = await aiFlags("ticketSnap", "idSnap");
     return (
-      <AppShell slug="agent" tab="trips" title={`${b.t.code} · ${b.r.origin} → ${b.r.destination}`} back={{ href: "/app/agent", label: "Back to trips" }}>
+      <AppChrome slug="agent" tab="trips" title={`${b.t.code} · ${b.r.origin} → ${b.r.destination}`} back={{ href: "/app/agent", label: "Back to trips" }}>
         <section className="card p-4" data-testid="agent-trip-head">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[.08em] text-snow/45">{b.veh.plate}</p><p className="mt-0.5 text-xl font-semibold tabular leading-tight">{b.t.code}</p><RouteLine className="mt-0.5 text-sm text-snow/70" from={b.r.origin} to={b.r.destination} /></div>
@@ -67,7 +68,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
         </section>
         {b.open && <Card icon="UserPlus" title="Add passenger"><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></Card>}
         <Card icon="Users" title="Passengers" hint={`${b.pax.length} on the manifest`} ><PaxList tripId={b.t.id} rows={b.rows} open={b.open} modes={b.modes} /></Card>
-      </AppShell>
+      </AppChrome>
     );
   }
   const tenants = v.isSuperAdmin ? null : tenantIdsWith(v, ["park_clerk", "owner_admin"]);
@@ -76,7 +77,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
     .where(and(inArray(schema.trips.status, ["scheduled", "boarding", "departed"]), gt(schema.trips.scheduledAt, new Date(Date.now() - 18 * 3_600_000)), tenants ? inArray(schema.trips.tenantId, tenants.length ? tenants : ["00000000-0000-0000-0000-000000000000"]) : undefined))
     .orderBy(asc(schema.trips.scheduledAt)).limit(300);
   return (
-    <AppShell slug="agent" tab="trips" title="Today's trips">
+    <AppChrome slug="agent" tab="trips" title="Today's trips">
       {trips.length === 0 && <Empty icon="ClipboardList" title="No trips boarding">Trips scheduled for today appear here.</Empty>}
       {pageSlice(trips, paging).map(({ t, r, plate, seats, n }) => {
         const st = tripTone(t.status);
@@ -91,6 +92,6 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
         );
       })}
       <Pagination total={trips.length} page={paging.page} size={paging.size} />
-    </AppShell>
+    </AppChrome>
   );
 }

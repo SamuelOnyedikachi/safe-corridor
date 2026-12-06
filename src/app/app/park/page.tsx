@@ -10,6 +10,7 @@ import { WrongRole } from "@/components/app/WrongRole";
 import { gateApp } from "@/lib/appGate";
 import { tenantIdsWith } from "@/lib/permissions";
 import { AppShell, appMetadata, Badge, Card, Empty, ProfileCard, RouteLine, SettingsList, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import { NavIcon } from "@/components/nav/Icon";
 import { Scanner } from "@/components/app/Scanner";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -28,14 +29,14 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const tab = sp.tab ?? "arrivals";
   const paging = await pagingFor(v, sp);
-  if (tab === "scan") return <AppShell slug="park" tab="scan" title="Scan out"><Card icon="ScanLine" title="Scan passengers out" hint="QR code or ticket link"><Scanner action={scanOut} label="Scan out" /></Card></AppShell>;
+  if (tab === "scan") return <AppChrome slug="park" tab="scan" title="Scan out"><Card icon="ScanLine" title="Scan passengers out" hint="QR code or ticket link"><Scanner action={scanOut} label="Scan out" /></Card></AppChrome>;
   if (tab === "me") {
     return (
-      <AppShell slug="park" tab="me" title="Me">
+      <AppChrome slug="park" tab="me" title="Me">
         <ProfileCard slug="park" name={v.user.displayName} detail={v.memberships.map((m) => m.tenantName).filter((x, i, a) => a.indexOf(x) === i).join(", ")} />
         <SettingsList><ThemeToggle variant="row" /></SettingsList>
         <form action={appSignOut.bind(null, "park")}><SignOutButton /></form>
-      </AppShell>
+      </AppChrome>
     );
   }
   const authorities = tenantIdsWith(v, ["park_manager"]);
@@ -51,7 +52,7 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
     .where(and(inArray(schema.trips.status, ["departed", "arrived"]), gt(schema.trips.scheduledAt, new Date(Date.now() - 36 * 3_600_000)), scope)).orderBy(desc(schema.trips.scheduledAt)).limit(300);
   return (
-    <AppShell slug="park" tab="arrivals" title="Arrivals">
+    <AppChrome slug="park" tab="arrivals" title="Arrivals">
       <AutoRefresh seconds={20} />
       {trips.length === 0 && <Empty icon="BusFront" title="No vehicles on the way">Vehicles heading to your park appear here as they depart.</Empty>}
       {pageSlice(trips, paging).map(({ t, r, plate, op, n, out }) => {
@@ -74,6 +75,6 @@ export default async function ParkApp({ searchParams }: { searchParams: Promise<
         );
       })}
       <Pagination total={trips.length} page={paging.page} size={paging.size} />
-    </AppShell>
+    </AppChrome>
   );
 }

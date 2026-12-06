@@ -29,7 +29,7 @@ describe("role apps polish", () => {
   });
 
   it("app screens use the shared shell and no screen text says demo", () => {
-    for (const slug of ["driver", "passenger", "agent", "park", "agency", "ambulance"]) expect(read(`src/app/app/${slug}/page.tsx`)).toContain("<AppShell");
+    for (const slug of ["driver", "passenger", "agent", "park", "agency", "ambulance"]) expect(read(`src/app/app/${slug}/page.tsx`)).toContain("<AppChrome");
     const files = tsx.filter((f) => /src\/(app\/(app|login|share|status|book|ticket|driver|my-travels)|components\/app)\//.test(f));
     const hits: string[] = [];
     for (const f of files) read(f).split("\n").forEach((l, i) => { for (const m of l.matchAll(/>([^<>{}]*)</g)) if (/\bdemo\b/i.test(m[1])) hits.push(`${f}:${i + 1}`); for (const m of l.matchAll(/"([^"]*)"/g)) if (/\bdemo\b/i.test(m[1]) && /\s/.test(m[1])) hits.push(`${f}:${i + 1}`); });

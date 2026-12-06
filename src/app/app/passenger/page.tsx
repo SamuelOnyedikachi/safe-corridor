@@ -13,6 +13,7 @@ import { getPassengerSession } from "@/lib/directory";
 import { bookableTrips } from "@/lib/bookings";
 import { formatNaira } from "@/lib/money";
 import { AppShell, appMetadata, Badge, Card, EmergencyLine, Empty, ProfileCard, RouteLine, SettingsList, SettingsRow, SignOutButton, ThemeToggle, tripTone } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import { NavIcon } from "@/components/nav/Icon";
 import { Sos } from "@/app/ticket/[id]/Sos";
 import { PaxLogout } from "@/app/my-travels/TravelForm";
@@ -50,7 +51,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
   if (tab === "book") {
     const trips = (await bookableTrips(200)).filter((t) => t.fareKobo && t.free > 0);
     return (
-      <AppShell extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
+      <AppChrome extraTabs={helpTabs} slug="passenger" tab="book" title="Book a seat">
         {trips.length === 0 && <Empty icon="CalendarPlus" title="Nothing to book yet">No departures are open for booking. Check again later.</Empty>}
         {pageSlice(trips, paging).map((t) => (
           <Link key={t.id} href={`/book/${t.id}`} className="card sc-lift group block p-4" data-testid="pax-book-trip">
@@ -61,20 +62,20 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
           </Link>
         ))}
         <Pagination total={trips.length} page={paging.page} size={paging.size} />
-      </AppShell>
+      </AppChrome>
     );
   }
   if (tab === "drive" && priv) {
     return (
-      <AppShell extraTabs={helpTabs} slug="passenger" tab="drive" title="Private trip">
+      <AppChrome extraTabs={helpTabs} slug="passenger" tab="drive" title="Private trip">
         {phoneHash ? <PrivateTab phoneHash={phoneHash} paging={await pagingFor(v, sp, "private")} /> : <Empty icon="CarFront" title="Add your phone number">Add a phone number to your account to travel privately.</Empty>}
-      </AppShell>
+      </AppChrome>
     );
   }
   if (tab === "sos") {
     const mine = priv && phoneHash ? await activePrivateTrip(phoneHash) : null;
     return (
-      <AppShell extraTabs={helpTabs} slug="passenger" tab="sos" title="Emergency">
+      <AppChrome extraTabs={helpTabs} slug="passenger" tab="sos" title="Emergency">
         {mine && <Card icon="CarFront" title="Your car" hint={`${mine.p.originLabel} → ${mine.p.destLabel}`}><PrivateLive tripId={mine.t.id} code={mine.t.code} dueCheckin={false} shared={!!mine.p.shareTokenHash} hasNok={false} /></Card>}
         {live.length === 0 && mine ? null : live.length === 0 ? <Empty icon="Siren" title="SOS opens when your trip departs">SOS appears on your ticket once the bus leaves. Emergency now? Call 112.</Empty> : live.map(({ p, t, r }) => (
           <Card key={p.id} icon="Ticket" title={t.code} hint={`Seat ${p.seatNo}`} right={<Badge tone="ok" dot>On the road</Badge>}>
@@ -83,33 +84,33 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
           </Card>
         ))}
         <EmergencyLine />
-      </AppShell>
+      </AppChrome>
     );
   }
   if (tab === "help" && helpTabs.length) {
     return (
-      <AppShell extraTabs={helpTabs} slug="passenger" tab="help" title="Help">
+      <AppChrome extraTabs={helpTabs} slug="passenger" tab="help" title="Help">
         {ai.assistant ? <Card icon="Sparkles" title="Assistant"><Assistant voice={ai.voice} /></Card> : (
           <Card icon="Flag" title="Report a problem"><ReportProblem voice={ai.voice} /></Card>
         )}
         <EmergencyLine extra=". For danger on a trip under way use the SOS tab." />
-      </AppShell>
+      </AppChrome>
     );
   }
   if (tab === "me") {
     return (
-      <AppShell extraTabs={helpTabs} slug="passenger" tab="me" title="Me">
+      <AppChrome extraTabs={helpTabs} slug="passenger" tab="me" title="Me">
         <ProfileCard slug="passenger" name={v?.user.displayName ?? "Passenger"} detail={v ? v.user.email ?? v.user.username : "Signed in with a phone code"} />
         <SettingsList>
           <SettingsRow icon="Plus" title="Add a journey" detail="One a park did not register" href="/my-travels" />
           <ThemeToggle variant="row" />
         </SettingsList>
         {v ? <form action={appSignOut.bind(null, "passenger")}><SignOutButton /></form> : <PaxLogout full />}
-      </AppShell>
+      </AppChrome>
     );
   }
   return (
-    <AppShell extraTabs={helpTabs} slug="passenger" tab="tickets" title="My tickets" badge={{ sos: live.length }}>
+    <AppChrome extraTabs={helpTabs} slug="passenger" tab="tickets" title="My tickets" badge={{ sos: live.length }}>
       {!phoneHash && <Empty icon="Ticket" title="Add your phone number">Tickets are found by the phone number on your booking.</Empty>}
       {ai.ticketSnap && (
         <Link href="/my-travels" className="card sc-lift flex items-center gap-3 p-3.5" data-ai="snap-link">
@@ -136,6 +137,6 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
         );
       })}
       <Pagination total={tickets.length} page={paging.page} size={paging.size} />
-    </AppShell>
+    </AppChrome>
   );
 }

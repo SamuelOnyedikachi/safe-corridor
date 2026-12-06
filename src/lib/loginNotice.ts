@@ -1,3 +1,4 @@
+import "server-only";
 import { cookies } from "next/headers";
 
 export const NOTICE_COOKIE = "sc_notice";

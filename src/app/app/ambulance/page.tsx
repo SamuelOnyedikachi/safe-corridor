@@ -10,6 +10,7 @@ import { crewJobs, OPEN_DISPATCH, STATUS_LABEL } from "@/lib/ambulance";
 import { TRIGGER_LABEL } from "@/lib/incidents";
 import type { Trigger } from "@/lib/rules";
 import { AppShell, appMetadata, Badge, Banner, Card, Empty, ProfileCard, SettingsList, SettingsRow, SignOutButton, ThemeToggle, type Tone } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import { NavIcon } from "@/components/nav/Icon";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { appSignOut } from "../actions";
@@ -33,7 +34,7 @@ export default async function AmbulanceApp({ searchParams }: { searchParams: Pro
   const { provider, jobs } = await crewJobs(v);
   if (tab === "me") {
     return (
-      <AppShell slug="ambulance" tab="me" title="Me">
+      <AppChrome slug="ambulance" tab="me" title="Me">
         <ProfileCard slug="ambulance" name={v.user.displayName} detail={provider?.orgName ?? "No ambulance service linked"} />
         {provider && <section className="card p-4"><AvailableSwitch available={provider.available} /></section>}
         <SettingsList>
@@ -41,14 +42,14 @@ export default async function AmbulanceApp({ searchParams }: { searchParams: Pro
           <ThemeToggle variant="row" />
         </SettingsList>
         <form action={appSignOut.bind(null, "ambulance")}><SignOutButton /></form>
-      </AppShell>
+      </AppChrome>
     );
   }
   const open = jobs.filter((j) => OPEN_DISPATCH.includes(j.status));
   const past = jobs.filter((j) => !OPEN_DISPATCH.includes(j.status));
   const earlierPaging = await pagingFor(v, sp, "earlier");
   return (
-    <AppShell slug="ambulance" tab="jobs" title="Requests" badge={{ jobs: open.filter((j) => j.status === "requested").length }}>
+    <AppChrome slug="ambulance" tab="jobs" title="Requests" badge={{ jobs: open.filter((j) => j.status === "requested").length }}>
       <AutoRefresh seconds={15} />
       {!provider && <Empty icon="Ambulance" title="No service linked">This account is not linked to a verified ambulance service.</Empty>}
       {provider && !provider.available && <Banner tone="warn" icon="Radio" title="You are marked not available" action={<a href="/app/ambulance?tab=me" className="btn btn-sm btn-soft">Change in Me</a>} />}
@@ -80,6 +81,6 @@ export default async function AmbulanceApp({ searchParams }: { searchParams: Pro
           <Pagination name="earlier" total={past.length} page={earlierPaging.page} size={earlierPaging.size} className="mt-2" />
         </Card>
       )}
-    </AppShell>
+    </AppChrome>
   );
 }

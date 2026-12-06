@@ -1,3 +1,4 @@
+import "server-only";
 import Link from "next/link";
 import { listSwitcherAccounts, MAX_DEVICE_ACCOUNTS } from "@/lib/deviceSession";
 import { peekLoginNotice } from "@/lib/loginNotice";

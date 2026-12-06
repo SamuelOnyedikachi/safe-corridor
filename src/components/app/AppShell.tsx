@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { APPS, type AppSlug } from "@/lib/apps";
 import { NavIcon, type IconTint } from "@/components/nav/Icon";
 import { OfflineBanner, ThemeToggle } from "./AppClient";
-import { AccountMenu, AccountSwitchPanel, LoginNotice } from "@/components/AccountMenu";
 
 export function appMetadata(slug: AppSlug, title?: string): Metadata {
   const a = APPS[slug];
@@ -26,9 +25,11 @@ const TAB_ICON: Record<string, string> = {
  * Mobile app frame: a sticky glass top bar (app tile, app name, page title, day/night switch), the page, and a bottom tab
  * bar. Phone first; on a tablet the column widens. Registers the app's own service worker (scope /app/<slug>).
  */
-export function AppShell({ slug, tab, title, children, badge, extraTabs = [], back, right }: {
+export function AppShell({ slug, tab, title, children, badge, extraTabs = [], back, right, notice, accountMenu, afterOffline }: {
   slug: AppSlug; tab: string; title?: string; children: ReactNode; badge?: Partial<Record<string, number>>; extraTabs?: readonly (readonly [string, string])[];
   /** A back link shown before the title (detail pages). */ back?: { href: string; label: string }; right?: ReactNode;
+  /** Server-only slots: pass these from a server wrapper, never import server modules here (this file is also imported by client components). */
+  notice?: ReactNode; accountMenu?: ReactNode; afterOffline?: ReactNode;
 }) {
   const base = APPS[slug];
   // Optional tabs (e.g. the AI "Help" tab) go before "Me", and only when the page turns them on.
@@ -50,14 +51,14 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [], ba
             <h1 className="truncate text-[15px] font-semibold">{title ?? base.name}</h1>
           </div>
           {right}
-          <AccountMenu variant="app" addNext={`/app/${slug}`} />
+          {accountMenu}
           <ThemeToggle />
         </div>
       </header>
       <main className="flex-1 space-y-3 px-4 pb-28 pt-4">
-        <LoginNotice />
+        {notice}
         <OfflineBanner />
-        {tab === "me" && <AccountSwitchPanel addNext={`/app/${slug}`} />}
+        {afterOffline}
         {children}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md md:max-w-2xl" aria-label="App">

@@ -10,6 +10,7 @@ import { driverContext } from "@/lib/driver";
 import { mapClientConfig } from "@/lib/map/config";
 import { inboxFor, pendingAlerts } from "@/lib/messages";
 import { AppShell, appMetadata, Card, ProfileCard, SettingsList, SettingsRow, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
+import { AppChrome } from "@/components/app/AppChrome";
 import DriverApp from "@/app/driver/DriverApp";
 import { DriverInbox } from "./DriverInbox";
 import { appSignOut } from "../actions";
@@ -32,15 +33,15 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   if (tab === "messages") {
     const rows = await inboxFor(v.user.id, 40);
     return (
-      <AppShell slug="driver" tab="messages" title="Messages" badge={{ messages: alerts.length }}>
+      <AppChrome slug="driver" tab="messages" title="Messages" badge={{ messages: alerts.length }}>
         <DriverInbox initial={rows.map(({ m, fromName }) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), from: m.scope === "proximity" || m.scope === "zone" ? "Safe Corridor alert" : fromName ?? "Control room", mine: m.fromUserId === v.user.id, ackRequired: m.ackRequired, ackedAt: m.ackedAt?.toISOString() ?? null }))} />
-      </AppShell>
+      </AppChrome>
     );
   }
   if (tab === "me") {
     const [d] = await db.select().from(schema.drivers).where(eq(schema.drivers.userId, v.user.id));
     return (
-      <AppShell slug="driver" tab="me" title="Me" badge={{ messages: alerts.length }}>
+      <AppChrome slug="driver" tab="me" title="Me" badge={{ messages: alerts.length }}>
         <ProfileCard slug="driver" name={v.user.displayName} detail={v.memberships.filter((m) => m.role === "driver").map((m) => m.tenantName).join(", ")} />
         <SettingsList>
           <SettingsRow icon="BadgeCheck" title={`Licence ${d?.licenseNo ?? "—"}`} detail={d?.licenseExpires ? `Expires ${d.licenseExpires}` : "No expiry date on file"} />
@@ -49,7 +50,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
           <ThemeToggle variant="row" />
         </SettingsList>
         <form action={appSignOut.bind(null, "driver")}><SignOutButton /></form>
-      </AppShell>
+      </AppChrome>
     );
   }
   const ctx = await driverContext();
@@ -62,7 +63,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
     trip = { id: ctx.trip.id, code: ctx.trip.code, status: ctx.trip.status, origin: r.r.origin, destination: r.r.destination, plate: r.plate, path: r.r.path as LngLat[] };
   }
   return (
-    <AppShell slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
+    <AppChrome slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
       <DriverApp trip={trip} config={mapClientConfig({ staff: false })} />
       {trip && (
         <>
@@ -81,6 +82,6 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
         </>
       )}
       {ai.triage && <Card icon="Flag" title="Report a problem" hint="Not an emergency"><ReportProblem voice={ai.voice} /></Card>}
-    </AppShell>
+    </AppChrome>
   );
 }
