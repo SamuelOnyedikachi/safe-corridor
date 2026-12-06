@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Map as MlMap } from "maplibre-gl";
 import MapView, { type LngLat, type MapVehicle } from "@/components/MapView";
@@ -11,7 +11,8 @@ import { ackIncident } from "@/app/incidents/actions";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { MessageCompose } from "@/components/ops/MessageCompose";
 import { useLive } from "@/lib/client/useLive";
-import { Dock, useWidgetState, type Filters } from "@/components/live/Panels";
+import { Dock, SearchBox, useWidgetState, WIDGETS, Widgets, type Filters, type SearchPick } from "@/components/live/Panels";
+import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { MapChrome } from "@/components/map/MapChrome";
 import { useMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { KINDS } from "@/components/live/icons";
@@ -30,10 +31,58 @@ import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore"
 const HIDE_LIVE = (id: string) => /^sc-(vehicles|vehicle-labels|veh-hover|points|pt-icons|pt-amb|point-labels|shape-|corridor-|lines|gf-|adv-|route-band)/.test(id);
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
-const CONTROL_WIDGETS = [{ id: "stats", title: "Network stats", icon: "stats" }, { id: "legend", title: "Map legend", icon: "layers" }] as const;
+const CONTROL_WIDGETS = [...WIDGETS, { id: "legend", title: "Map legend", icon: "layers" }, { id: "kpis", title: "Network stats", icon: "stats" }] as const;
 
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
+
+/** Build a live-map Feed from the control-room snapshot so search and widgets can reuse the same components. */
+function feedFromSnap(snap: LiveSnapshot): Feed {
+  const routes: Feed["routes"] = {};
+  const pairs = new Map<string, { name: string; count: number; routeIds: string[] }>();
+  const vehicles: FeedVehicle[] = snap.trips.map((t) => {
+    const status = tripLegendStatus(t);
+    if (!routes[t.routeId]) routes[t.routeId] = { id: t.routeId, origin: t.origin, destination: t.destination, path: (t.path ?? []) as LngLat[] };
+    if (status === "on_route" || status === "delayed") {
+      const name = [t.origin, t.destination].sort().join(" ⇄ ");
+      const b = pairs.get(name) ?? { name, count: 0, routeIds: [] };
+      b.count += 1;
+      if (!b.routeIds.includes(t.routeId)) b.routeIds.push(t.routeId);
+      pairs.set(name, b);
+    }
+    return {
+      id: t.id, mode: "live" as const, routeId: t.routeId, kind: t.vehicleKind ?? "bus", model: null,
+      plate: t.plate, code: t.private ? null : t.code, operator: t.operator, origin: t.origin, destination: t.destination,
+      status, progress: t.progress ?? 0, rate: 0, ageSec: 0, near: t.near, nearState: "",
+      state: (t.state as FeedVehicle["state"]) ?? "ok", etaFrom: null, etaTo: null, departedAt: t.departedAt,
+      speedKph: t.speed, off: null, asOf: snap.at, estimated: false, private: !!t.private,
+    };
+  });
+  const ops = new Set(vehicles.filter((v) => !v.private).map((v) => v.operator));
+  return {
+    at: snap.at,
+    viewer: { mode: "live", delayMin: 0, staff: true, superAdmin: false, name: null },
+    vehicles, routes,
+    parks: (snap.parks ?? []).map((pk) => ({ id: pk.id, name: pk.name, lon: pk.lon, lat: pk.lat })),
+    advisories: (snap.advisories ?? []).map((a) => {
+      const pts = shapePoints(a.shapes);
+      return {
+        id: a.id, name: a.title, kind: a.kind, kindLabel: a.kind, color: a.color,
+        severity: a.severity as "low" | "medium" | "high", area: a.area ?? "", hours: null, until: a.expiresAt,
+        center: (pts[0] ?? [7.5, 9]) as LngLat, polygon: null, shapes: (a.shapes as GeoJSON.FeatureCollection | null) ?? null, notes: null,
+      };
+    }),
+    busiest: [...pairs.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    stats: {
+      onRoad: snap.trips.filter((t) => t.status === "departed").length,
+      tripsToday: snap.trips.length,
+      arrivedToday: 0,
+      operators: ops.size,
+      boarding: snap.trips.filter((t) => t.status === "boarding").length,
+    },
+    demo: false,
+  };
+}
 
 const SIDEBAR_KEY = "sc.control.sidebar";
 const STATE_DOT: Record<string, string> = { ok: "bg-safe", warn: "bg-amber", alert: "bg-alert", stale: "bg-mute" };
@@ -54,14 +103,12 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const { snap, conn, transport } = useLive(initial);
   const [now, setNow] = useState(() => Date.now());
   const [tab, setTab] = useState<"alerts" | "trips">(initial.incidents.length ? "alerts" : "trips");
-  const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [fit, setFit] = useState<LngLat[] | null>(null);
   const [pending, start] = useTransition();
-  const search = useRef<HTMLInputElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
   const [card, setCard] = useState<CardKey | null>(null);
-  const lp = useClientPaging(`${tab}|${q}`);
+  const lp = useClientPaging(tab);
   const lpWin = { page: lp.page, size: lp.size, offset: 0 };
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
@@ -85,17 +132,16 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
-    const key = (e: KeyboardEvent) => { if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement?.tagName !== "INPUT")) { e.preventDefault(); search.current?.focus(); } if (e.key === "Escape") { setSel(null); setCard(null); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSel(null); setCard(null); } };
     addEventListener("keydown", key);
     return () => { clearInterval(t); removeEventListener("keydown", key); };
   }, []);
 
   const trips = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const list = s ? snap.trips.filter((t) => [t.code, t.plate, t.operator, t.route, t.near].some((x) => x?.toLowerCase().includes(s))) : snap.trips;
     const rank = { alert: 0, warn: 1, stale: 2, ok: 3 } as Record<string, number>;
-    return [...list].sort((a, b) => rank[a.state] - rank[b.state] || (a.status === "departed" ? -1 : 1));
-  }, [snap.trips, q]);
+    return [...snap.trips].sort((a, b) => rank[a.state] - rank[b.state] || (a.status === "departed" ? -1 : 1));
+  }, [snap.trips]);
+  const feed = useMemo(() => feedFromSnap(snap), [snap]);
   const selected = snap.trips.find((t) => t.id === sel) ?? null;
   const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
   const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
@@ -117,8 +163,30 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
     ["advisories", advisories.length, advisories.length ? "text-amber" : "text-snow"],
   ];
 
+  const hasLeftWidgets = widgets.ready && WIDGETS.some((w) => !widgets.closed.includes(w.id));
   const pick = (t: Trip) => { setSel(t.id); if (t.lat != null && t.lon != null) setFit([[t.lon, t.lat]]); else setFit(t.path as LngLat[]); };
   const pickInc = (i: Inc) => { if (i.tripId) setSel(i.tripId); if (i.lat != null && i.lon != null) setFit([[i.lon, i.lat]]); };
+  const onSearchPick = (p: SearchPick) => {
+    if (p.type === "vehicle") { const t = snap.trips.find((x) => x.id === p.id); if (t) { pick(t); setTab("trips"); } return; }
+    if (p.type === "code") {
+      const raw = p.id.toUpperCase().replace(/\s/g, "");
+      const code = raw.startsWith("SC") ? raw.replace(/^SC-?/, "SC-") : "SC-" + raw;
+      const t = snap.trips.find((x) => x.code?.toUpperCase() === code || x.code?.toUpperCase() === raw);
+      if (t) { pick(t); setTab("trips"); }
+      return;
+    }
+    if (p.type === "place" && p.at) { setFit([p.at]); return; }
+    if (p.type === "route" && p.routeIds?.length) {
+      const pts = p.routeIds.flatMap((id) => feed.routes[id]?.path ?? []);
+      if (pts.length) setFit(pts);
+      return;
+    }
+    if (p.type === "operator") {
+      const pts = snap.trips.filter((t) => t.operator === p.id && t.lon != null && t.lat != null).map((t) => [t.lon!, t.lat!] as LngLat);
+      if (pts.length) setFit(pts);
+      setTab("trips");
+    }
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -140,8 +208,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
               <button onClick={toggleSidebar} className="grid h-6 w-6 place-items-center rounded-md text-snow/60 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Hide the list (more map)" aria-label="Collapse sidebar" aria-expanded data-testid="sidebar-toggle"><ChevronLeft className="h-3.5 w-3.5" /></button>
             </span>
           </div>
-          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trip, plate, town  ( / )" className="dark-field" />
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
             <button onClick={() => setTab("alerts")} className={`rounded-md py-1.5 ${tab === "alerts" ? "bg-slate2" : "text-snow/60"}`}>Alerts {snap.incidents.length > 0 && <span className="ml-1 rounded-full bg-alert px-1.5 text-xs">{snap.incidents.length}</span>}</button>
             <button onClick={() => setTab("trips")} className={`rounded-md py-1.5 ${tab === "trips" ? "bg-slate2" : "text-snow/60"}`}>Trips <span className="ml-1 text-snow/50">{snap.trips.length}</span></button>
           </div>
@@ -230,7 +297,11 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             if (!id) { setSel(null); return; }
             if (snap.trips.some((t) => t.id === id)) { setSel(id); setTab("trips"); return true; }
           }} />
-        {!replaying && widgets.ready && !widgets.closed.includes("stats") && <div data-sc-avoid="stats" className="sc-fade pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 gap-2 lg:flex">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center p-3">
+          <div className="pointer-events-auto w-full max-w-xl"><SearchBox feed={feed} onPick={onSearchPick} /></div>
+        </div>
+        {!replaying && <Widgets feed={feed} state={widgets} onRoute={(ids) => { const pts = ids.flatMap((id) => feed.routes[id]?.path ?? []); if (pts.length) setFit(pts); }} onPlace={(at) => setFit([at])} onVehicle={(id) => { const t = snap.trips.find((x) => x.id === id); if (t) { pick(t); setTab("trips"); } }} />}
+        {!replaying && widgets.ready && !widgets.closed.includes("kpis") && <div data-sc-avoid="stats" className={`sc-fade pointer-events-none absolute top-[70px] z-10 hidden gap-2 lg:flex ${hasLeftWidgets ? "left-[328px] right-3" : "left-1/2 -translate-x-1/2"}`}>
           {stats.map(([k, n, c]) => (
             <button key={k} type="button" data-testid={`cr-card-${k}`} aria-pressed={card === k} onClick={() => setCard(card === k ? null : k)}
               className={`pointer-events-auto flex items-center gap-2.5 rounded-lg bg-night/90 px-3 py-2 text-left ring-1 backdrop-blur transition-colors hover:ring-mint/50 ${card === k ? "ring-mint/60" : "ring-line"}`}>
@@ -239,7 +310,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             </button>
           ))}
         </div>}
-        {card && widgets.ready && !widgets.closed.includes("stats") && (
+        {card && widgets.ready && !widgets.closed.includes("kpis") && (
           <ControlDrill card={card} onClose={() => setCard(null)} now={now} incidents={card === "alerts" ? openInc : []} advisories={card === "advisories" ? advisories : []}
             trips={card === "road" || card === "boarding" || card === "stale" ? cardItems[card] : []}
             onShowTrip={(t) => { pick(t); setTab("trips"); }} onShowIncident={(i) => { pickInc(i); setTab("alerts"); }}
@@ -256,7 +327,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} onReplay={() => replay.enter()} />
         } />
         {selected && !replaying && (
-          <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
+          <div className="absolute right-3 top-[70px] z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
             <div className="flex items-start justify-between">
               <div><p className="text-xs text-snow/50">{selected.operator}</p><h2 className="text-lg font-semibold tabular">{selected.code}</h2><p className="text-sm text-snow/70">{selected.plate} · {selected.origin} → {selected.destination}</p></div>
               <button onClick={() => setSel(null)} className="text-snow/50 hover:text-snow" aria-label="Close">✕</button>

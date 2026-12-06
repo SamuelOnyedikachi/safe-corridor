@@ -41,11 +41,13 @@ export function tripLegendStatus(t: { status: string; progress?: number | null; 
 
 type Pos = { left: number; top?: number; bottom?: number };
 /**
- * Pure placement: always the same left edge as the toolbar (or 12 px without one) and the same footer inset
- * (`reserve`). The legend never shifts sideways to dodge the toolbar; the toolbar shortens instead if they would overlap.
+ * Pure placement: just right of the left column (widget stack) when one is visible, otherwise 12 px from the
+ * map's left edge, and the same footer inset (`reserve`). The legend never shifts sideways because of its own
+ * height; the toolbar shortens instead if they would overlap.
  */
-export function legendPosition(_c: { height: number }, bar: { left: number; right: number; bottom: number } | null, _legend: { height: number }, reserve = 56, _compact = false): Pos {
-  return { left: bar?.left ?? 12, bottom: reserve };
+export function legendPosition(_c: { height: number }, col: { left: number; right: number; bottom: number } | null, _legend: { height: number }, reserve = 56, _compact = false): Pos {
+  const left = col && col.right > 0 ? Math.max(12, Math.round(col.right) + 8) : 12;
+  return { left, bottom: reserve };
 }
 
 function Swatch({ it, hidden, onToggle, compact }: { it: LegendItem; hidden?: boolean; onToggle?: (key: string) => void; compact: boolean }) {
@@ -83,9 +85,9 @@ function Tabs({ groups, group, onGroup, compact }: { groups: LegendGroup[]; grou
 }
 
 /**
- * Map legend that sits after the vertical map toolbar (below it, or beside it when there is no room), so the toolbar is
- * never pushed sideways and no gap opens between them. On short screens it turns into a single row of swatches whose
- * labels show on hover or focus, docked at the footer in line with the map attribution.
+ * Map legend docked at the footer, just right of the left widget column when one is visible, otherwise at the map's
+ * left edge. The toolbar shortens if they would overlap; the legend never jumps sideways because of its own height.
+ * On short screens it turns into a single row of swatches whose labels show on hover or focus, in line with the attribution.
  * Optional `groups` render a Trip status / Alarms switch; optional `onToggle` makes each swatch a filter.
  */
 export function MapLegend({
@@ -116,8 +118,11 @@ export function MapLegend({
       const c = box.getBoundingClientRect();
       const small = c.height < LEGEND_COMPACT_MAP_H || window.innerHeight < LEGEND_COMPACT_WIN_H;
       setCompact(small);
-      const bar = box.querySelector<HTMLElement>("[data-sc-avoid=map-tools]");
-      const b = bar && bar.offsetParent === box ? bar.getBoundingClientRect() : null;
+      const colEl = box.querySelector<HTMLElement>("[data-sc-avoid=widgets]");
+      const col = colEl ? colEl.getBoundingClientRect() : null;
+      const colBox = col && col.width > 8 && col.height > 8 && col.right > c.left + 8
+        ? { left: col.left - c.left, right: col.right - c.left, bottom: col.bottom - c.top }
+        : null;
       const r = el.getBoundingClientRect();
       const attrib = box.querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
       const a = attrib?.getBoundingClientRect();
@@ -127,7 +132,7 @@ export function MapLegend({
       const aboveDock = d && d.height > 0 ? Math.max(56, Math.round(c.bottom - d.top) + 8) : 56;
       setPos(legendPosition(
         { height: c.height },
-        b ? { left: b.left - c.left, right: b.right - c.left, bottom: b.bottom - c.top } : null,
+        colBox,
         { height: r.height },
         small ? inset : aboveDock,
         small,
@@ -137,7 +142,7 @@ export function MapLegend({
     const ro = new ResizeObserver(queue);
     ro.observe(box); ro.observe(el);
     let watched: Element | null = null;
-    const attach = () => { const bar = box.querySelector("[data-sc-avoid=map-tools]"); if (bar !== watched) { if (watched) ro.unobserve(watched); if (bar) ro.observe(bar); watched = bar; } queue(); };
+    const attach = () => { const col = box.querySelector("[data-sc-avoid=widgets]"); if (col !== watched) { if (watched) ro.unobserve(watched); if (col) ro.observe(col); watched = col; } queue(); };
     const mo = new MutationObserver(attach);
     mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
     attach();

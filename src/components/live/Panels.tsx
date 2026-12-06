@@ -87,7 +87,7 @@ function Hl({ text, q }: { text: string; q: string }) {
   return <>{text.slice(0, i)}<mark className="bg-transparent text-mint">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
 }
 
-function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => void }) {
+export function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => void }) {
   const index = useSearchIndex(feed);
   const [q, setQ] = useState(""); const [open, setOpen] = useState(false); const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -107,7 +107,12 @@ function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => vo
   }, [q, index]);
   useEffect(() => { setI(0); }, [q]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); input.current?.focus(); } };
+    const k = (e: KeyboardEvent) => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || (document.activeElement as HTMLElement | null)?.isContentEditable;
+      if (e.key === "/" && !typing) { e.preventDefault(); input.current?.focus(); }
+      if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); input.current?.focus(); }
+    };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
   const choose = (it: Item) => { onPick(it.pick); setOpen(false); setQ(""); input.current?.blur(); };
@@ -347,9 +352,9 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between text-[11px] font-semibold uppercase tracking-wide text-snow/50"><span>{v.origin}</span><span className="tabular text-snow">{Math.round(p * 100)}%</span><span>{v.destination}</span></div>
-        <div className="relative mt-1.5 h-1.5 rounded-full bg-fg/10"><div className="h-1.5 rounded-full" style={{ width: `${p * 100}%`, background: color }} /><span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B1426]" style={{ left: `${p * 100}%`, background: color }} /></div>
-        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-fg/5 text-[13px]">
-          {rows.map(([k, val]) => (<div key={k} className="bg-[#0D1729]/80 px-3 py-2.5"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-snow/40">{k}</dt><dd className="mt-0.5 truncate font-semibold" title={val}>{val}</dd></div>))}
+        <div className="relative mt-1.5 h-1.5 rounded-full bg-fg/10"><div className="h-1.5 rounded-full" style={{ width: `${p * 100}%`, background: color }} /><span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--sc-surface-solid)]" style={{ left: `${p * 100}%`, background: color }} /></div>
+        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-fg/10 text-[13px]">
+          {rows.map(([k, val]) => (<div key={k} className="bg-[var(--sc-surface-solid)] px-3 py-2.5"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-snow/45">{k}</dt><dd className="mt-0.5 truncate font-semibold text-snow" title={val}>{val}</dd></div>))}
         </dl>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <button onClick={onFollow} className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold ring-1 ${follow ? "bg-mint text-abyss ring-mint" : "bg-fg/5 ring-fg/10 hover:bg-fg/10"}`}><I n="eye" />{follow ? "Following" : "Follow"}</button>
