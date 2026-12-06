@@ -44,6 +44,8 @@ export function CopilotLauncher() {
     const floating: Rect[] = [], content: Rect[] = [];
     const add = (el: HTMLElement, edgeOnly: boolean) => {
       if (el === me.current || me.current?.contains(el) || el.closest("[data-sc-launcher]") || el.closest("[data-testid=ai-overlay]")) return;
+      // Transient menus (the account switcher among them) must not shove the badge up the screen.
+      if (el.closest("[data-testid=account-menu], [data-testid=account-switch-panel], [role=menu]")) return;
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return;
       if (edgeOnly && r.left > EDGE_BAND && r.right < vw - EDGE_BAND) return;
