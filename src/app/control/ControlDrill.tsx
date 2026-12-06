@@ -46,7 +46,7 @@ export function ControlDrill({ card, onClose, trips, incidents, advisories, now,
   const inDetail = !!(tripD || incD || advD);
 
   return (
-    <div data-testid="control-drill" data-card={card} className="sc-fade absolute left-1/2 top-[132px] z-20 flex max-h-[min(70vh,560px)] w-[min(600px,94%)] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-night/95 text-snow shadow-2xl ring-1 ring-line backdrop-blur">
+    <div data-testid="control-drill" data-card={card} className="sc-fade absolute left-1/2 top-[70px] z-20 flex max-h-[min(70vh,560px)] w-[min(600px,94%)] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-night/95 text-snow shadow-2xl ring-1 ring-line backdrop-blur">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         {inDetail && <button type="button" onClick={() => setDetail(null)} data-testid="drill-back" className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-sm text-snow/70 hover:bg-fg/5 hover:text-snow"><ChevronLeft className="h-4 w-4" aria-hidden />Back</button>}
         <NavIcon name={meta.icon} size="sm" active />

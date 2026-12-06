@@ -20,7 +20,7 @@ import { NavIcon } from "@/components/nav/Icon";
 import { Pagination } from "@/components/ui/Pagination";
 import { useClientPaging } from "@/lib/client/pageSize";
 import { pageSlice } from "@/lib/paging";
-import { ControlDrill, CARD_META, type CardKey } from "./ControlDrill";
+import { ControlDrill, type CardKey } from "./ControlDrill";
 import { MapLegend, TRIP_STATUS_ITEMS, ALARM_ITEMS, tripLegendStatus } from "@/components/map/MapLegend";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ReplayBar from "@/components/replay/ReplayBar";
@@ -31,7 +31,7 @@ import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore"
 const HIDE_LIVE = (id: string) => /^sc-(vehicles|vehicle-labels|veh-hover|points|pt-icons|pt-amb|point-labels|shape-|corridor-|lines|gf-|adv-|route-band)/.test(id);
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
-const CONTROL_WIDGETS = [...WIDGETS, { id: "legend", title: "Map legend", icon: "layers" }, { id: "kpis", title: "Network stats", icon: "stats" }] as const;
+const CONTROL_WIDGETS = [...WIDGETS, { id: "legend", title: "Map legend", icon: "layers" }] as const;
 
 type Trip = LiveSnapshot["trips"][number];
 type Inc = LiveSnapshot["incidents"][number];
@@ -155,15 +155,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const cardItems = {
     road: snap.trips.filter((t) => t.status === "departed"), boarding: snap.trips.filter((t) => t.status === "boarding"), stale: staleTrips,
   };
-  const stats: [CardKey, number, string][] = [
-    ["road", cardItems.road.length, "text-snow"],
-    ["boarding", cardItems.boarding.length, "text-snow"],
-    ["alerts", openCount, openCount ? "text-alert" : "text-snow"],
-    ["stale", staleTrips.length, "text-amber"],
-    ["advisories", advisories.length, advisories.length ? "text-amber" : "text-snow"],
-  ];
-
-  const hasLeftWidgets = widgets.ready && WIDGETS.some((w) => !widgets.closed.includes(w.id));
+  const toggleCard = (k: CardKey) => setCard((c) => (c === k ? null : k));
   const pick = (t: Trip) => { setSel(t.id); if (t.lat != null && t.lon != null) setFit([[t.lon, t.lat]]); else setFit(t.path as LngLat[]); };
   const pickInc = (i: Inc) => { if (i.tripId) setSel(i.tripId); if (i.lat != null && i.lon != null) setFit([[i.lon, i.lat]]); };
   const onSearchPick = (p: SearchPick) => {
@@ -300,17 +292,11 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center p-3">
           <div className="pointer-events-auto w-full max-w-xl"><SearchBox feed={feed} onPick={onSearchPick} /></div>
         </div>
-        {!replaying && <Widgets feed={feed} state={widgets} onRoute={(ids) => { const pts = ids.flatMap((id) => feed.routes[id]?.path ?? []); if (pts.length) setFit(pts); }} onPlace={(at) => setFit([at])} onVehicle={(id) => { const t = snap.trips.find((x) => x.id === id); if (t) { pick(t); setTab("trips"); } }} />}
-        {!replaying && widgets.ready && !widgets.closed.includes("kpis") && <div data-sc-avoid="stats" className={`sc-fade pointer-events-none absolute top-[70px] z-10 hidden gap-2 lg:flex ${hasLeftWidgets ? "left-[328px] right-3" : "left-1/2 -translate-x-1/2"}`}>
-          {stats.map(([k, n, c]) => (
-            <button key={k} type="button" data-testid={`cr-card-${k}`} aria-pressed={card === k} onClick={() => setCard(card === k ? null : k)}
-              className={`pointer-events-auto flex items-center gap-2.5 rounded-lg bg-night/90 px-3 py-2 text-left ring-1 backdrop-blur transition-colors hover:ring-mint/50 ${card === k ? "ring-mint/60" : "ring-line"}`}>
-              <NavIcon name={CARD_META[k].icon} size="sm" active={card === k} />
-              <span><span className={`block text-lg font-semibold leading-none tabular ${c}`}>{n}</span><span className="mt-1 block text-[11px] text-snow/50">{CARD_META[k].label}</span></span>
-            </button>
-          ))}
-        </div>}
-        {card && widgets.ready && !widgets.closed.includes("kpis") && (
+        {!replaying && <Widgets feed={feed} state={widgets} topClass="top-3" extras={{
+          alerts: openCount, stale: staleTrips.length, advisories: advisories.length,
+          onAlerts: () => toggleCard("alerts"), onStale: () => toggleCard("stale"), onAdvisories: () => toggleCard("advisories"),
+        }} onRoute={(ids) => { const pts = ids.flatMap((id) => feed.routes[id]?.path ?? []); if (pts.length) setFit(pts); }} onPlace={(at) => setFit([at])} onVehicle={(id) => { const t = snap.trips.find((x) => x.id === id); if (t) { pick(t); setTab("trips"); } }} />}
+        {card && (
           <ControlDrill card={card} onClose={() => setCard(null)} now={now} incidents={card === "alerts" ? openInc : []} advisories={card === "advisories" ? advisories : []}
             trips={card === "road" || card === "boarding" || card === "stale" ? cardItems[card] : []}
             onShowTrip={(t) => { pick(t); setTab("trips"); }} onShowIncident={(i) => { pickInc(i); setTab("alerts"); }}

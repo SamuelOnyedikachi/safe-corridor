@@ -6,7 +6,7 @@ import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { TOWNS } from "@/lib/towns";
 import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
 import type { LngLat } from "./track";
-import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Route as RouteIcon } from "lucide-react";
+import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Radio, Route as RouteIcon, Siren, TriangleAlert } from "lucide-react";
 import { MessagesButton } from "@/components/messages/MessagesButton";
 
 export type MapStyle = "dark" | "light" | "osm";
@@ -195,34 +195,46 @@ export type WidgetState = ReturnType<typeof useWidgetState>;
 function Widget({ id, title, icon, badge, state, children }: { id: string; title: string; icon: string; badge?: ReactNode; state: WidgetState; children: ReactNode }) {
   const collapsed = state.collapsed.includes(id);
   return (
-    <section className="sc-glass sc-pop overflow-hidden rounded-2xl ring-1 ring-fg/10" aria-label={title}>
-      <div className="flex items-center gap-2 px-3 py-2.5">
-        <span aria-hidden className="text-snow/70"><I n={icon} /></span>
-        <button onClick={() => state.toggleCollapse(id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!collapsed}>
-          <h2 className="truncate text-[13px] font-semibold">{title}</h2>{badge}
+    <section className="sc-glass sc-pop overflow-hidden rounded-xl ring-1 ring-fg/10" aria-label={title}>
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+        <span aria-hidden className="text-snow/70"><I n={icon} className="h-3.5 w-3.5" /></span>
+        <button onClick={() => state.toggleCollapse(id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" aria-expanded={!collapsed}>
+          <h2 className="truncate text-[12px] font-semibold">{title}</h2>{badge}
         </button>
-        <button onClick={() => state.toggleCollapse(id)} className="rounded-md p-1 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><I n="chev" className={`h-4 w-4 transition-transform ${collapsed ? "-rotate-90" : ""}`} /></button>
-        <button onClick={() => state.close(id)} className="rounded-md p-1 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={`Close ${title}`}><I n="x" className="h-3.5 w-3.5" /></button>
+        <button onClick={() => state.toggleCollapse(id)} className="rounded-md p-0.5 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><I n="chev" className={`h-3.5 w-3.5 transition-transform ${collapsed ? "-rotate-90" : ""}`} /></button>
+        <button onClick={() => state.close(id)} className="rounded-md p-0.5 text-snow/50 hover:bg-fg/10 hover:text-snow" aria-label={`Close ${title}`}><I n="x" className="h-3 w-3" /></button>
       </div>
-      {!collapsed && <div className="border-t border-fg/5 px-3 pb-3 pt-2">{children}</div>}
+      {!collapsed && <div className="border-t border-fg/5 px-2.5 pb-2 pt-1.5">{children}</div>}
     </section>
   );
 }
 
-type NetView = { kind: "onroad" | "today" | "arrived" | "boarding" | "operators" } | { kind: "operator"; name: string };
-const NET_LABEL = { onroad: "On the road", today: "Trips today", arrived: "Arrived today", boarding: "Boarding at parks", operators: "Operators" } as const;
+type NetKind = "onroad" | "today" | "arrived" | "boarding" | "operators" | "alerts" | "stale" | "advisories";
+type NetView = { kind: NetKind } | { kind: "operator"; name: string };
+const NET_LABEL = { onroad: "On the road", today: "Trips today", arrived: "Arrived today", boarding: "Boarding at parks", operators: "Operators", alerts: "Open alerts", stale: "Signal stale", advisories: "Advisories" } as const;
+
+/** Optional control-room figures and drill-ins; the live map derives the same tiles from the feed when these are omitted. */
+export type NetworkNowExtras = {
+  alerts?: number; stale?: number; advisories?: number;
+  onAlerts?: () => void; onStale?: () => void; onAdvisories?: () => void;
+};
 
 /** Network now: each number opens the vehicles behind it; Operators opens operators, then their vehicles. A back chevron steps out. */
-export function NetworkNow({ feed, onVehicle }: { feed: Feed; onVehicle?: (id: string) => void }) {
+export function NetworkNow({ feed, onVehicle, onPlace, extras }: { feed: Feed; onVehicle?: (id: string) => void; onPlace?: (at: LngLat) => void; extras?: NetworkNowExtras }) {
   const [stack, setStack] = useState<NetView[]>([]);
   const view = stack[stack.length - 1] ?? null;
   const push = (v: NetView) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => s.slice(0, -1));
   const vs = feed.vehicles;
+  const alertN = extras?.alerts ?? vs.filter((x) => x.state === "alert").length;
+  const staleN = extras?.stale ?? vs.filter((x) => x.state === "stale").length;
+  const advN = extras?.advisories ?? feed.advisories.length;
   const of = (v: NetView): FeedVehicle[] =>
     v.kind === "onroad" ? vs.filter((x) => x.status === "on_route" || x.status === "delayed")
     : v.kind === "arrived" ? vs.filter((x) => x.status === "arrived")
     : v.kind === "boarding" ? vs.filter((x) => x.status === "boarding")
+    : v.kind === "alerts" ? vs.filter((x) => x.state === "alert")
+    : v.kind === "stale" ? vs.filter((x) => x.state === "stale")
     : v.kind === "operator" ? vs.filter((x) => !x.private && x.operator === v.name)
     : v.kind === "today" ? vs : [];
   const operators = useMemo(() => {
@@ -230,91 +242,106 @@ export function NetworkNow({ feed, onVehicle }: { feed: Feed; onVehicle?: (id: s
     for (const x of feed.vehicles) if (!x.private) m.set(x.operator, (m.get(x.operator) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [feed.vehicles]);
-  const tiles: [Exclude<NetView["kind"], "operator">, number, ReactNode][] = [
-    ["onroad", feed.stats.onRoad, <Navigation key="i" />], ["today", feed.stats.tripsToday, <RouteIcon key="i" />],
-    ["arrived", feed.stats.arrivedToday, <CircleCheck key="i" />], ["operators", feed.stats.operators, <Building2 key="i" />],
+  const go = (kind: NetKind, extra?: () => void) => { if (extra) extra(); else push({ kind }); };
+  const tiles: [Exclude<NetKind, "boarding" | "advisories">, number, ReactNode, string][] = [
+    ["onroad", feed.stats.onRoad, <Navigation key="i" />, ""], ["today", feed.stats.tripsToday, <RouteIcon key="i" />, ""],
+    ["arrived", feed.stats.arrivedToday, <CircleCheck key="i" />, ""], ["operators", feed.stats.operators, <Building2 key="i" />, ""],
+    ["alerts", alertN, <Siren key="i" />, alertN ? "text-alert" : ""], ["stale", staleN, <Radio key="i" />, staleN ? "text-amber" : ""],
   ];
+  const tileClick: Partial<Record<NetKind, () => void>> = { alerts: extras?.onAlerts, stale: extras?.onStale, advisories: extras?.onAdvisories };
   if (!view) return (
-    <div className="grid grid-cols-2 gap-2" data-testid="net-now">
-      {tiles.map(([k, n, ic]) => (
-        <button key={k} onClick={() => push({ kind: k })} className="group rounded-xl bg-fg/[.04] px-3 py-2 text-left ring-1 ring-transparent hover:bg-fg/[.07] hover:ring-mint/30" data-testid="net-stat" aria-label={`${NET_LABEL[k]}: ${n}. Show list`}>
-          <div className="flex items-center justify-between"><span className="tabular text-xl font-semibold">{Number(n).toLocaleString("en-NG")}</span><span className="sc-ico sc-ico-sm text-snow/60 group-hover:text-snow">{ic}</span></div>
-          <div className="text-[11px] text-snow/50">{NET_LABEL[k]}</div>
+    <div className="grid grid-cols-2 gap-1.5" data-testid="net-now">
+      {tiles.map(([k, n, ic, tone]) => (
+        <button key={k} onClick={() => go(k, tileClick[k])} className="group rounded-lg bg-fg/[.04] px-2 py-1.5 text-left ring-1 ring-transparent hover:bg-fg/[.07] hover:ring-mint/30" data-testid="net-stat" aria-label={`${NET_LABEL[k]}: ${n}. Show list`}>
+          <div className="flex items-center justify-between"><span className={`tabular text-lg font-semibold leading-none ${tone}`}>{Number(n).toLocaleString("en-NG")}</span><span className={`sc-ico sc-ico-sm group-hover:text-snow ${tone || "text-snow/60"}`}>{ic}</span></div>
+          <div className="mt-0.5 text-[10px] text-snow/50">{NET_LABEL[k]}</div>
         </button>
       ))}
-      <button onClick={() => push({ kind: "boarding" })} className="group col-span-2 flex items-center justify-between rounded-xl bg-fg/[.04] px-3 py-2 text-[12px] hover:bg-fg/[.07]" data-testid="net-stat">
-        <span className="flex items-center gap-2 text-snow/60"><span className="sc-ico sc-ico-sm"><Clock3 /></span>Boarding at parks</span><span className="flex items-center gap-1"><b className="tabular">{feed.stats.boarding}</b><ChevronRight className="h-3.5 w-3.5 text-snow/40" /></span>
+      <button onClick={() => go("boarding")} className="group col-span-2 flex items-center justify-between rounded-lg bg-fg/[.04] px-2 py-1.5 text-[11px] hover:bg-fg/[.07]" data-testid="net-stat">
+        <span className="flex items-center gap-1.5 text-snow/60"><span className="sc-ico sc-ico-sm"><Clock3 /></span>Boarding at parks</span><span className="flex items-center gap-0.5"><b className="tabular">{feed.stats.boarding}</b><ChevronRight className="h-3 w-3 text-snow/40" /></span>
+      </button>
+      <button onClick={() => go("advisories", extras?.onAdvisories)} className="group col-span-2 flex items-center justify-between rounded-lg bg-fg/[.04] px-2 py-1.5 text-[11px] hover:bg-fg/[.07]" data-testid="net-stat">
+        <span className={`flex items-center gap-1.5 ${advN ? "text-amber" : "text-snow/60"}`}><span className="sc-ico sc-ico-sm"><TriangleAlert /></span>Advisories</span><span className="flex items-center gap-0.5"><b className={`tabular ${advN ? "text-amber" : ""}`}>{advN}</b><ChevronRight className="h-3 w-3 text-snow/40" /></span>
       </button>
     </div>
   );
   const title = view.kind === "operator" ? view.name : NET_LABEL[view.kind];
-  const list = view.kind === "operators" ? null : of(view);
+  const list = view.kind === "operators" || view.kind === "advisories" ? null : of(view);
   const total = view.kind === "today" ? feed.stats.tripsToday : view.kind === "arrived" ? feed.stats.arrivedToday : null;
   return (
     <div data-testid="net-list">
-      <div className="mb-1.5 flex items-center gap-1.5">
-        <button onClick={back} className="grid h-7 w-7 place-items-center rounded-lg text-snow/70 hover:bg-fg/10 hover:text-snow" aria-label="Back" data-testid="net-back"><ArrowLeft className="h-4 w-4" /></button>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{title}</span>
-        <span className="tabular text-[12px] text-snow/50">{list ? list.length : operators.length}</span>
+      <div className="mb-1 flex items-center gap-1">
+        <button onClick={back} className="grid h-6 w-6 place-items-center rounded-md text-snow/70 hover:bg-fg/10 hover:text-snow" aria-label="Back" data-testid="net-back"><ArrowLeft className="h-3.5 w-3.5" /></button>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{title}</span>
+        <span className="tabular text-[11px] text-snow/50">{view.kind === "advisories" ? feed.advisories.length : list ? list.length : operators.length}</span>
       </div>
       {view.kind === "operators" ? (
         operators.length ? <ul className="max-h-[42vh] space-y-0.5 overflow-y-auto">
           {operators.map(([name, n]) => (
-            <li key={name}><button onClick={() => push({ kind: "operator", name })} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[13px] hover:bg-fg/5" data-testid="net-row">
-              <span className="sc-ico sc-ico-sm text-snow/60"><Building2 /></span><span className="min-w-0 flex-1 truncate">{name}</span><b className="tabular text-snow/70">{n}</b><ChevronRight className="h-3.5 w-3.5 text-snow/35" />
+            <li key={name}><button onClick={() => push({ kind: "operator", name })} className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12px] hover:bg-fg/5" data-testid="net-row">
+              <span className="sc-ico sc-ico-sm text-snow/60"><Building2 /></span><span className="min-w-0 flex-1 truncate">{name}</span><b className="tabular text-snow/70">{n}</b><ChevronRight className="h-3 w-3 text-snow/35" />
             </button></li>
           ))}
-        </ul> : <p className="text-[12.5px] text-snow/50">No operators on the map right now.</p>
+        </ul> : <p className="text-[12px] text-snow/50">No operators on the map right now.</p>
+      ) : view.kind === "advisories" ? (
+        feed.advisories.length ? <ul className="max-h-[42vh] space-y-0.5 overflow-y-auto">
+          {feed.advisories.map((a) => (
+            <li key={a.id}><button onClick={() => onPlace?.(a.center)} className="flex w-full gap-2 rounded-md px-1 py-1 text-left hover:bg-fg/5" data-testid="net-row">
+              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: a.color || (a.severity === "high" ? "#FF5A5F" : a.severity === "medium" ? "#F59E3B" : "#F5C26B") }} />
+              <span className="min-w-0"><span className="block truncate text-[12px] font-semibold">{a.name}</span><span className="block truncate text-[10px] text-snow/50">{a.kindLabel} · {a.area}</span></span>
+            </button></li>
+          ))}
+        </ul> : <p className="text-[12px] text-snow/50">No active advisories.</p>
       ) : list && list.length ? (
         <ul className="max-h-[42vh] space-y-0.5 overflow-y-auto">
           {list.map((v) => {
             const c = STATUS_COLOR[v.state && v.state !== "ok" ? v.state : v.status];
             return (
-              <li key={v.id}><button onClick={() => onVehicle?.(v.id)} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5" data-testid="net-row">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c }} />
-                <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{v.private ? "Private car" : v.plate}<span className="font-normal text-snow/50"> · {v.private ? "Private trip" : v.operator}</span></span><span className="block truncate text-[11px] text-snow/50">{v.origin} → {v.destination} · {v.state === "alert" ? "Alarm" : v.state === "stale" ? "Signal lost" : STATUS_LABEL[v.status]}</span></span>
+              <li key={v.id}><button onClick={() => onVehicle?.(v.id)} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-fg/5" data-testid="net-row">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: c }} />
+                <span className="min-w-0"><span className="block truncate text-[12px] font-semibold">{v.private ? "Private car" : v.plate}<span className="font-normal text-snow/50"> · {v.private ? "Private trip" : v.operator}</span></span><span className="block truncate text-[10px] text-snow/50">{v.origin} → {v.destination} · {v.state === "alert" ? "Alarm" : v.state === "stale" ? "Signal lost" : STATUS_LABEL[v.status]}</span></span>
               </button></li>
             );
           })}
         </ul>
-      ) : <p className="text-[12.5px] text-snow/50">None on the map right now.</p>}
-      {list && total != null && total > list.length && <p className="mt-1.5 text-[11px] text-snow/45">{list.length} of {total.toLocaleString("en-NG")} are on the map now.</p>}
+      ) : <p className="text-[12px] text-snow/50">None on the map right now.</p>}
+      {list && total != null && total > list.length && <p className="mt-1 text-[10px] text-snow/45">{list.length} of {total.toLocaleString("en-NG")} are on the map now.</p>}
     </div>
   );
 }
 
-export function Widgets({ feed, state, onRoute, onPlace, onVehicle }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void; onVehicle?: (id: string) => void }) {
+export function Widgets({ feed, state, onRoute, onPlace, onVehicle, extras, topClass }: { feed: Feed; state: WidgetState; onRoute: (ids: string[]) => void; onPlace: (at: LngLat) => void; onVehicle?: (id: string) => void; extras?: NetworkNowExtras; topClass?: string }) {
   if (!state.ready) return null;
   const shown = WIDGETS.filter((w) => !state.closed.includes(w.id));
   if (!shown.length) return null;
   const max = Math.max(1, ...feed.busiest.map((b) => b.count));
   const sev: Record<string, string> = { high: "bg-[#FF5A5F]", medium: "bg-[#F59E3B]", low: "bg-amber" };
   return (
-    <aside data-sc-avoid="widgets" data-sc-widget className={`pointer-events-none absolute left-3 top-[118px] z-20 flex max-h-[calc(100%-230px)] w-[min(300px,calc(100%-24px))] flex-col gap-2.5 overflow-y-auto pb-2 md:top-[70px] md:max-h-[calc(100%-170px)]`}>
+    <aside data-sc-avoid="widgets" data-sc-widget className={`pointer-events-none absolute left-3 z-20 flex max-h-[calc(100%-200px)] w-[min(244px,calc(100%-24px))] flex-col gap-1.5 overflow-y-auto pb-2 md:max-h-[calc(100%-160px)] ${topClass ?? "top-[118px] md:top-[70px]"}`}>
       {shown.map((w) => (
         <div key={w.id} className="pointer-events-auto">
           <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
-            {w.id === "stats" && <NetworkNow feed={feed} onVehicle={onVehicle} />}
+            {w.id === "stats" && <NetworkNow feed={feed} onVehicle={onVehicle} onPlace={onPlace} extras={extras} />}
             {w.id === "busiest" && (feed.busiest.length ? (
-              <ol className="space-y-1">
+              <ol className="space-y-0.5">
                 {feed.busiest.slice(0, 5).map((b, k) => (
-                  <li key={b.name}><button onClick={() => onRoute(b.routeIds)} className="group w-full rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5">
-                    <div className="flex items-center justify-between text-[13px]"><span className="truncate"><span className="mr-2 text-snow/35 tabular">{k + 1}</span>{b.name}</span><b className="tabular text-snow/80">{b.count}</b></div>
-                    <div className="mt-1 h-1 rounded-full bg-fg/5"><div className="h-1 rounded-full bg-gradient-to-r from-mint/70 to-mint" style={{ width: `${(b.count / max) * 100}%` }} /></div>
+                  <li key={b.name}><button onClick={() => onRoute(b.routeIds)} className="group w-full rounded-md px-1 py-1 text-left hover:bg-fg/5">
+                    <div className="flex items-center justify-between text-[12px]"><span className="truncate"><span className="mr-1.5 text-snow/35 tabular">{k + 1}</span>{b.name}</span><b className="tabular text-snow/80">{b.count}</b></div>
+                    <div className="mt-0.5 h-0.5 rounded-full bg-fg/5"><div className="h-0.5 rounded-full bg-gradient-to-r from-mint/70 to-mint" style={{ width: `${(b.count / max) * 100}%` }} /></div>
                   </button></li>
                 ))}
               </ol>
-            ) : <p className="text-[13px] text-snow/50">No vehicles on the road right now.</p>)}
+            ) : <p className="text-[12px] text-snow/50">No vehicles on the road right now.</p>)}
             {w.id === "advisories" && (feed.advisories.length ? (
-              <ul className="space-y-1">
+              <ul className="space-y-0.5">
                 {feed.advisories.slice(0, 6).map((a) => (
-                  <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-fg/5">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.color ? "" : sev[a.severity]}`} style={a.color ? { background: a.color } : undefined} />
-                    <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{a.name}</span><span className="block truncate text-[11px] text-snow/50">{a.kind === "zone" ? (a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory") : a.kindLabel} · {a.area}{a.hours ? ` · ${a.hours}` : ""}{a.until ? ` · until ${new Date(a.until).toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}</span></span>
+                  <li key={a.id}><button onClick={() => onPlace(a.center)} className="flex w-full gap-2 rounded-md px-1 py-1 text-left hover:bg-fg/5">
+                    <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${a.color ? "" : sev[a.severity]}`} style={a.color ? { background: a.color } : undefined} />
+                    <span className="min-w-0"><span className="block truncate text-[12px] font-semibold">{a.name}</span><span className="block truncate text-[10px] text-snow/50">{a.kind === "zone" ? (a.severity === "high" ? "High risk" : a.severity === "medium" ? "Caution" : "Advisory") : a.kindLabel} · {a.area}{a.hours ? ` · ${a.hours}` : ""}{a.until ? ` · until ${new Date(a.until).toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}</span></span>
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="text-[13px] text-snow/50">No active advisories.</p>)}
+            ) : <p className="text-[12px] text-snow/50">No active advisories.</p>)}
           </Widget>
         </div>
       ))}
