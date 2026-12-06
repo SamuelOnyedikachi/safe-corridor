@@ -152,6 +152,7 @@ export type SwitcherAccount = {
   roleLabel: string;
   org: string;
   isActive: boolean;
+  isSuperAdmin: boolean;
   initials: string;
 };
 
@@ -193,6 +194,7 @@ export async function listSwitcherAccounts(): Promise<SwitcherAccount[]> {
       roleLabel,
       org,
       isActive: r.user.id === activeId,
+      isSuperAdmin: r.user.isSuperAdmin,
       initials: initials(r.user.displayName),
     };
   }).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.displayName.localeCompare(b.displayName));

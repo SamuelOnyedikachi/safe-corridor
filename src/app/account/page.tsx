@@ -63,7 +63,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </Panel>
         )}
         {!mustChange && (
-          <Panel title="Devices" hint={`${sessions} active`}>
+          <Panel id="devices" title="Devices" hint={`${sessions} active`}>
             <ul className="mb-4 space-y-3" data-testid="own-devices">
               {myDevices.map((d) => (
                 <li key={d.id} className="rounded-xl bg-fg/5 p-3 text-sm">
