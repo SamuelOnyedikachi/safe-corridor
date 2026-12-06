@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ChevronDown, LogOut, Plus } from "lucide-react";
+import { ChevronDown, LogOut, MonitorSmartphone, Plus, UserCog } from "lucide-react";
 import { signOutAccount, signOutEveryAccount, switchAccount } from "@/app/account/switch-actions";
 
 export type SwitcherRow = {
@@ -29,6 +30,30 @@ function Avatar({ initials, id, size }: { initials: string; id: string; size: "s
 
 function SuperBadge() {
   return <span className="inline-flex shrink-0 rounded-full bg-fg/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-snow/70">Super admin</span>;
+}
+
+const ICON_BTN = "grid h-7 w-7 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-mint/50";
+
+function IconTip({ text, x, y }: { text: string; x: number; y: number }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <span role="tooltip" className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-abyss px-1.5 py-0.5 text-[10.5px] text-snow shadow ring-1 ring-line" style={{ left: x, top: y - 6 }}>{text}</span>,
+    document.body,
+  );
+}
+
+function ActionIcon({ label, className, children, onTip, ...rest }: {
+  label: string; className?: string; children: ReactNode;
+  onTip: (text: string | null, el: HTMLElement | null) => void;
+} & ({ href: string; onClick?: () => void; "data-testid"?: string } | { type: "submit"; "data-testid"?: string })) {
+  const show = (el: HTMLElement) => onTip(label, el);
+  const hide = () => onTip(null, null);
+  const cls = `${ICON_BTN} ${className ?? ""}`;
+  const ev = { onMouseEnter: (e: { currentTarget: HTMLElement }) => show(e.currentTarget), onMouseLeave: hide, onFocus: (e: { currentTarget: HTMLElement }) => show(e.currentTarget), onBlur: hide };
+  if ("href" in rest) {
+    return <Link href={rest.href} aria-label={label} className={cls} data-testid={rest["data-testid"]} onClick={rest.onClick} {...ev}>{children}</Link>;
+  }
+  return <button type="submit" aria-label={label} className={cls} data-testid={rest["data-testid"]} {...ev}>{children}</button>;
 }
 
 export function AccountSwitcher({
@@ -96,9 +121,17 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
   accounts: SwitcherRow[]; active: SwitcherRow; addNext: string; atCap: boolean; maxAccounts: number; onClose?: () => void;
 }) {
   const others = accounts.filter((a) => !a.isActive);
-  const link = "text-[11px] text-snow/70 underline-offset-2 hover:text-snow hover:underline";
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const onTip = (text: string | null, el: HTMLElement | null) => {
+    if (!text || !el) { setTip(null); return; }
+    const r = el.getBoundingClientRect();
+    setTip({ text, x: r.left + r.width / 2, y: r.top });
+  };
+  const soft = "bg-fg/10 text-snow/75 hover:bg-fg/15 hover:text-snow";
+  const danger = "bg-alert/15 text-alert hover:bg-alert/25";
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-[var(--sc-surface-solid)] p-1.5 text-snow shadow-2xl ring-1 ring-fg/10">
+      {tip && <IconTip text={tip.text} x={tip.x} y={tip.y} />}
       <div className="flex items-start gap-2 rounded-xl px-2 pb-2 pt-1.5">
         <Avatar initials={active.initials} id={active.userId} size="lg" />
         <div className="min-w-0 flex-1">
@@ -107,13 +140,13 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
             {active.isSuperAdmin && <SuperBadge />}
           </p>
           <p className="mt-0.5 truncate text-[11px] text-snow/55">{active.portfolio}</p>
-          <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
-            <form action={signOutAccount}>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <form action={signOutAccount} className="m-0 inline-flex">
               <input type="hidden" name="userId" value={active.userId} />
-              <button type="submit" className={link} data-testid={`signout-${active.userId}`}>Sign out</button>
+              <ActionIcon label="Sign out" className={danger} onTip={onTip} type="submit" data-testid={`signout-${active.userId}`}><LogOut className="h-3.5 w-3.5" /></ActionIcon>
             </form>
-            <Link href="/account" className={link} data-testid="account-link" onClick={onClose}>My account</Link>
-            <Link href="/account#devices" className={link} onClick={onClose}>Devices</Link>
+            <ActionIcon label="My account" className={soft} onTip={onTip} href="/account" data-testid="account-link" onClick={onClose}><UserCog className="h-3.5 w-3.5" /></ActionIcon>
+            <ActionIcon label="Devices" className={soft} onTip={onTip} href="/account#devices" onClick={onClose}><MonitorSmartphone className="h-3.5 w-3.5" /></ActionIcon>
           </div>
         </div>
         {onClose && (
