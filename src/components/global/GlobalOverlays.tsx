@@ -6,15 +6,15 @@ import { messages } from "@/components/messages/store";
 import { Copilot } from "@/components/copilot/Copilot";
 import { CopilotLauncher } from "@/components/copilot/Launcher";
 import { flashAnchor } from "@/lib/client/anchor";
-import { setMapStyle, setMarkers } from "@/lib/client/mapStyle";
-import { MARKERS_KEY, STYLE_KEY, isMapStyle } from "@/lib/theme";
+import { hydrateMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
+import { MARKERS_KEY, STYLE_KEY, normalizeMapStyle } from "@/lib/theme";
 
 type Me = { signedIn: boolean; ai: boolean; messages: boolean; prefs?: { mapStyle?: string; markers?: string } };
 
 /** A new device (nothing saved locally yet) takes the style saved on the account. */
 function adoptAccountPrefs(p: Me["prefs"]) {
   try {
-    if (p?.mapStyle && isMapStyle(p.mapStyle) && !localStorage.getItem(STYLE_KEY)) setMapStyle(p.mapStyle, { remote: false });
+    if (p?.mapStyle && normalizeMapStyle(p.mapStyle) && !localStorage.getItem(STYLE_KEY)) setMapStyle(normalizeMapStyle(p.mapStyle)!, { remote: false });
     if ((p?.markers === "symbol" || p?.markers === "realistic") && !localStorage.getItem(MARKERS_KEY)) setMarkers(p.markers, { remote: false });
   } catch { /* private mode */ }
 }
@@ -28,6 +28,7 @@ const QUIET = /^\/(ticket\/[^/]+\/print|login|app\/[^/]+\/login)/;
 export function GlobalOverlays() {
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => { hydrateMapPrefs(); }, []);
   useEffect(() => {
     let off = false;
     fetch("/api/me", { cache: "no-store" }).then((r) => r.json()).then((j: Me) => { if (!off) { setMe(j); if (j.signedIn) adoptAccountPrefs(j.prefs); if (j.messages) messages.enable(); } }).catch(() => {});

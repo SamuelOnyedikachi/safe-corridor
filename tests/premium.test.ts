@@ -10,7 +10,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, schema, sql } from "@/db";
 import type { Viewer } from "@/lib/auth";
-import { parsePrefs, mergePrefs, themeFor, THEME_BOOT_SCRIPT, STYLE_KEY } from "@/lib/theme";
+import { parsePrefs, mergePrefs, themeFor, THEME_BOOT_SCRIPT, STYLE_KEY, normalizeMapStyle } from "@/lib/theme";
 import { toGeoJSON, fromGeoJSON, circleRadius, moveCircle, circleRing, describe as describeFeature, type TFeature } from "@/lib/mapTools";
 import { canUseLiveDrawTools } from "@/lib/drawGate";
 import { drawRolesOr, envDefaults, mergeSettings } from "@/lib/settings";
@@ -45,9 +45,19 @@ describe("theme follows the map style", () => {
     expect(parsePrefs("nope")).toEqual({});
     expect(mergePrefs({ mapStyle: "dark", markers: "symbol" }, { mapStyle: "light" })).toEqual({ mapStyle: "light", markers: "symbol" });
   });
-  it("boot script reads the saved style before paint (no flash)", () => {
+  it("migrates older style names (night/day) and ignores unknown basemap overrides", () => {
+    expect(normalizeMapStyle("night")).toBe("dark");
+    expect(normalizeMapStyle("Day")).toBe("light");
+    expect(normalizeMapStyle("openstreetmap")).toBe("osm");
+    expect(normalizeMapStyle("satellite")).toBeNull();
+    expect(parsePrefs({ mapStyle: "night" })).toEqual({ mapStyle: "dark" });
+    expect(parsePrefs({ mapStyle: "day" })).toEqual({ mapStyle: "light" });
+  });
+  it("boot script reads the saved style before paint (no flash) and understands aliases", () => {
     expect(THEME_BOOT_SCRIPT).toContain(STYLE_KEY);
     expect(THEME_BOOT_SCRIPT).toContain("dataset.theme");
+    expect(THEME_BOOT_SCRIPT).toContain("night");
+    expect(THEME_BOOT_SCRIPT).toContain("day");
   });
 });
 

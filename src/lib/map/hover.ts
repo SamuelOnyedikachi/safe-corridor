@@ -185,7 +185,7 @@ export function hoverGeneric(key: string, kicker: string, title: string, rows: s
 
 /** Interactive layers — chrome (edit handles, the heading chevron) is omitted. */
 export const LIVE_HOVER_LAYERS = [
-  "sc-adv-fill", "sc-adv-line", "sc-adv-road", "sc-adv-pt", "sc-adv-icon",
+  "sc-adv-fill", "sc-adv-line", "sc-adv-road", "sc-adv-icon",
   "sc-gf-fill", "sc-gf-line", "sc-gf-icon",
   "sc-routes", "sc-sel-todo", "sc-sel-done-glow", "sc-sel-done",
   "sc-parks", "sc-parks-label",

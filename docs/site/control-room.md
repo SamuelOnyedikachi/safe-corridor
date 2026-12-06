@@ -3,7 +3,7 @@ title: Control room
 area: Operations
 order: 30
 access: staff
-pages: /control, /control/search, /control/reports
+pages: /control, /control/search, /control/reports, /control/convoys
 summary: Alerts, trips, filters, markers and the field reports inbox.
 ---
 
@@ -27,3 +27,6 @@ Reports from the driver and passenger apps land in the inbox. Nothing there rais
 
 ## Sample data and simulation {#simulation}
 Operators that look obviously simulated are marked "Simulated". The super admin controls the simulation under [Platform settings](/docs/admin-settings#simulation).
+
+## Convoys {#convoys}
+Government groups plan and run their own convoys under **Convoys**. Each convoy vehicle is tracked as a trip, so alarms, geofences and zone history work as usual. Convoys never show on the public map, and convoy codes cannot be looked up by the public.

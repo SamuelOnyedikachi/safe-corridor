@@ -92,4 +92,4 @@ export function overlayForLayer(layerId: string, props: Record<string, unknown> 
   return null;
 }
 /** Overlay layers a Query-area click looks at, most specific first (park icons over zone fills over routes). */
-export const OVERLAY_LAYERS = ["sc-parks", "sc-park-bldg", "sc-gf-icon", "sc-adv-icon", "sc-adv-pt", "sc-adv-road", "sc-gf-fill", "sc-adv-fill", "sc-corridor-fill", "sc-routes", "sc-route-line"];
+export const OVERLAY_LAYERS = ["sc-parks", "sc-park-bldg", "sc-gf-icon", "sc-adv-icon", "sc-adv-road", "sc-gf-fill", "sc-adv-fill", "sc-corridor-fill", "sc-routes", "sc-route-line"];

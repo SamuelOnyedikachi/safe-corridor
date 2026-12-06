@@ -25,7 +25,7 @@ Imports accept CSV with `name, kind, lat, lon` (optional `state`, `phone`, `note
 Real landmarks come from OpenStreetMap (© OpenStreetMap contributors, ODbL) along the corridors: police, FRSC, hospitals and health centres, fuel stations, motor parks and transport companies, government houses and secretariats, schools and places of worship. They are saved in `data/landmarks/osm-corridors.json`, so importing never calls Overpass. Run `npm run landmarks:import` (dry run) then `npm run landmarks:import -- --apply`, or use **Import** on the review page. Re-running is safe: rows are matched on their OSM id and your edits are kept.
 
 ## Landmark review {#review}
-Health facilities and possible duplicates wait in **Admin → Landmarks → Review queue**; nothing in the queue shows on alerts until approved. Other kinds go live as unverified. AI suggestions only tidy what the source says (name, kind, phone); they never add places or numbers.
+Health facilities and possible duplicates wait in **Safety → Landmark review**; nothing in the queue shows on alerts until approved. Other kinds go live as unverified. AI suggestions only tidy what the source says (name, kind, phone); they never add places or numbers.
 
 ## Mark an area {#mark-area}
 Search a state, senatorial district (e.g. Abia North) or LGA in the map toolkit to mark its boundary. Boundaries are from OCHA COD-AB (CC BY-IGO), simplified.

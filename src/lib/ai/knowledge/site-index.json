@@ -516,7 +516,7 @@
    "anchor": "verification",
    "title": "Verification",
    "page": "Ambulance services",
-   "text": "Verification. Super admins review applications under Admin → Ambulance providers . Like passenger verification, every check is optional by default; checks marked required must be ticked before Verify works. A verified service gets its own organisation and a crew login for the Ambulance app. The temporary password is shown once; read it to the provider on the phone, and they must change it at first sign-in.",
+   "text": "Verification. Super admins review applications under Safety → Ambulance providers . Like passenger verification, every check is optional by default; checks marked required must be ticked before Verify works. A verified service gets its own organisation and a crew login for the Ambulance app. The temporary password is shown once; read it to the provider on the phone, and they must change it at first sign-in.",
    "access": "public",
    "pages": []
   },
@@ -609,7 +609,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -624,7 +625,24 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
+   ]
+  },
+  {
+   "id": "doc:control-room#convoys",
+   "kind": "doc",
+   "route": "/docs/control-room",
+   "anchor": "convoys",
+   "title": "Convoys",
+   "page": "Control room",
+   "text": "Convoys. Government groups plan and run their own convoys under Convoys . Each convoy vehicle is tracked as a trip, so alarms, geofences and zone history work as usual. Convoys never show on the public map, and convoy codes cannot be looked up by the public.",
+   "access": "staff",
+   "pages": [
+    "/control",
+    "/control/search",
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -639,7 +657,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -654,7 +673,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -669,7 +689,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -684,7 +705,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -699,7 +721,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -714,7 +737,8 @@
    "pages": [
     "/control",
     "/control/search",
-    "/control/reports"
+    "/control/reports",
+    "/control/convoys"
    ]
   },
   {
@@ -850,7 +874,7 @@
    "anchor": "org-settings",
    "title": "Organisation settings",
    "page": "Fleet and drivers",
-   "text": "Organisation settings. Each operator can set its alarm timers, minimum verification level (never lower than the platform minimum), compliance blocking and agency coverage. Suspending an organisation removes its staff's access; trips and records are kept. Operators set their own alarm rules on the organisation page: the acknowledge timer (the platform default applies if unset), the long-stop alarm, the silence alarm, the off-route buffer and the minimum passenger verification level (never lower than the platform minimum). Changes apply to the next alarm. Long stops inside a motor park's radius never raise an alarm; the national park list is under Admin → Motor parks.",
+   "text": "Organisation settings. Each operator can set its alarm timers, minimum verification level (never lower than the platform minimum), compliance blocking and agency coverage. Suspending an organisation removes its staff's access; trips and records are kept. Operators set their own alarm rules on the organisation page: the acknowledge timer (the platform default applies if unset), the long-stop alarm, the silence alarm, the off-route buffer and the minimum passenger verification level (never lower than the platform minimum). Changes apply to the next alarm. Long stops inside a motor park's radius never raise an alarm; the national park list is under Fleet → Motor parks.",
    "access": "staff",
    "pages": [
     "/console",
@@ -936,7 +960,7 @@
    "anchor": "create",
    "title": "Drawing a zone",
    "page": "Geofences",
-   "text": "Drawing a zone. Open Admin → Geofences . Draw a polygon or a circle with the map tools, or pick a state or senatorial district boundary from the list. Then name the zone, choose its type and alerts: On enter and on exit fire when a vehicle crosses the edge. Dwell fires once when a vehicle stays inside longer than the minutes you set. Active hours (WAT, Africa/Lagos) limit when it alerts, for example 22:00 to 05:00 across midnight. Outside those hours events are still logged as \"Outside active hours\" but do not alert. Applies to limits the zone to one operator or one route; leave it on all vehicles otherwise. Operator admins and control operators manage their own operator's zones. Corridor ad",
+   "text": "Drawing a zone. Open Safety → Geofences . Draw a polygon or a circle with the map tools, or pick a state or senatorial district boundary from the list. Then name the zone, choose its type and alerts: On enter and on exit fire when a vehicle crosses the edge. Dwell fires once when a vehicle stays inside longer than the minutes you set. Active hours (WAT, Africa/Lagos) limit when it alerts, for example 22:00 to 05:00 across midnight. Outside those hours events are still logged as \"Outside active hours\" but do not alert. Applies to limits the zone to one operator or one route; leave it on all vehicles otherwise. Operator admins and control operators manage their own operator's zones. Corridor a",
    "access": "staff",
    "pages": [
     "/admin/geofences",
@@ -1685,7 +1709,7 @@
    "anchor": "review",
    "title": "Landmark review",
    "page": "Risk zones, advisories and landmarks",
-   "text": "Landmark review. Health facilities and possible duplicates wait in Admin → Landmarks → Review queue ; nothing in the queue shows on alerts until approved. Other kinds go live as unverified. AI suggestions only tidy what the source says (name, kind, phone); they never add places or numbers.",
+   "text": "Landmark review. Health facilities and possible duplicates wait in Safety → Landmark review ; nothing in the queue shows on alerts until approved. Other kinds go live as unverified. AI suggestions only tidy what the source says (name, kind, phone); they never add places or numbers.",
    "access": "staff",
    "pages": [
     "/admin/corridors",

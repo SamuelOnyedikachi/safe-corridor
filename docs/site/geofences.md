@@ -19,7 +19,7 @@ A geofence is a zone you draw. Every GPS fix from a vehicle on a live operator t
 Severity (low, medium or high) sets the severity of the alarm it raises.
 
 ## Drawing a zone {#create}
-Open **Admin → Geofences**. Draw a polygon or a circle with the map tools, or pick a state or senatorial district boundary from the list. Then name the zone, choose its type and alerts:
+Open **Safety → Geofences**. Draw a polygon or a circle with the map tools, or pick a state or senatorial district boundary from the list. Then name the zone, choose its type and alerts:
 - **On enter** and **on exit** fire when a vehicle crosses the edge.
 - **Dwell** fires once when a vehicle stays inside longer than the minutes you set.
 - **Active hours** (WAT, Africa/Lagos) limit when it alerts, for example 22:00 to 05:00 across midnight. Outside those hours events are still logged as "Outside active hours" but do not alert.

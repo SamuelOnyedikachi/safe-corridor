@@ -55,46 +55,77 @@ export const canUseControlRoom = (v: Viewer) => {
 /** Government trips: convoy pages for the super admin, the central room, and a government group's admins and control operators. */
 export const canSeeConvoys = (v: Viewer) => v.isSuperAdmin || v.memberships.some((m) => m.role === "central_operator" || (m.groupKind === "government" && (m.role === "owner_admin" || m.role === "control_operator")));
 
+export type NavGroupId = "maps" | "operations" | "fleet" | "safety" | "admin";
+export type NavGroup = { id: NavGroupId; label: string; icon: string; tone: NavTone; href: string; items: NavItem[] };
+
+/** Top-bar groups, in order. `href` is the page the group label opens when more than one item is visible. */
+const GROUP_DEFS: { id: NavGroupId; label: string; icon: string; tone: NavTone; href: string; items: string[] }[] = [
+  { id: "maps", label: "Maps", icon: "Map", tone: "mint", href: "/", items: ["/", "/control", "/control/convoys"] },
+  { id: "operations", label: "Operations", icon: "LayoutDashboard", tone: "sky", href: "/dashboard", items: ["/dashboard", "/departures", "/park", "/finance", "/driver", "/app/agency", "/app/park"] },
+  { id: "fleet", label: "Fleet", icon: "Truck", tone: "sky", href: "/console", items: ["/console", "/admin/parks", "/passengers", "/admin/import", "/admin/schedules"] },
+  { id: "safety", label: "Safety", icon: "ShieldAlert", tone: "amber", href: "/admin/corridors", items: ["/admin/corridors", "/admin/geofences", "/admin/landmarks", "/admin/landmarks/review", "/admin/ambulances"] },
+  { id: "admin", label: "Admin", icon: "SlidersHorizontal", tone: "mute", href: "/admin/orgs", items: ["/admin/orgs", "/admin/staff", "/reports", "/admin/devices", "/admin/settings", "/admin/audit", "/admin/duplicates", "/admin/ai"] },
+];
+
+/** True when `active` is this item, and not a more specific sibling (so /control is not current on /control/convoys). */
+export function navItemIsActive(active: string | undefined, href: string, hrefs: string[]) {
+  if (!active) return false;
+  if (href === "/") return active === "/";
+  if (active !== href && !active.startsWith(href + "/")) return false;
+  return !hrefs.some((other) => other !== href && other.startsWith(href + "/") && (active === other || active.startsWith(other + "/")));
+}
+
 /**
- * Main links (always visible) and admin links (grouped under "Admin"). "Live map" comes straight after the site name,
- * then "Control room" for those who may use it; the rest follow.
+ * Staff top nav as up to five groups of related pages. Empty groups are omitted; a group with one visible item is shown
+ * as a plain link (the page's own label). The group label, when it is a menu, opens `href` (or the first visible item).
  */
 export function navFor(v: Viewer) {
   const r = new Set(v.memberships.map((m) => m.role));
   const all = v.isSuperAdmin;
-  const main: NavItem[] = [item("/", "Live map")];
-  if (canUseControlRoom(v)) main.push(item("/control", "Control room"));
-  if (canSeeConvoys(v)) main.push(item("/control/convoys", "Convoys"));
-  if (canSeeDashboard(v)) main.push(item("/dashboard", "Dashboard"));
-  if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) main.push(item("/departures", "Departures"));
-  if (all || r.has("park_clerk") || r.has("owner_admin")) main.push(item("/park", "Park"));
-  if (r.has("driver")) main.push(item("/driver", "Driver"));
-  if (r.has("agency_officer")) main.push(item("/app/agency", "Agency room"));
-  if (r.has("park_manager")) main.push(item("/app/park", "Arrivals"));
-  if (all || r.has("finance") || r.has("owner_admin")) main.push(item("/finance", "Finance"));
-  const admin: NavItem[] = [];
-  if (all || r.has("owner_admin")) admin.push(item("/console", "Fleet & routes"));
-  if (canManageParks(v)) admin.push(item("/admin/parks", "Motor parks"));
-  if (canSeeDirectory(v)) admin.push(item("/passengers", "Passengers"));
-  if (canImport(v) || r.has("park_clerk")) admin.push(item("/admin/import", "Import"));
-  if (canAdminister(v)) { admin.push(item("/admin/orgs", "Organisations")); admin.push(item("/admin/staff", "Staff accounts")); }
-  if (all || r.has("corridor_admin") || r.has("central_operator")) admin.push(item("/admin/corridors", "Risk zones & advisories"));
-  if (canManageGeofences(v)) admin.push(item("/admin/geofences", "Geofences"));
-  if (canManageAdvisories(v)) { admin.push(item("/admin/landmarks", "Landmarks")); admin.push(item("/admin/landmarks/review", "Landmark review")); }
-  if (all) admin.push(item("/admin/ambulances", "Ambulance providers"));
-  if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(item("/admin/schedules", "Schedules"));
-  if (canSeeReports(v)) admin.push(item("/reports", "Reports"));
-  if (all) { admin.push(item("/admin/devices", "Signed-in devices")); admin.push(item("/admin/settings", "Platform settings")); admin.push(item("/admin/audit", "Audit log")); }
+  const byHref = new Map<string, NavItem>();
+  const add = (href: string, label: string) => { byHref.set(href, item(href, label)); };
+  add("/", "Live map");
+  if (canUseControlRoom(v)) add("/control", "Control room");
+  if (canSeeConvoys(v)) add("/control/convoys", "Convoys");
+  if (canSeeDashboard(v)) add("/dashboard", "Dashboard");
+  if (all || r.has("park_clerk") || r.has("owner_admin") || r.has("control_operator") || r.has("central_operator")) add("/departures", "Departures");
+  if (all || r.has("park_clerk") || r.has("owner_admin")) add("/park", "Park");
+  if (r.has("driver")) add("/driver", "Driver");
+  if (r.has("agency_officer")) add("/app/agency", "Agency room");
+  if (r.has("park_manager")) add("/app/park", "Arrivals");
+  if (all || r.has("finance") || r.has("owner_admin")) add("/finance", "Finance");
+  if (all || r.has("owner_admin")) add("/console", "Fleet & routes");
+  if (canManageParks(v)) add("/admin/parks", "Motor parks");
+  if (canSeeDirectory(v)) add("/passengers", "Passengers");
+  if (canImport(v) || r.has("park_clerk")) add("/admin/import", "Import");
+  if (canAdminister(v)) { add("/admin/orgs", "Organisations"); add("/admin/staff", "Staff accounts"); }
+  if (all || r.has("corridor_admin") || r.has("central_operator")) add("/admin/corridors", "Risk zones & advisories");
+  if (canManageGeofences(v)) add("/admin/geofences", "Geofences");
+  if (canManageAdvisories(v)) { add("/admin/landmarks", "Landmarks"); add("/admin/landmarks/review", "Landmark review"); }
+  if (all) add("/admin/ambulances", "Ambulance providers");
+  if (all || r.has("owner_admin") || r.has("park_clerk")) add("/admin/schedules", "Schedules");
+  if (canSeeReports(v)) add("/reports", "Reports");
+  if (all) { add("/admin/devices", "Signed-in devices"); add("/admin/settings", "Platform settings"); add("/admin/audit", "Audit log"); }
   // AI pages: the settings page is always there for the super admin; the rest only when AI_PROVIDER is set.
   const aiEnv = !!process.env.AI_PROVIDER && process.env.AI_PROVIDER !== "off";
-  if (aiEnv && canAdminister(v)) admin.push(item("/admin/duplicates", "Duplicates"));
-  if (all) admin.push(item("/admin/ai", "AI assistance"));
-  return { main, admin };
+  if (aiEnv && canAdminister(v)) add("/admin/duplicates", "Duplicates");
+  if (all) add("/admin/ai", "AI assistance");
+
+  const groups: NavGroup[] = [];
+  for (const g of GROUP_DEFS) {
+    const items = g.items.map((h) => byHref.get(h)).filter((x): x is NavItem => !!x);
+    if (!items.length) continue;
+    groups.push({ id: g.id, label: g.label, icon: g.icon, tone: g.tone, href: items.find((i) => i.href === g.href)?.href ?? items[0]!.href, items });
+  }
+  // main / admin kept for older call sites: operations work vs the rest.
+  const main = groups.filter((g) => g.id === "maps" || g.id === "operations").flatMap((g) => g.items);
+  const admin = groups.filter((g) => g.id !== "maps" && g.id !== "operations").flatMap((g) => g.items);
+  return { groups, main, admin };
 }
 
 /** Every page this viewer may open from the menus (used to validate links the AI assistant offers). */
 export function allowedPages(v: Viewer): NavItem[] {
-  const { main, admin } = navFor(v);
+  const { groups } = navFor(v);
   const extra = canUseControlRoom(v) ? [item("/control/search", "Incident search"), item("/control/reports", "Reports inbox")] : [];
-  return [...main, ...admin, ...extra, item("/account", "My account")];
+  return [...groups.flatMap((g) => g.items), ...extra, item("/account", "My account")];
 }

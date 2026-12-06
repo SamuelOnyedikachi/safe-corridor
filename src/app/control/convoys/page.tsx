@@ -26,13 +26,8 @@ export default async function ConvoysPage() {
   ]) : [[], []];
   const today = lagosDate(new Date());
   return (
-    <AdminPage v={v} active="/control/convoys" title="Convoys" actions={<Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>}>
-      <ul className="list-disc space-y-0.5 pl-5 text-sm text-snow/60">
-        <li>Government groups plan and run their own convoys.</li>
-        <li>Each convoy vehicle is tracked as a trip.</li>
-        <li>Alarms, geofences and zone history work as usual.</li>
-        <li>Convoys never show on the public map.</li>
-      </ul>
+    <AdminPage v={v} active="/control/convoys" title="Convoys" actions={<Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>}
+      info={{ text: "Government groups run their own convoys as trips, with the usual alarms, and they never appear on the public map.", doc: "control-room#convoys" }}>
       {manage.map((g) => (
         <Panel key={g.id} title={`Plan a convoy · ${g.name}`} icon="Flag">
           <ActionForm action={newConvoy} resetOnOk className="grid gap-3 sm:grid-cols-6">
