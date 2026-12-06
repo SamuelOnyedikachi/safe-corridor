@@ -39,18 +39,16 @@ describe("shared map view", () => {
 });
 
 describe("legend placement", () => {
-  const widgets = { left: 12, right: 312, bottom: 520 };
-  it("starts just right of the left widget column", () => {
-    expect(legendPosition({ height: 900 }, widgets, { height: 120 })).toEqual({ left: 320, bottom: 56 });
+  const box = { width: 1200, height: 900 };
+  const dock = { left: 500, top: 818, right: 900, bottom: 866 };
+  it("sits at the left edge on the same baseline as the dock", () => {
+    expect(legendPosition(box, dock, { width: 220, height: 36 })).toEqual({ left: 12, bottom: 34 });
   });
-  it("does not shift sideways when the legend is taller than the remaining gap", () => {
-    expect(legendPosition({ height: 600 }, widgets, { height: 200 })).toEqual({ left: 320, bottom: 56 });
+  it("wraps above the dock when the row is too narrow", () => {
+    expect(legendPosition({ width: 600, height: 900 }, { left: 80, top: 818, right: 520, bottom: 866 }, { width: 280, height: 36 })).toEqual({ left: 12, bottom: 90 });
   });
-  it("sits near the map's left edge when there is no left column", () => {
-    expect(legendPosition({ height: 600 }, null, { height: 30 })).toEqual({ left: 12, bottom: 56 });
-  });
-  it("docks the horizontal legend at the attribution inset, still after the left column", () => {
-    expect(legendPosition({ height: 600 }, widgets, { height: 30 }, 36, true)).toEqual({ left: 320, bottom: 36 });
+  it("uses the shared footer inset when there is no dock", () => {
+    expect(legendPosition({ width: 1200, height: 600 }, null, { width: 220, height: 36 })).toEqual({ left: 12, bottom: 34 });
   });
 });
 

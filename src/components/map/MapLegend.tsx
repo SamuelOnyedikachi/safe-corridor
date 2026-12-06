@@ -1,14 +1,16 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export type LegendItem = { key: string; label: string; swatch: string };
 export type LegendGroup = { id: string; label: string; items: LegendItem[] };
 
-/** Short screens (map under ~640 px tall, or a window under ~760 px) get the one-row legend with labels on hover. */
-export const LEGEND_COMPACT_MAP_H = 640;
-export const LEGEND_COMPACT_WIN_H = 760;
-/** Fallback footer inset when the MapLibre attribution is not on the map (matches its default 10 px margin). */
-export const LEGEND_ATTRIB_INSET = 10;
+/** Shared with the Map/Filters dock (`bottom-[34px]`): 8 px above the 26 px footer. */
+export const LEGEND_BOTTOM = 34;
+/** Gap between the legend and the dock when the pill has to wrap up a row. */
+export const LEGEND_GAP = 8;
+/** Space reserved under the widget column so cards never sit on the legend. */
+export const LEGEND_WIDGET_BOTTOM = 80;
 
 export const TRIP_STATUS_ITEMS: LegendItem[] = [
   { key: "on_route", label: "On route", swatch: "bg-mint" },
@@ -39,44 +41,34 @@ export function tripLegendStatus(t: { status: string; progress?: number | null; 
   return "on_route";
 }
 
-type Pos = { left: number; top?: number; bottom?: number };
+type Pos = { left: number; bottom: number };
+
 /**
- * Pure placement: just right of the left column (widget stack) when one is visible, otherwise 12 px from the
- * map's left edge, and the same footer inset (`reserve`). The legend never shifts sideways because of its own
- * height; the toolbar shortens instead if they would overlap.
+ * Horizontal pill at the map's left inset (12 px), on the same bottom baseline as the dock (`reserve`).
+ * The control-room sidebar lives outside the map, so 12 px is already just right of an open sidebar and
+ * near the screen edge when it is collapsed. If the pill would overlap the dock, it wraps up above it.
  */
-export function legendPosition(_c: { height: number }, col: { left: number; right: number; bottom: number } | null, _legend: { height: number }, reserve = 56, _compact = false): Pos {
-  const left = col && col.right > 0 ? Math.max(12, Math.round(col.right) + 8) : 12;
+export function legendPosition(
+  box: { width: number; height: number },
+  dock: { left: number; top: number; right: number; bottom: number } | null,
+  legend: { width: number; height: number },
+  reserve = LEGEND_BOTTOM,
+  gap = LEGEND_GAP,
+): Pos {
+  const left = 12;
+  if (dock && legend.width > 0 && left + legend.width + gap > dock.left) {
+    return { left, bottom: Math.round(box.height - dock.top + gap) };
+  }
   return { left, bottom: reserve };
 }
 
-function Swatch({ it, hidden, onToggle, compact }: { it: LegendItem; hidden?: boolean; onToggle?: (key: string) => void; compact: boolean }) {
-  const tip = hidden ? `Show ${it.label}` : onToggle ? `Hide ${it.label}` : it.label;
-  const body = (
-    <>
-      <span className={`h-2 w-2 rounded-full ${it.swatch} ${hidden ? "opacity-30" : ""}`} />
-      {compact && (
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-[41] mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-abyss px-1.5 py-0.5 text-[10.5px] text-snow opacity-0 shadow ring-1 ring-line transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{tip}</span>
-      )}
-      {!compact && <span className={hidden ? "text-snow/35 line-through" : ""}>{it.label}</span>}
-    </>
-  );
-  const cls = compact
-    ? `group relative grid h-5 w-5 place-items-center rounded-md outline-none hover:bg-fg/10 focus-visible:ring-1 focus-visible:ring-mint ${hidden ? "opacity-60" : ""}`
-    : `group flex items-center gap-2 rounded-md px-0.5 text-left outline-none hover:bg-fg/10 focus-visible:ring-1 focus-visible:ring-mint ${hidden ? "opacity-70" : ""}`;
-  if (!onToggle) return <span role="listitem" tabIndex={0} title={it.label} aria-label={it.label} className={cls}>{body}</span>;
+function Tabs({ groups, group, onGroup }: { groups: LegendGroup[]; group: string; onGroup: (id: string) => void }) {
   return (
-    <button type="button" role="listitem" title={tip} aria-label={tip} aria-pressed={!hidden} data-legend-key={it.key} onClick={() => onToggle(it.key)} className={cls}>{body}</button>
-  );
-}
-
-function Tabs({ groups, group, onGroup, compact }: { groups: LegendGroup[]; group: string; onGroup: (id: string) => void; compact: boolean }) {
-  return (
-    <div className={`flex shrink-0 rounded-md bg-fg/10 p-0.5 ${compact ? "mr-1" : "mb-1.5"}`} role="tablist" aria-label="Legend group">
+    <div className="mr-1 flex shrink-0 rounded-md bg-fg/10 p-0.5" role="tablist" aria-label="Legend group">
       {groups.map((g) => (
         <button key={g.id} type="button" role="tab" aria-selected={group === g.id} data-testid={`legend-tab-${g.id}`}
           onClick={() => onGroup(g.id)}
-          className={`rounded px-1.5 font-semibold leading-none ${compact ? "py-1 text-[10px]" : "py-1 text-[11px]"} ${group === g.id ? "bg-night text-snow shadow-sm" : "text-snow/50 hover:text-snow/80"}`}>
+          className={`rounded px-1.5 py-1 text-[10px] font-semibold leading-none ${group === g.id ? "bg-night text-snow shadow-sm" : "text-snow/50 hover:text-snow/80"}`}>
           {g.label}
         </button>
       ))}
@@ -84,11 +76,32 @@ function Tabs({ groups, group, onGroup, compact }: { groups: LegendGroup[]; grou
   );
 }
 
+function Swatch({ it, hidden, onToggle, onTip }: {
+  it: LegendItem; hidden?: boolean; onToggle?: (key: string) => void;
+  onTip: (text: string | null, el: HTMLElement | null) => void;
+}) {
+  const tip = hidden ? `Show ${it.label}` : onToggle ? `Hide ${it.label}` : it.label;
+  const show = (el: HTMLElement) => onTip(tip, el);
+  const hide = () => onTip(null, null);
+  const cls = `grid h-5 w-5 place-items-center rounded-md outline-none hover:bg-fg/10 focus-visible:ring-1 focus-visible:ring-mint ${hidden ? "opacity-60" : ""}`;
+  const body = <span className={`h-2 w-2 rounded-full ${it.swatch} ${hidden ? "opacity-30" : ""}`} />;
+  if (!onToggle) {
+    return (
+      <span role="listitem" tabIndex={0} title={it.label} aria-label={it.label} className={cls}
+        onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={hide} onFocus={(e) => show(e.currentTarget)} onBlur={hide}>{body}</span>
+    );
+  }
+  return (
+    <button type="button" role="listitem" title={tip} aria-label={tip} aria-pressed={!hidden} data-legend-key={it.key}
+      onClick={() => onToggle(it.key)} className={cls}
+      onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={hide} onFocus={(e) => show(e.currentTarget)} onBlur={hide}>{body}</button>
+  );
+}
+
 /**
- * Map legend docked at the footer, just right of the left widget column when one is visible, otherwise at the map's
- * left edge. The toolbar shortens if they would overlap; the legend never jumps sideways because of its own height.
- * On short screens it turns into a single row of swatches whose labels show on hover or focus, in line with the attribution.
- * Optional `groups` render a Trip status / Alarms switch; optional `onToggle` makes each swatch a filter.
+ * Always-horizontal map legend: a pill of group tabs (control room), coloured dots and a close button, docked at the
+ * left of the map on the same baseline as the Map/Filters dock. Labels appear in a high z-index portal so they are
+ * never hidden behind the dock. Optional `groups` render a Trip status / Alarms switch; `onToggle` makes each dot a filter.
  */
 export function MapLegend({
   items, extra, groups, group, onGroup, hidden = [], onToggle, onClose, testId = "map-legend",
@@ -100,14 +113,13 @@ export function MapLegend({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos | null>(null);
-  const [compact, setCompact] = useState(false);
   const [tab, setTab] = useState(group ?? groups?.[0]?.id ?? "");
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const active = group ?? tab;
   const off = new Set(hidden);
   const shown: LegendItem[] = groups
     ? (groups.find((g) => g.id === active)?.items ?? groups[0]?.items ?? [])
     : [...(items ?? []), ...(extra ?? [])];
-  const tallest = groups ? Math.max(0, ...groups.map((g) => g.items.length)) : shown.length;
 
   useLayoutEffect(() => {
     const el = ref.current, box = el?.parentElement;
@@ -116,61 +128,59 @@ export function MapLegend({
     const measure = () => {
       raf = 0;
       const c = box.getBoundingClientRect();
-      const small = c.height < LEGEND_COMPACT_MAP_H || window.innerHeight < LEGEND_COMPACT_WIN_H;
-      setCompact(small);
-      const colEl = box.querySelector<HTMLElement>("[data-sc-avoid=widgets]");
-      const col = colEl ? colEl.getBoundingClientRect() : null;
-      const colBox = col && col.width > 8 && col.height > 8 && col.right > c.left + 8
-        ? { left: col.left - c.left, right: col.right - c.left, bottom: col.bottom - c.top }
-        : null;
       const r = el.getBoundingClientRect();
-      const attrib = box.querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
-      const a = attrib?.getBoundingClientRect();
-      const inset = a && a.height > 0 ? Math.max(0, Math.round(c.bottom - a.bottom)) : LEGEND_ATTRIB_INSET;
-      const dock = box.querySelector<HTMLElement>("[data-sc-avoid=dock], [data-sc-avoid=replay]");
-      const d = dock?.getBoundingClientRect();
-      const aboveDock = d && d.height > 0 ? Math.max(56, Math.round(c.bottom - d.top) + 8) : 56;
+      const dockEl = box.querySelector<HTMLElement>("[data-sc-avoid=dock], [data-sc-avoid=replay]");
+      const d = dockEl ? dockEl.getBoundingClientRect() : null;
+      const dock = d && d.width > 0
+        ? { left: d.left - c.left, top: d.top - c.top, right: d.right - c.left, bottom: d.bottom - c.top }
+        : null;
+      const reserve = d && d.height > 0 ? Math.max(LEGEND_BOTTOM, Math.round(c.bottom - d.bottom)) : LEGEND_BOTTOM;
       setPos(legendPosition(
-        { height: c.height },
-        colBox,
-        { height: r.height },
-        small ? inset : aboveDock,
-        small,
+        { width: c.width, height: c.height },
+        dock,
+        { width: r.width, height: r.height },
+        reserve,
       ));
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
     const ro = new ResizeObserver(queue);
     ro.observe(box); ro.observe(el);
     let watched: Element | null = null;
-    const attach = () => { const col = box.querySelector("[data-sc-avoid=widgets]"); if (col !== watched) { if (watched) ro.unobserve(watched); if (col) ro.observe(col); watched = col; } queue(); };
+    const attach = () => {
+      const dock = box.querySelector("[data-sc-avoid=dock], [data-sc-avoid=replay]");
+      if (dock !== watched) { if (watched) ro.unobserve(watched); if (dock) ro.observe(dock); watched = dock; }
+      queue();
+    };
     const mo = new MutationObserver(attach);
-    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
     attach();
     addEventListener("resize", queue);
     return () => { ro.disconnect(); mo.disconnect(); removeEventListener("resize", queue); if (raf) cancelAnimationFrame(raf); };
-  }, [active]);
+  }, [active, shown.length]);
 
   const pickGroup = (id: string) => { setTab(id); onGroup?.(id); };
+  const onTip = (text: string | null, el: HTMLElement | null) => {
+    if (!text || !el) { setTip(null); return; }
+    const r = el.getBoundingClientRect();
+    setTip({ text, x: r.left + r.width / 2, y: r.top });
+  };
 
   return (
-    <div ref={ref} data-sc-avoid="legend" data-testid={testId} data-compact={compact || undefined} data-group={groups ? active : undefined}
-      style={pos ? { left: pos.left, top: pos.top, bottom: pos.bottom } : { left: 12, bottom: 56, visibility: "hidden" }}
-      className={`sc-fade absolute z-[40] hidden rounded-xl bg-night/90 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block ${compact ? "px-2 py-1.5" : "px-3 py-2"}`}>
-      {compact ? (
+    <>
+      <div ref={ref} data-sc-avoid="legend" data-testid={testId} data-compact="" data-group={groups ? active : undefined}
+        style={pos ? { left: pos.left, bottom: pos.bottom } : { left: 12, bottom: LEGEND_BOTTOM, visibility: "hidden" }}
+        className="sc-fade absolute z-[40] hidden rounded-xl bg-night/90 px-2 py-1.5 text-[11px] text-snow/70 shadow-xl ring-1 ring-line backdrop-blur md:block">
         <div className="flex items-center gap-1" role="list" aria-label="Map legend">
-          {groups && groups.length > 1 && <Tabs groups={groups} group={active} onGroup={pickGroup} compact />}
-          {shown.map((it) => <Swatch key={it.key} it={it} hidden={off.has(it.key)} onToggle={onToggle} compact />)}
+          {groups && groups.length > 1 && <Tabs groups={groups} group={active} onGroup={pickGroup} />}
+          {shown.map((it) => <Swatch key={it.key} it={it} hidden={off.has(it.key)} onToggle={onToggle} onTip={onTip} />)}
           {onClose && <button onClick={onClose} className="ml-0.5 px-1 text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button>}
         </div>
-      ) : (
-        <>
-          <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b>{onClose && <button onClick={onClose} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button>}</div>
-          {groups && groups.length > 1 && <Tabs groups={groups} group={active} onGroup={pickGroup} compact={false} />}
-          <div role="list" aria-label="Map legend" className="space-y-0.5" style={{ minHeight: tallest ? `${tallest * 1.375}rem` : undefined }}>
-            {shown.map((it) => <Swatch key={it.key} it={it} hidden={off.has(it.key)} onToggle={onToggle} compact={false} />)}
-          </div>
-        </>
+      </div>
+      {tip && typeof document !== "undefined" && createPortal(
+        <span role="tooltip" className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-abyss px-1.5 py-0.5 text-[10.5px] text-snow shadow ring-1 ring-line"
+          style={{ left: tip.x, top: tip.y - 6 }}>{tip.text}</span>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }

@@ -28,7 +28,7 @@ function Avatar({ initials, id, size }: { initials: string; id: string; size: "s
 }
 
 function SuperBadge() {
-  return <span className="inline-flex shrink-0 rounded-full bg-white/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-snow/80">Super admin</span>;
+  return <span className="inline-flex shrink-0 rounded-full bg-fg/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-snow/70">Super admin</span>;
 }
 
 export function AccountSwitcher({
@@ -98,7 +98,7 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
   const others = accounts.filter((a) => !a.isActive);
   const link = "text-[11px] text-snow/70 underline-offset-2 hover:text-snow hover:underline";
   return (
-    <div className="overflow-hidden rounded-2xl border border-fg/10 bg-[#1b2330] p-1.5 text-snow shadow-2xl ring-1 ring-white/5">
+    <div className="overflow-hidden rounded-2xl border border-line bg-[var(--sc-surface-solid)] p-1.5 text-snow shadow-2xl ring-1 ring-fg/10">
       <div className="flex items-start gap-2 rounded-xl px-2 pb-2 pt-1.5">
         <Avatar initials={active.initials} id={active.userId} size="lg" />
         <div className="min-w-0 flex-1">
@@ -131,7 +131,7 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
                 <button
                   type="submit"
                   role="menuitem"
-                  className="flex w-full items-center gap-2 rounded-xl bg-white/[0.04] px-2 py-1.5 text-left transition-colors hover:bg-white/[0.08]"
+                  className="flex w-full items-center gap-2 rounded-xl bg-fg/[.04] px-2 py-1.5 text-left transition-colors hover:bg-fg/[.08]"
                   data-testid={`switch-${a.userId}`}
                 >
                   <Avatar initials={a.initials} id={a.userId} size="sm" />
@@ -155,17 +155,17 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
           <Link
             href={`/login?add=1&next=${encodeURIComponent(addNext)}`}
             role="menuitem"
-            className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-[13px] font-medium hover:bg-white/[0.06]"
+            className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-[13px] font-medium hover:bg-fg/[.06]"
             data-testid="add-account"
             onClick={onClose}
           >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.06]"><Plus className="h-3.5 w-3.5" /></span>
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-fg/10"><Plus className="h-3.5 w-3.5" /></span>
             Add another account
           </Link>
         )}
         <form action={signOutEveryAccount}>
-          <button type="submit" role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-[13px] font-medium hover:bg-white/[0.06]" data-testid="sign-out-all">
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.06]"><LogOut className="h-3.5 w-3.5" /></span>
+          <button type="submit" role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-[13px] font-medium hover:bg-fg/[.06]" data-testid="sign-out-all">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-fg/10"><LogOut className="h-3.5 w-3.5" /></span>
             Sign out of all accounts
           </button>
         </form>

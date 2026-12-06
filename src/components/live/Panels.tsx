@@ -317,7 +317,7 @@ export function Widgets({ feed, state, onRoute, onPlace, onVehicle, extras, topC
   const max = Math.max(1, ...feed.busiest.map((b) => b.count));
   const sev: Record<string, string> = { high: "bg-[#FF5A5F]", medium: "bg-[#F59E3B]", low: "bg-amber" };
   return (
-    <aside data-sc-avoid="widgets" data-sc-widget className={`pointer-events-none absolute left-3 z-20 flex max-h-[calc(100%-200px)] w-[min(244px,calc(100%-24px))] flex-col gap-1.5 overflow-y-auto pb-2 md:max-h-[calc(100%-160px)] ${topClass ?? "top-[118px] md:top-[70px]"}`}>
+    <aside data-sc-avoid="widgets" data-sc-widget className={`pointer-events-none absolute bottom-[80px] left-3 z-20 flex w-[min(244px,calc(100%-24px))] flex-col gap-1.5 overflow-y-auto pb-2 ${topClass ?? "top-[118px] md:top-[70px]"}`}>
       {shown.map((w) => (
         <div key={w.id} className="pointer-events-auto">
           <Widget id={w.id} title={w.title} icon={w.icon} state={state}>
