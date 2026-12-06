@@ -7,7 +7,9 @@ import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { makeTrack, pointAt, sliceTrack, bounds, type Track, type LngLat } from "./track";
 import { kindKey, chevronIcon, ensureVehicleImages, mapVehicleIconId, mapVehicleLabel } from "./icons";
 import { ensureEntityImages, entityImageId, PARK_SYMBOL_LAYOUT } from "@/lib/map/entityIcons";
-import { TopBar, Widgets, DetailPanel, Dock, Footer, MapControls, useWidgetState, type Filters, type SearchPick } from "./Panels";
+import { TopBar, Widgets, DetailPanel, Dock, useWidgetState, WIDGETS, type Filters, type SearchPick } from "./Panels";
+import { MapChrome, NIGERIA_BOUNDS } from "@/components/map/MapChrome";
+import { MapLegend, TRIP_STATUS_ITEMS } from "@/components/map/MapLegend";
 import { setMapStyle, useMapStyle } from "@/lib/client/mapStyle";
 import dynamic from "next/dynamic";
 import MapHoverCard from "@/components/map/MapHoverCard";
@@ -26,7 +28,6 @@ const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: f
 
 if (typeof window !== "undefined") maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
-const NIGERIA: [LngLat, LngLat] = [[2.6, 4.2], [14.7, 13.9]];
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 interface Anim { base: number; rate: number; ageSec: number; t0: number; from: number; shown: number; routeId: string }
 
@@ -50,6 +51,9 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   useEffect(() => { const f = () => setToolTop(innerWidth < 768 ? 122 : 74); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true, zones: initial.viewer.staff ? true : undefined });
   const filtersRef = useRef(filters); filtersRef.current = filters;
+  const [legendHidden, setLegendHidden] = useState<string[]>([]);
+  const legendHiddenRef = useRef(legendHidden); legendHiddenRef.current = legendHidden;
+  const toggleLegend = (key: string) => setLegendHidden((h) => (h.includes(key) ? h.filter((k) => k !== key) : [...h, key]));
   const [note, setNote] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [me, setMe] = useState<LngLat | null>(null);
@@ -98,6 +102,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     if (f.kinds.length && !f.kinds.includes(kindKey(v.kind))) return false;
     if (f.statuses.length && !f.statuses.includes(v.status)) return false;
     if (f.operator && v.operator !== f.operator) return false;
+    if (legendHiddenRef.current.includes(v.status)) return false;
     return true;
   }, []);
 
@@ -188,7 +193,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
     // The tab's shared map view (same place and zoom as the control room or the last map page); Nigeria on a first visit.
     const saved = readMapView();
-    const m = new maplibregl.Map({ container: el.current, style: url, ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { bounds: NIGERIA, fitBoundsOptions: { padding: 30 } }), attributionControl: false, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
+    const m = new maplibregl.Map({ container: el.current, style: url, ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { bounds: NIGERIA_BOUNDS, fitBoundsOptions: { padding: 30 } }), attributionControl: false, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
     m.addControl(new CisAttributionControl(), "bottom-right");
     const detachView = persistMapView(m);
@@ -238,7 +243,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: "id" in p && p.id ? p.id : p.name, name: p.name } }))));
     if (m.getSource("sc-amb")) (m.getSource("sc-amb") as GeoJSONSource).setData(fc((f.ambulances ?? []).map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] }, properties: { id: a.id, label: a.name, status: a.status, heading: a.heading ?? 0, sub: a.sub ?? "" } }))));
   }, [hlRoutes, visible]);
-  useEffect(() => { drawStatic(); }, [feed, filters, selected, drawStatic]);
+  useEffect(() => { drawStatic(); }, [feed, filters, selected, legendHidden, drawStatic]);
 
   useEffect(() => {
     const m = map.current; const s = m?.getSource("sc-me") as GeoJSONSource | undefined;
@@ -342,11 +347,13 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
         <DetailPanel v={sel} delayMin={feed.viewer.delayMin} shown={selShown} follow={follow} onFollow={() => { setFollow((x) => !x); flyToVehicle(sel.id); }}
           onRoute={() => fit(feed.routes[sel.routeId]?.path ?? [])} onClose={() => { setSelected(null); setFollow(false); }} />
       )}
-      <MapControls shifted={!!sel} onZoom={(d) => map.current?.zoomTo((map.current?.getZoom() ?? 6) + d, { duration: 250 })} onHome={() => map.current?.fitBounds(NIGERIA, { padding: 30, duration: 800 })}
-        onLocate={() => navigator.geolocation?.getCurrentPosition((g) => { const p: LngLat = [g.coords.longitude, g.coords.latitude]; setMe(p); map.current?.flyTo({ center: p, zoom: 10 }); }, () => setToast("Location is blocked in this browser."))}
-        onFullscreen={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})} />
-      {replaying ? <ReplayBar /> : <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} onReplay={canReplay ? () => replay.enter() : undefined} />}
-      <Footer offline={offline} />
+      {widgets.ready && !widgets.closed.includes("legend") && (
+        <MapLegend testId="live-legend" onClose={() => widgets.close("legend")}
+          items={TRIP_STATUS_ITEMS} hidden={legendHidden} onToggle={toggleLegend} />
+      )}
+      <MapChrome map={mapObj} shifted={!!sel} offline={offline} onLocate={setMe} onLocateError={() => setToast("Location is blocked in this browser.")} dock={
+        replaying ? <ReplayBar /> : <Dock feed={feed} style={style} setStyle={setStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} widgetList={[...WIDGETS, { id: "legend", title: "Map legend", icon: "layers" }]} onReplay={canReplay ? () => replay.enter() : undefined} />
+      } />
       {note && !replaying && !(sel && typeof window !== "undefined" && window.innerWidth < 768) && <div className="pointer-events-none absolute bottom-[100px] left-1/2 z-20 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-amber/95 md:bottom-auto md:top-[76px] px-3 py-1 text-xs font-semibold text-abyss shadow">{note}</div>}
       {toast && <div role="status" className="absolute bottom-[96px] left-1/2 z-40 -translate-x-1/2 rounded-full sc-glass px-4 py-2 text-sm font-medium shadow-xl">{toast}</div>}
     </div>

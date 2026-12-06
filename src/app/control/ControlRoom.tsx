@@ -12,6 +12,7 @@ import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { MessageCompose } from "@/components/ops/MessageCompose";
 import { useLive } from "@/lib/client/useLive";
 import { Dock, useWidgetState, type Filters } from "@/components/live/Panels";
+import { MapChrome } from "@/components/map/MapChrome";
 import { useMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { KINDS } from "@/components/live/icons";
 import { NavIcon } from "@/components/nav/Icon";
@@ -19,7 +20,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { useClientPaging } from "@/lib/client/pageSize";
 import { pageSlice } from "@/lib/paging";
 import { ControlDrill, CARD_META, type CardKey } from "./ControlDrill";
-import { MapLegend } from "@/components/map/MapLegend";
+import { MapLegend, TRIP_STATUS_ITEMS, ALARM_ITEMS, tripLegendStatus } from "@/components/map/MapLegend";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ReplayBar from "@/components/replay/ReplayBar";
 import ReplayLayer from "@/components/replay/ReplayLayer";
@@ -65,6 +66,9 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
   const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
+  const [legendTab, setLegendTab] = useState<"trip" | "alarms">("trip");
+  const [legendHidden, setLegendHidden] = useState<string[]>([]);
+  const toggleLegend = (key: string) => setLegendHidden((h) => (h.includes(key) ? h.filter((k) => k !== key) : [...h, key]));
   // Map replay (time travel): the bar takes the dock's place; Query area and Ask AI follow the replay time.
   const replaying = useReplayField("active");
   useEffect(() => { replayFromUrl(); return () => replay.exit({ keepUrl: true }); }, []);
@@ -95,7 +99,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const selected = snap.trips.find((t) => t.id === sel) ?? null;
   const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
   const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
-  const shownTrip = (t: Trip) => (!filters.kinds.length || filters.kinds.includes(t.vehicleKind ?? "bus")) && (!filters.statuses.length || filters.statuses.includes(t.state)) && (!filters.operator || t.operator === filters.operator);
+  const shownTrip = (t: Trip) => (!filters.kinds.length || filters.kinds.includes(t.vehicleKind ?? "bus")) && (!filters.statuses.length || filters.statuses.includes(t.state)) && (!filters.operator || t.operator === filters.operator) && !legendHidden.includes(tripLegendStatus(t)) && !legendHidden.includes(t.state);
   const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: t.private ? "Private trip" : `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.private ? "car" : (t.vehicleKind ?? "bus"), hover: { plate: t.plate, code: t.private ? undefined : t.code, operator: t.operator, route: `${t.origin} → ${t.destination}`, origin: t.origin, destination: t.destination, status: t.status, speedKph: t.speed, lastFixAt: t.lastFixAt, private: !!t.private } }));
   const operators = [...new Set(snap.trips.map((t) => t.operator))].sort();
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
@@ -207,20 +211,20 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
           <div className="px-3 pb-3"><Pagination total={tab === "alerts" ? snap.incidents.length : trips.length} page={lp.page} size={lp.size} onPage={lp.setPage} onSize={lp.setSize} className="!border-line" /></div>
         </div>
       </aside>
-      <section id="control-map" data-k="Control room map" className="relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
-        <MapView noteTop={64} config={config} data={{
+      <section id="control-map" data-k="Control room map" className="sc-live relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
+        <MapView noteTop={64} showNav={false} config={config} data={{
           vehicles, corridors: (filters.advisories ? snap.corridors : []) as never,
           routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel, title: `${t.origin} → ${t.destination}` })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true, title: `${t.origin} → ${t.destination}` })),
           points: [
             ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),
-            ...snap.incidents.filter((i) => i.lat != null && i.lon != null).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const, severity: i.severity, at: i.createdAt, plate: i.plate, operator: i.operator })),
+            ...snap.incidents.filter((i) => i.lat != null && i.lon != null && !legendHidden.includes("incident")).map((i) => ({ id: i.id, lat: i.lat!, lon: i.lon!, label: i.label, kind: "incident" as const, severity: i.severity, at: i.createdAt, plate: i.plate, operator: i.operator })),
             ...(snap.nearby ?? []).filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: `n-${n.id}`, lat: n.lat!, lon: n.lon!, label: `${n.plate} warned`, kind: "nearby" as const })),
           ],
           shapes: { type: "FeatureCollection", features: (filters.advisories ? snap.advisories ?? [] : []).flatMap((a) => ((a.shapes as unknown as GeoJSON.FeatureCollection)?.features ?? []).map((f) => ({ ...f, properties: { ...f.properties, color: a.color, id: a.id, title: a.title, kind: a.kind, severity: a.severity, area: a.area, until: a.expiresAt } }))) },
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
         {replaying && map && <ReplayLayer map={map} hide={HIDE_LIVE} dark={prefs.style !== "light"} />}
         {replaying && <div className="pointer-events-none absolute inset-0 z-[5] ring-2 ring-inset ring-amber/30" aria-hidden />}
-        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart
+        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart bottom={replaying ? 150 : 104}
           onItem={(it) => {
             const id = hostVehicleId(it);
             if (!id) { setSel(null); return; }
@@ -243,11 +247,14 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         )}
         {widgets.ready && !widgets.closed.includes("legend") && (
           <MapLegend testId="control-legend" onClose={() => widgets.close("legend")}
-            items={Object.entries(CONTROL_STATES).map(([k, l]) => ({ key: k, label: l, swatch: STATE_DOT[k] }))}
-            extra={[{ key: "incident", label: "Incident", swatch: "bg-alert ring-2 ring-alert/30" }, { key: "park", label: prefs.markers === "realistic" ? "Park (building icon)" : "Park", swatch: "bg-snow/70" }]} />
+            groups={[{ id: "trip", label: "Trip status", items: TRIP_STATUS_ITEMS }, { id: "alarms", label: "Alarms", items: ALARM_ITEMS }]}
+            group={legendTab} onGroup={(id) => setLegendTab(id as "trip" | "alarms")}
+            hidden={legendHidden} onToggle={toggleLegend} />
         )}
-        {replaying ? <ReplayBar className="!bottom-4" /> : <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
-          kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} className="!bottom-4" onReplay={() => replay.enter()} />}
+        <MapChrome map={map} shifted={!!selected} offline={conn !== "live"} dock={
+          replaying ? <ReplayBar /> : <Dock style={prefs.style} setStyle={setMapStyle} filters={filters} setFilters={setFilters} operators={operators} widgets={widgets} markers={prefs.markers} setMarkers={setMarkers}
+            kinds={KINDS} statuses={CONTROL_STATES} widgetList={CONTROL_WIDGETS} onReplay={() => replay.enter()} />
+        } />
         {selected && !replaying && (
           <div className="absolute right-3 top-3 z-10 w-[320px] rounded-xl bg-night/95 p-4 text-snow shadow-2xl ring-1 ring-line">
             <div className="flex items-start justify-between">

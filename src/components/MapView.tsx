@@ -88,7 +88,7 @@ function toGeo(d: MapData) {
 }
 
 export default function MapView({
-  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, onReady, noteTop = 12, persistView = true,
+  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, showNav = true, onReady, noteTop = 12, persistView = true,
 }: {
   /** Start from (and keep) the tab's shared map view, so moving between map pages keeps the same place and zoom. */
   persistView?: boolean;
@@ -103,6 +103,8 @@ export default function MapView({
   markers?: MarkerStyle;
   center?: LngLat; zoom?: number;
   onVehicleClick?: (id: string) => void; onMapClick?: (p: LngLat) => void; fitTo?: LngLat[] | null; className?: string; showToggle?: boolean;
+  /** When false, the page supplies its own zoom / locate / home / fullscreen stack (see MapChrome). Attribution is always added. */
+  showNav?: boolean;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const gEl = useRef<HTMLDivElement>(null);
@@ -135,7 +137,7 @@ export default function MapView({
     if (!saved && first?.length) focusOn(m, first, { animate: false });
     const detachView = persistView ? persistMapView(m) : () => {};
     const detachHover = attachHoverSink(m, setHoverTip);
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    if (showNav) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     m.addControl(new CisAttributionControl(), "bottom-right");
     const fallback = () => {
       if (fellBack) return; fellBack = true;

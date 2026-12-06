@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ATTRIBUTION, effectiveAttribution, sanitizeAttribution } from "@/lib/map/attribution";
 import { needsMove } from "@/lib/client/mapView";
-import { legendPosition } from "@/components/map/MapLegend";
+import { legendPosition, tripLegendStatus } from "@/components/map/MapLegend";
 import { privateZoneDecision, travellerWarningText } from "@/lib/geofence/core";
 import { cleanDepartureRange } from "@/lib/schedules";
 import { placeLauncher, LAUNCHER_MAX_LIFT } from "@/lib/ai/copilotShared";
@@ -92,5 +92,20 @@ describe("assistant launcher", () => {
     const p = placeLauncher({ edge: "right", ratio: 1 }, 40, tab, vw, vh, [{ left: 0, top: 430, right: 1024, bottom: 470 }], [])!;
     expect(p.y + 40).toBeLessThanOrEqual(430 - 8);
     expect(p.y).toBeGreaterThan(330);
+  });
+});
+
+describe("trip legend status", () => {
+  it("maps boarding and arrived from the trip status", () => {
+    expect(tripLegendStatus({ status: "boarding" })).toBe("boarding");
+    expect(tripLegendStatus({ status: "arrived" })).toBe("arrived");
+  });
+  it("marks a departed trip running late when elapsed time is well past the expected duration", () => {
+    const departedAt = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+    expect(tripLegendStatus({ status: "departed", departedAt, expectedMinutes: 60, progress: 0.4 })).toBe("delayed");
+  });
+  it("keeps an on-time departed trip as on route", () => {
+    const departedAt = new Date(Date.now() - 30 * 60_000).toISOString();
+    expect(tripLegendStatus({ status: "departed", departedAt, expectedMinutes: 120, progress: 0.3 })).toBe("on_route");
   });
 });

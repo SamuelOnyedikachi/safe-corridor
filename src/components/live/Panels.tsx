@@ -162,7 +162,7 @@ export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boole
 }
 
 /* ---------- widgets ---------- */
-const WIDGETS = [
+export const WIDGETS = [
   { id: "stats", title: "Network now", icon: "stats" },
   { id: "busiest", title: "Busiest corridors", icon: "route" },
   { id: "advisories", title: "Advisories", icon: "shield" },
