@@ -41,19 +41,11 @@ export function tripLegendStatus(t: { status: string; progress?: number | null; 
 
 type Pos = { left: number; top?: number; bottom?: number };
 /**
- * Pure placement: the stacked legend sits below the map toolbar when it fits, otherwise beside it at the bottom;
- * bottom-left without a toolbar. The compact (horizontal) legend always docks at the footer, using `reserve` as the
- * gap from the bottom edge (the same inset as the map attribution).
+ * Pure placement: always the same left edge as the toolbar (or 12 px without one) and the same footer inset
+ * (`reserve`). The legend never shifts sideways to dodge the toolbar; the toolbar shortens instead if they would overlap.
  */
-export function legendPosition(c: { height: number }, bar: { left: number; right: number; bottom: number } | null, legend: { height: number }, reserve = 56, compact = false): Pos {
-  if (compact) {
-    const overlapsBar = !!bar && bar.bottom > c.height - reserve - legend.height - 8;
-    return { left: overlapsBar ? bar!.right + 8 : (bar?.left ?? 12), bottom: reserve };
-  }
-  if (!bar) return { left: 12, bottom: reserve };
-  const top = bar.bottom + 8;
-  if (top + legend.height <= c.height - reserve) return { left: bar.left, top };
-  return { left: bar.right + 8, bottom: 16 };
+export function legendPosition(_c: { height: number }, bar: { left: number; right: number; bottom: number } | null, _legend: { height: number }, reserve = 56, _compact = false): Pos {
+  return { left: bar?.left ?? 12, bottom: reserve };
 }
 
 function Swatch({ it, hidden, onToggle, compact }: { it: LegendItem; hidden?: boolean; onToggle?: (key: string) => void; compact: boolean }) {
@@ -113,6 +105,7 @@ export function MapLegend({
   const shown: LegendItem[] = groups
     ? (groups.find((g) => g.id === active)?.items ?? groups[0]?.items ?? [])
     : [...(items ?? []), ...(extra ?? [])];
+  const tallest = groups ? Math.max(0, ...groups.map((g) => g.items.length)) : shown.length;
 
   useLayoutEffect(() => {
     const el = ref.current, box = el?.parentElement;
@@ -168,7 +161,7 @@ export function MapLegend({
         <>
           <div className="mb-1 flex items-center justify-between gap-3"><b className="text-snow/90">Legend</b>{onClose && <button onClick={onClose} className="text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button>}</div>
           {groups && groups.length > 1 && <Tabs groups={groups} group={active} onGroup={pickGroup} compact={false} />}
-          <div role="list" aria-label="Map legend" className="space-y-0.5">
+          <div role="list" aria-label="Map legend" className="space-y-0.5" style={{ minHeight: tallest ? `${tallest * 1.375}rem` : undefined }}>
             {shown.map((it) => <Swatch key={it.key} it={it} hidden={off.has(it.key)} onToggle={onToggle} compact={false} />)}
           </div>
         </>

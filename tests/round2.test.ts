@@ -39,14 +39,15 @@ describe("shared map view", () => {
 });
 
 describe("legend placement", () => {
-  it("goes below the toolbar when it fits", () => { expect(legendPosition({ height: 900 }, { left: 12, right: 56, bottom: 400 }, { height: 120 })).toEqual({ left: 12, top: 408 }); });
-  it("goes beside the toolbar on short screens", () => { expect(legendPosition({ height: 600 }, { left: 12, right: 56, bottom: 560 }, { height: 30 })).toEqual({ left: 64, bottom: 16 }); });
-  it("sits bottom-left without a toolbar", () => { expect(legendPosition({ height: 600 }, null, { height: 30 })).toEqual({ left: 12, bottom: 56 }); });
-  it("docks the horizontal legend at the attribution inset", () => {
-    expect(legendPosition({ height: 600 }, { left: 12, right: 56, bottom: 400 }, { height: 30 }, 36, true)).toEqual({ left: 12, bottom: 36 });
+  it("pins to the toolbar's left edge at the footer inset", () => {
+    expect(legendPosition({ height: 900 }, { left: 12, right: 56, bottom: 400 }, { height: 120 })).toEqual({ left: 12, bottom: 56 });
   });
-  it("keeps the horizontal legend beside a toolbar that occupies the footer", () => {
-    expect(legendPosition({ height: 600 }, { left: 12, right: 56, bottom: 580 }, { height: 30 }, 36, true)).toEqual({ left: 64, bottom: 36 });
+  it("does not shift sideways when a taller legend would overlap the toolbar", () => {
+    expect(legendPosition({ height: 600 }, { left: 12, right: 56, bottom: 560 }, { height: 160 })).toEqual({ left: 12, bottom: 56 });
+  });
+  it("sits bottom-left without a toolbar", () => { expect(legendPosition({ height: 600 }, null, { height: 30 })).toEqual({ left: 12, bottom: 56 }); });
+  it("docks the horizontal legend at the attribution inset, still on the left edge", () => {
+    expect(legendPosition({ height: 600 }, { left: 12, right: 56, bottom: 580 }, { height: 30 }, 36, true)).toEqual({ left: 12, bottom: 36 });
   });
 });
 

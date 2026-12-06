@@ -417,12 +417,16 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
       const rel = (r: DOMRect) => ({ left: r.left - c.left, right: r.right - c.left, top: r.top - c.top, bottom: r.bottom - c.top });
       const widgets = [...box.querySelectorAll("[data-sc-widget]")].map((el) => rel(el.getBoundingClientRect()));
       const b = rel(bar.getBoundingClientRect()), p = panelRef.current ? rel(panelRef.current.getBoundingClientRect()) : null;
+      const legend = box.querySelector<HTMLElement>("[data-sc-avoid=legend]");
+      const g = legend && legend.offsetParent && getComputedStyle(legend).display !== "none" && getComputedStyle(legend).visibility !== "hidden"
+        ? rel(legend.getBoundingClientRect()) : null;
       setShift(toolbarShift({ widgets, bar: { top: b.top, bottom: Math.max(b.bottom, p?.bottom ?? 0) }, containerWidth: c.width, barWidth: panelRef.current ? 340 : 44 }));
-      setAvailH(Math.max(120, c.height - top - bottom));
+      const floor = g ? Math.max(bottom, c.height - g.top + 8) : bottom;
+      setAvailH(Math.max(120, c.height - top - floor));
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
     const ro = new ResizeObserver(queue);
-    const attach = () => { for (const el of box.querySelectorAll("[data-sc-widget]")) if (!watched.has(el)) { watched.add(el); ro.observe(el); } for (const el of [...watched]) if (!box.contains(el)) { ro.unobserve(el); watched.delete(el); } queue(); };
+    const attach = () => { for (const el of box.querySelectorAll("[data-sc-widget], [data-sc-avoid=legend]")) if (!watched.has(el)) { watched.add(el); ro.observe(el); } for (const el of [...watched]) if (!box.contains(el)) { ro.unobserve(el); watched.delete(el); } queue(); };
     ro.observe(box); ro.observe(bar);
     const mo = new MutationObserver(attach);
     mo.observe(box, { childList: true, subtree: true });
