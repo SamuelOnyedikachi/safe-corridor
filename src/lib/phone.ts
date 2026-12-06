@@ -12,3 +12,17 @@ export function normalizeNgPhone(input: string | null | undefined): string | nul
 export function maskPhone(p: string) {
   return p.length > 7 ? p.slice(0, 6) + "•••" + p.slice(-3) : "•••";
 }
+
+/** Canonical login / staff-account phone: E.164 with a leading +, e.g. +2348031234567. */
+export function toE164Ng(input: string | null | undefined): string | null {
+  const n = normalizeNgPhone(input);
+  return n ? `+${n}` : null;
+}
+
+/** True when the string looks like a phone rather than a username (even if it is not a valid Nigerian number). */
+export function looksLikeNgPhone(input: string): boolean {
+  const s = input.trim();
+  if (!s || /[a-z@]/i.test(s)) return false;
+  const digits = s.replace(/\D/g, "");
+  return digits.length >= 10 || /^\+?234/.test(s.replace(/[^\d+]/g, "")) || /^0\d{3,}$/.test(digits);
+}

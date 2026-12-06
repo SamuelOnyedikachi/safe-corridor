@@ -104,11 +104,11 @@ describe("CisTech manifest read setting", () => {
   const agency = viewer({ memberships: [m("agency_officer", "A")] });
   const pm = viewer({ memberships: [m("park_manager", "PA")] });
   const trip = { tenantId: "T1", destParkTenantIds: ["PA"] };
-  it("incident_only (default): super admin and central read only during an active incident", () => {
-    for (const v of [sa, central]) {
-      expect(canViewManifest(v, trip, { activeIncident: false, agencyGranted: false, cistechRead: "incident_only" })).toBe(false);
-      expect(canViewManifest(v, trip, { activeIncident: true, agencyGranted: false, cistechRead: "incident_only" })).toBe(true);
-    }
+  it("incident_only (default): super admin always reads; central reads during an active incident", () => {
+    expect(canViewManifest(sa, trip, { activeIncident: false, agencyGranted: false, cistechRead: "incident_only" })).toBe(true);
+    expect(canViewManifest(sa, trip, { activeIncident: true, agencyGranted: false, cistechRead: "incident_only" })).toBe(true);
+    expect(canViewManifest(central, trip, { activeIncident: false, agencyGranted: false, cistechRead: "incident_only" })).toBe(false);
+    expect(canViewManifest(central, trip, { activeIncident: true, agencyGranted: false, cistechRead: "incident_only" })).toBe(true);
   });
   it("always: super admin and central read any manifest", () => {
     for (const v of [sa, central]) expect(canViewManifest(v, trip, { activeIncident: false, agencyGranted: false, cistechRead: "always" })).toBe(true);

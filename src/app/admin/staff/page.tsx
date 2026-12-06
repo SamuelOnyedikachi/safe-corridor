@@ -53,9 +53,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
         </Panel>
       )}
       <Panel title="New staff account">
-        <ActionForm action={createStaff} resetOnOk className="grid gap-3 sm:grid-cols-6">
+        <ActionForm action={createStaff} resetOnOk className="grid gap-3 sm:grid-cols-8">
           <Field label="Full name" className="sm:col-span-2"><input name="displayName" required className="dark-field" /></Field>
           <Field label="Username"><input name="username" required autoComplete="off" className="dark-field" /></Field>
+          <Field label="Email (optional)"><input name="email" type="email" className="dark-field" /></Field>
           <Field label="Phone (optional)"><input name="phone" className="dark-field" /></Field>
           <Field label="Role and organisation" className="sm:col-span-2">
             <RolePicker options={assignable} />
@@ -95,6 +96,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                           <ActionForm action={updateStaff.bind(null, u.id)} className="grid gap-2 rounded-lg bg-fg/5 p-3">
                             <p className="text-xs font-medium text-snow/60">Details</p>
                             <input name="displayName" defaultValue={u.displayName} className="dark-field" />
+                            <input name="email" type="email" defaultValue={u.email ?? ""} placeholder="Email" className="dark-field" />
                             <input name="phone" defaultValue={u.phone ?? ""} placeholder="Phone" className="dark-field" />
                             <button className="btn btn-ghost btn-sm justify-self-start">Save</button>
                           </ActionForm>

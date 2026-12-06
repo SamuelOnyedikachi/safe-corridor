@@ -24,6 +24,7 @@ import { pointAlong, bearing, pathLengthM, type LngLat } from "@/lib/geo";
 import { TOWNS } from "@/lib/towns";
 import { seedBase } from "./base";
 import type { Role } from "@/lib/auth";
+import { toE164Ng } from "@/lib/phone";
 
 export const DEMO_DOMAIN = "collab.name.ng";
 const mail = (short: string) => `${short}.sc@${DEMO_DOMAIN}`;
@@ -114,8 +115,9 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   };
   for (const a of DEMO_ACCOUNTS) {
     const email = mail(a.short), username = `${a.short}.sc`;
-    const [clash] = a.phone ? await db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).where(eq(schema.users.phone, a.phone)) : [];
-    const phone = a.phone && (!clash || clash.email === email) ? a.phone : null;
+    const e164 = a.phone ? toE164Ng(a.phone) : null;
+    const [clash] = e164 ? await db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).where(eq(schema.users.phone, e164)) : [];
+    const phone = e164 && (!clash || clash.email === email) ? e164 : null;
     const [u] = await db.insert(schema.users).values({ username, email, displayName: a.name, passwordHash: hash, isSuperAdmin: !!a.superAdmin, isDemo: true, mustChangePassword: false, accountType: a.passenger ? "passenger" : "staff", phone })
       .onConflictDoUpdate({ target: schema.users.username, set: { email, displayName: a.name, passwordHash: hash, isSuperAdmin: !!a.superAdmin, isDemo: true, mustChangePassword: false, status: "active", phone } }).returning();
     uid[a.short] = u.id;

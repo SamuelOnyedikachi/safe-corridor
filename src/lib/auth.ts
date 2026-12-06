@@ -33,21 +33,46 @@ export function tempPassword() {
   return `${W[r[0] % W.length]}-${1000 + (r.readUInt16BE(1) % 9000)}-${W[r[3] % W.length]}`;
 }
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+export const hashSessionToken = sha;
+export const SESSION_HOURS = HOURS;
 
-export async function createSession(userId: string) {
+function cookieSecure() {
+  return (process.env.APP_URL ?? "").startsWith("https://") && process.env.NODE_ENV === "production";
+}
+export function sessionCookieOptions(expiresAt: Date) {
+  return { httpOnly: true as const, sameSite: "lax" as const, path: "/", expires: expiresAt, secure: cookieSecure() };
+}
+
+/** Insert a sessions row and return the raw token (the cookie is not set). */
+export async function issueSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + HOURS * 3_600_000);
-  await db.insert(schema.sessions).values({ id: sha(token), userId, expiresAt });
-  const jar = await cookies();
-  jar.set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", path: "/", expires: expiresAt,
-    secure: (process.env.APP_URL ?? "").startsWith("https://") && process.env.NODE_ENV === "production",
-  });
+  const id = sha(token);
+  await db.insert(schema.sessions).values({ id, userId, expiresAt });
+  return { token, expiresAt, id };
+}
+
+export async function setSessionCookie(token: string, expiresAt: Date) {
+  (await cookies()).set(COOKIE, token, sessionCookieOptions(expiresAt));
+}
+
+export async function createSession(userId: string) {
+  const { signInOnDevice } = await import("./deviceSession");
+  const r = await signInOnDevice(userId, true);
+  if ("error" in r) {
+    // Cap reached: still sign this account in as the only-active cookie if attach failed?
+    // Refuse and let the caller report the cap. Fall back to a lone session so a single
+    // sign-in never fails just because the cookie could not be bundled.
+    const s = await issueSession(userId);
+    await setSessionCookie(s.token, s.expiresAt);
+  }
 }
 
 /** Signs a user out everywhere (password reset, suspension), optionally keeping one session. */
 export async function revokeSessions(userId: string, keepToken?: string) {
   const keep = keepToken ? sha(keepToken) : null;
+  const { markLinksForRevokedSessions } = await import("./deviceSession");
+  await markLinksForRevokedSessions(userId, keep);
   await db.delete(schema.sessions).where(keep ? and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, keep)) : eq(schema.sessions.userId, userId));
 }
 export async function currentToken() { return (await cookies()).get(COOKIE)?.value ?? null; }

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { APPS, type AppSlug } from "@/lib/apps";
 import { NavIcon, type IconTint } from "@/components/nav/Icon";
 import { OfflineBanner, ThemeToggle } from "./AppClient";
+import { AccountMenu, AccountSwitchPanel, LoginNotice } from "@/components/AccountMenu";
 
 export function appMetadata(slug: AppSlug, title?: string): Metadata {
   const a = APPS[slug];
@@ -49,11 +50,14 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [], ba
             <h1 className="truncate text-[15px] font-semibold">{title ?? base.name}</h1>
           </div>
           {right}
+          <AccountMenu variant="app" addNext={`/app/${slug}`} />
           <ThemeToggle />
         </div>
       </header>
       <main className="flex-1 space-y-3 px-4 pb-28 pt-4">
+        <LoginNotice />
         <OfflineBanner />
+        {tab === "me" && <AccountSwitchPanel addNext={`/app/${slug}`} />}
         {children}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md md:max-w-2xl" aria-label="App">

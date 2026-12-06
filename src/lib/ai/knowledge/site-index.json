@@ -8,7 +8,7 @@
    "anchor": null,
    "title": "Account and security",
    "page": "Account and security",
-   "text": "Account and security. Password, two-step sign-in, recovery codes and sessions.",
+   "text": "Account and security. Password, two-step sign-in, recovery codes, sessions and switching accounts.",
    "access": "signed-in",
    "pages": []
   },
@@ -46,6 +46,17 @@
    "pages": []
   },
   {
+   "id": "doc:account-security#switch-accounts",
+   "kind": "doc",
+   "route": "/docs/account-security",
+   "anchor": "switch-accounts",
+   "title": "Switch accounts",
+   "page": "Account and security",
+   "text": "Switch accounts. You can stay signed in to more than one account in the same browser (up to 10). Open your name or photo in the top bar (or in a role app) to switch, add another account, sign one account out, or sign all of them out. Each account keeps its own session, so signing one out does not sign the others out. My account → Devices lists this device and your other devices. On this device you can see every account you signed in here. Other devices only show that you are signed in there, not anyone else's accounts. The super admin can review live devices and sign an account or a whole device out under Admin → Signed-in devices . Those actions are recorded in the audit log.",
+   "access": "signed-in",
+   "pages": []
+  },
+  {
    "id": "doc:account-security#two-step",
    "kind": "doc",
    "route": "/docs/account-security",
@@ -69,6 +80,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -86,6 +98,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -103,6 +116,25 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
+    "/admin/import",
+    "/admin/audit"
+   ]
+  },
+  {
+   "id": "doc:admin-settings#devices",
+   "kind": "doc",
+   "route": "/docs/admin-settings",
+   "anchor": "devices",
+   "title": "Signed-in devices",
+   "page": "Platform settings",
+   "text": "Signed-in devices. Super admins can open Admin → Signed-in devices to see which accounts are signed in together on each browser, filter by person or organisation, and sign one account or a whole device out. Each revocation is written to the audit log. Staff manage their own device list under Account and security.",
+   "access": "staff",
+   "pages": [
+    "/admin/settings",
+    "/admin/orgs",
+    "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -120,6 +152,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -137,6 +170,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -154,6 +188,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -171,6 +206,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -188,6 +224,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -205,6 +242,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -222,6 +260,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -239,6 +278,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -256,6 +296,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -273,6 +314,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -290,6 +332,7 @@
     "/admin/settings",
     "/admin/orgs",
     "/admin/staff",
+    "/admin/devices",
     "/admin/import",
     "/admin/audit"
    ]
@@ -1076,7 +1119,7 @@
    "anchor": "sign-in",
    "title": "Signing in",
    "page": "Getting started",
-   "text": "Signing in. Staff sign in at Staff sign in with the username and password their operator admin gave them. A temporary password must be changed the first time. Some roles must also use two-step sign-in; see Account and security. Passengers sign in with a phone number and a code.",
+   "text": "Signing in. Staff sign in at Staff sign in with their username, email or phone number and the password their operator admin gave them. A temporary password must be changed the first time. Some roles must also use two-step sign-in; see Account and security. Passengers sign in with a phone number and a code.",
    "access": "public",
    "pages": []
   },
@@ -2736,6 +2779,15 @@
    ]
   },
   {
+   "id": "page:/admin/devices",
+   "kind": "page",
+   "route": "/admin/devices",
+   "anchor": null,
+   "title": "Signed-in devices",
+   "page": "Signed-in devices",
+   "text": "Signed-in devices · Current devices"
+  },
+  {
    "id": "page:/admin/duplicates",
    "kind": "page",
    "route": "/admin/duplicates",
@@ -3764,6 +3816,15 @@
    "text": "Manifest"
   },
   {
+   "id": "page:/trips/[id]/manifest/sealed",
+   "kind": "page",
+   "route": "/trips/[id]/manifest/sealed",
+   "anchor": null,
+   "title": "/trips/[id]/manifest/sealed",
+   "page": "/trips/[id]/manifest/sealed",
+   "text": "/trips/[id]/manifest/sealed"
+  },
+  {
    "id": "section:/account#appearance",
    "kind": "section",
    "route": "/account",
@@ -3803,7 +3864,9 @@
    "page": "My account",
    "text": "Devices · My account",
    "buttons": [
-    "Sign out other devices"
+    "Sign out",
+    "Sign out other devices",
+    "Sign out all on this device"
    ]
   },
   {
@@ -3813,11 +3876,15 @@
    "anchor": "profile",
    "title": "Profile",
    "page": "My account",
-   "text": "Profile · My account · display name · phone",
+   "text": "Profile · My account · display name · email · phone",
    "fields": [
     {
      "name": "displayName",
      "label": "display name"
+    },
+    {
+     "name": "email",
+     "label": "email"
     },
     {
      "name": "phone",
@@ -3996,6 +4063,30 @@
    "buttons": [
     "Approve as risk zone",
     "Dismiss"
+   ]
+  },
+  {
+   "id": "section:/admin/devices#current-devices",
+   "kind": "section",
+   "route": "/admin/devices",
+   "anchor": "current-devices",
+   "title": "Current devices",
+   "page": "Signed-in devices",
+   "text": "Current devices · Signed-in devices · Name, username or email · org",
+   "fields": [
+    {
+     "name": "q",
+     "label": "Name, username or email"
+    },
+    {
+     "name": "org",
+     "label": "org"
+    }
+   ],
+   "buttons": [
+    "Filter",
+    "Sign out this account",
+    "Revoke device"
    ]
   },
   {
@@ -4536,7 +4627,7 @@
    "anchor": "new-staff-account",
    "title": "New staff account",
    "page": "Staff accounts",
-   "text": "New staff account · Staff accounts · display name · username · phone · Name or username · org · role · status · Reason · pick",
+   "text": "New staff account · Staff accounts · display name · username · email · phone · Name or username · org · role · status · Reason · pick",
    "fields": [
     {
      "name": "displayName",
@@ -4545,6 +4636,10 @@
     {
      "name": "username",
      "label": "username"
+    },
+    {
+     "name": "email",
+     "label": "email"
     },
     {
      "name": "phone",

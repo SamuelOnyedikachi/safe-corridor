@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { decrypt } from "@/lib/crypto";
 import { consumeRecoveryCode, verifyTotp } from "@/lib/totp";
 import { homeFor } from "@/lib/permissions";
+import { findUserByLoginId, identRateKey } from "@/lib/loginIdent";
 import { createHash } from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +20,11 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const ip = requestIp(req);
   const j = await req.json().catch(() => ({})) as { identifier?: string; password?: string; code?: string; device?: string; app?: string };
-  const id = String(j.identifier ?? "").trim().toLowerCase().slice(0, 80);
+  const id = String(j.identifier ?? "").trim().slice(0, 80);
   const pw = String(j.password ?? "").slice(0, 256);
-  if (!(await allowShared(`login:${ip}`, 10, 10 * 60_000)) || !(await allowShared(`login-u:${id}`, 8, 10 * 60_000))) return NextResponse.json({ error: "Too many attempts. Wait 10 minutes." }, { status: 429 });
-  const [u] = await db.select().from(schema.users).where(id.includes("@") ? eq(schema.users.email, id) : eq(schema.users.username, id));
+  const key = identRateKey(id);
+  if (!(await allowShared(`login:${ip}`, 10, 10 * 60_000)) || !(await allowShared(`login-u:${key}`, 8, 10 * 60_000))) return NextResponse.json({ error: "Too many attempts. Wait 10 minutes." }, { status: 429 });
+  const u = await findUserByLoginId(id);
   if (!u) await burnPasswordCheck(pw);
   if (!u || u.status !== "active" || !(await verifyPassword(u.passwordHash, pw))) {
     await audit(u?.id ?? null, "login_failed", "user", id, "mobile", ip);
@@ -39,7 +41,7 @@ export async function POST(req: Request) {
     else { const left = consumeRecoveryCode(u.totpRecovery, code); if (left) { await db.update(schema.users).set({ totpRecovery: left }).where(eq(schema.users.id, u.id)); ok = true; } }
     if (!ok) return NextResponse.json({ error: "That code is not right.", needsCode: true }, { status: 401 });
   }
-  await clearShared(`login-u:${id}`);
+  await clearShared(`login-u:${key}`);
   const { token, expiresAt } = await issueToken(u.id);
   await db.insert(schema.deviceTokens).values({ sessionId: createHash("sha256").update(token).digest("hex"), userId: u.id, deviceName: String(j.device ?? "").slice(0, 80) || null, app: String(j.app ?? "").slice(0, 20) || null }).onConflictDoNothing();
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));

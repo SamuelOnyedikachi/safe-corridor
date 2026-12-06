@@ -9,6 +9,7 @@ import { and, eq, inArray, like } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { encrypt, hmac } from "@/lib/crypto";
 import { bearing, pathLengthM, pointAlong, type LngLat } from "@/lib/geo";
+import { toE164Ng } from "@/lib/phone";
 import { placeCentre } from "@/lib/areas";
 import { privateTenantId } from "@/lib/privateTrips";
 import { tripCode } from "@/lib/codes";
@@ -27,8 +28,8 @@ const fresh = async () => { for (;;) { const c = tripCode(); if (!(await db.sele
 export async function seedDemoPrivate(hash: string, mail: (s: string) => string) {
   const now = Date.now();
   const phoneHash = hmac(TRAVELLER.phone, "phone");
-  const [u] = await db.insert(schema.users).values({ username: TRAVELLER.username, email: mail("traveller"), displayName: TRAVELLER.name, passwordHash: hash, isDemo: true, mustChangePassword: false, accountType: "passenger", phone: TRAVELLER.phone })
-    .onConflictDoUpdate({ target: schema.users.username, set: { displayName: TRAVELLER.name, passwordHash: hash, isDemo: true, mustChangePassword: false, status: "active", phone: TRAVELLER.phone } }).returning({ id: schema.users.id });
+  const [u] = await db.insert(schema.users).values({ username: TRAVELLER.username, email: mail("traveller"), displayName: TRAVELLER.name, passwordHash: hash, isDemo: true, mustChangePassword: false, accountType: "passenger", phone: toE164Ng(TRAVELLER.phone) })
+    .onConflictDoUpdate({ target: schema.users.username, set: { displayName: TRAVELLER.name, passwordHash: hash, isDemo: true, mustChangePassword: false, status: "active", phone: toE164Ng(TRAVELLER.phone) } }).returning({ id: schema.users.id });
   const prof = { nameEnc: encrypt(TRAVELLER.name), phoneEnc: encrypt(TRAVELLER.phone), nokNameEnc: encrypt(TRAVELLER.nok.name), nokPhoneEnc: encrypt(TRAVELLER.nok.phone), nokRelationship: TRAVELLER.nok.rel, updatedAt: new Date() };
   await db.insert(schema.privateTravellers).values({ phoneHash, ...prof }).onConflictDoUpdate({ target: schema.privateTravellers.phoneHash, set: prof });
 

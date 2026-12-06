@@ -14,6 +14,8 @@ import { otpauthUrl } from "@/lib/totp";
 import { getSettings } from "@/lib/settings";
 import { needs2fa } from "@/lib/permissions";
 import { logout } from "@/app/login/actions";
+import { listOwnDevices } from "@/lib/deviceSession";
+import { signOutAccount, signOutEveryAccount } from "@/app/account/switch-actions";
 import { LogOut } from "lucide-react";
 import { Appearance } from "./Appearance";
 
@@ -26,6 +28,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const { force, next } = await searchParams;
   const u = v.user;
   const [{ n: sessions }] = await db.select({ n: count() }).from(schema.sessions).where(and(eq(schema.sessions.userId, u.id), gt(schema.sessions.expiresAt, new Date())));
+  const myDevices = await listOwnDevices(u.id);
   const mustChange = u.mustChangePassword;
   const required = (await getSettings()).require2fa && needs2fa(v);
   return (
@@ -53,14 +56,44 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <Panel title="Profile">
             <ActionForm action={updateProfile} className="grid gap-3">
               <Field label="Full name"><input name="displayName" defaultValue={u.displayName} required className="dark-field" /></Field>
-              <Field label="Phone (for duty alerts)"><input name="phone" defaultValue={u.phone ?? ""} className="dark-field" /></Field>
+              <Field label="Email (optional, for sign-in)"><input name="email" type="email" defaultValue={u.email ?? ""} className="dark-field" /></Field>
+              <Field label="Phone (for duty alerts and sign-in)"><input name="phone" defaultValue={u.phone ?? ""} className="dark-field" /></Field>
               <div><button className="btn btn-mint btn-sm">Save</button></div>
             </ActionForm>
           </Panel>
         )}
         {!mustChange && (
           <Panel title="Devices" hint={`${sessions} active`}>
-            <ActionForm action={signOutOthers} className="flex items-center gap-3"><button className="btn btn-ghost btn-sm">Sign out other devices</button></ActionForm>
+            <ul className="mb-4 space-y-3" data-testid="own-devices">
+              {myDevices.map((d) => (
+                <li key={d.id} className="rounded-xl bg-fg/5 p-3 text-sm">
+                  <p className="font-medium">{d.isCurrent ? "This device" : "Other device"}</p>
+                  <p className="text-xs text-snow/45">Last active {fmtWat(d.lastSeenAt)} WAT</p>
+                  {d.isCurrent && d.accounts.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-xs font-medium text-snow/60">Your accounts on this device</p>
+                      <ul className="mt-1 space-y-1">
+                        {d.accounts.map((a) => (
+                          <li key={a.userId} className="flex items-center gap-2 text-sm">
+                            <span className="min-w-0 flex-1 truncate">{a.displayName} <span className="text-snow/45">@{a.username}</span>{a.userId === u.id ? " · you" : ""}</span>
+                            {a.userId !== u.id && (
+                              <form action={signOutAccount}>
+                                <input type="hidden" name="userId" value={a.userId} />
+                                <button className="btn btn-ghost btn-sm">Sign out</button>
+                              </form>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <ActionForm action={signOutOthers} className="flex items-center gap-3"><button className="btn btn-ghost btn-sm">Sign out other devices</button></ActionForm>
+              <form action={signOutEveryAccount}><button className="btn btn-ghost btn-sm">Sign out all on this device</button></form>
+            </div>
             <p className="mt-3 text-xs text-snow/45">Last sign-in {fmtWat(u.lastLoginAt)} {u.status !== "active" && <Badge tone="bad">{u.status}</Badge>}</p>
           </Panel>
         )}

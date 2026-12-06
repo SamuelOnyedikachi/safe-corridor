@@ -45,6 +45,7 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   username: text("username").notNull().unique(),
   displayName: text("display_name").notNull(),
+  /** Staff login phone, stored in E.164 (+234…). Unique when set. */
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
@@ -59,7 +60,7 @@ export const users = pgTable("users", {
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
   totpLastStep: integer("totp_last_step"),
   totpRecovery: jsonb("totp_recovery").$type<string[]>(),
-  /** Optional sign-in email (lower case). Demo accounts use shortname.sc@collab.name.ng. */
+  /** Optional sign-in email, stored lower-case and trimmed. Unique when set. */
   email: text("email").unique(),
   /** Demo accounts can be switched off together from Admin → Staff. */
   isDemo: boolean("is_demo").notNull().default(false),
@@ -68,7 +69,7 @@ export const users = pgTable("users", {
   /** Personal preferences (map style / site theme, sound on or off). Small JSON object, parsed defensively in lib/prefs. */
   prefs: jsonb("prefs").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("users_phone_unique").on(t.phone)]);
 
 export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(),
@@ -1244,3 +1245,26 @@ export const manifestPhotos = pgTable("manifest_photos", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("manifest_photos_trip").on(t.tripId)]);
 
+/** A browser (or similar) holding up to 10 independent signed-in accounts. Token stored as SHA-256. */
+export const deviceSessions = pgTable("device_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull(),
+  activeUserId: uuid("active_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ipHash: text("ip_hash"),
+  uaHash: text("ua_hash"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("device_sessions_token").on(t.tokenHash), index("device_sessions_active").on(t.activeUserId)]);
+
+/** One account signed in on a device. Signing out one row must not touch the others. */
+export const deviceAccounts = pgTable("device_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  deviceId: uuid("device_id").notNull().references(() => deviceSessions.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").references(() => sessions.id, { onDelete: "set null" }),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
+  signedOutAt: timestamp("signed_out_at", { withTimezone: true }),
+}, (t) => [index("device_accounts_device").on(t.deviceId), index("device_accounts_user").on(t.userId)]);

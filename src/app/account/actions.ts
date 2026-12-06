@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { clientIp, currentToken, getViewer, hashPassword, passwordProblem, revokeSessions, verifyPassword } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { allow } from "@/lib/rateLimit";
-import { normalizeNgPhone } from "@/lib/phone";
+import { checkLoginIds } from "@/lib/loginIdent";
 import type { ActionResult } from "@/components/admin/ActionForm";
 import { revalidatePath } from "next/cache";
 import { decrypt, encrypt } from "@/lib/crypto";
@@ -37,11 +37,10 @@ export async function updateProfile(_: ActionResult, fd: FormData): Promise<Acti
   if (!v) return { error: "Sign in again." };
   const name = String(fd.get("displayName") ?? "").trim();
   if (name.length < 3 || name.length > 80) return { error: "Name needs 3–80 characters." };
-  const raw = String(fd.get("phone") ?? "").trim();
-  const phone = raw ? normalizeNgPhone(raw) : null;
-  if (raw && !phone) return { error: "That is not a valid Nigerian phone number." };
-  await db.update(schema.users).set({ displayName: name, phone }).where(eq(schema.users.id, v.user.id));
-  await audit(v.user.id, "profile_update", "user", v.user.id, phone !== v.user.phone ? "phone changed" : null, await clientIp());
+  const ids = await checkLoginIds({ email: String(fd.get("email") ?? ""), phone: String(fd.get("phone") ?? "") }, v.user.id);
+  if (!ids.ok) return { error: ids.error };
+  await db.update(schema.users).set({ displayName: name, phone: ids.phone, email: ids.email }).where(eq(schema.users.id, v.user.id));
+  await audit(v.user.id, "profile_update", "user", v.user.id, ids.phone !== v.user.phone || ids.email !== v.user.email ? "contact details changed" : null, await clientIp());
   return { ok: "Saved." };
 }
 

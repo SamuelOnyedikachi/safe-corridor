@@ -3,7 +3,7 @@ title: Platform settings
 area: Administration
 order: 80
 access: staff
-pages: /admin/settings, /admin/orgs, /admin/staff, /admin/import, /admin/audit
+pages: /admin/settings, /admin/orgs, /admin/staff, /admin/devices, /admin/import, /admin/audit
 summary: Super-admin settings, simulation, staff, imports and the audit log.
 ---
 
@@ -57,3 +57,6 @@ Every sign-in, admin change, export and manifest view, with times in WAT. **Ask 
 
 ## Private trips and ambulances {#private-ambulance}
 **Private interstate trips** lets travellers in their own car register the car, companions and next of kin and be followed from their phone; a trip already under way keeps SOS when switched off. **Ambulance self-onboarding** opens /ambulance/join; applications wait for super admin verification. Also set here: how long after ETA (and with no signal) a private trip counts as overdue, the ambulance search radius, the highway distance used by the hospital import, and the radius for nearest hospitals on an incident.
+
+## Signed-in devices {#devices}
+Super admins can open **Admin → Signed-in devices** to see which accounts are signed in together on each browser, filter by person or organisation, and sign one account or a whole device out. Each revocation is written to the audit log. Staff manage their own device list under [Account and security](/docs/account-security#switch-accounts).

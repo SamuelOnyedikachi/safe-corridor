@@ -9,6 +9,7 @@ import { clientIp, hashPassword, revokeSessions, tempPassword, type Role, type V
 import { canAdminTenant, canAssignRole, canManageUser, isSuper, type TenantType } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { normalizeNgPhone } from "@/lib/phone";
+import { checkLoginIds } from "@/lib/loginIdent";
 import { drawRolesOr, LIMITS, SETTING_SWITCHES, saveSettings, getSettings, getVerificationSettings, parseVerification, VERIFICATION_STEPS, STEP_MODES, type StepMode } from "@/lib/settings";
 import { ninProviderConfigured } from "@/lib/verification";
 import { switchSimulation } from "@/lib/demo";
@@ -132,7 +133,7 @@ export async function saveTenantRules(id: string, _: ActionResult, fd: FormData)
 const Username = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, "Username: 3–30 letters, digits, dot, dash or underscore");
 const NewStaff = z.object({
   displayName: z.string().trim().min(3, "Full name needs at least 3 characters").max(80), username: Username,
-  phone: z.string().optional(), tenantId: z.string().uuid("Pick an organisation"), role: z.enum(ROLES),
+  phone: z.string().optional(), email: z.string().optional(), tenantId: z.string().uuid("Pick an organisation"), role: z.enum(ROLES),
 });
 
 /** The role picker sends "tenantId|role". */
@@ -159,13 +160,14 @@ export async function createStaff(_: ActionResult, fd: FormData): Promise<Action
   if (!t) return fail("Organisation not found.");
   if (p.data.role === "driver") return fail("Add drivers on the Fleet & routes page, where their PINs are set.");
   if (!canAssignRole(v, { id: t.id, type: t.type as TenantType }, p.data.role)) return fail("You cannot give that role in that organisation.");
-  const ph = phoneOrNull(p.data.phone); if (!ph.ok) return fail("Phone is not a valid Nigerian number.");
+  const ids = await checkLoginIds({ username: p.data.username, email: p.data.email, phone: p.data.phone });
+  if (!ids.ok) return fail(ids.error);
   const pw = tempPassword();
   try {
-    const [u] = await db.insert(schema.users).values({ username: p.data.username, displayName: p.data.displayName, phone: ph.value, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
+    const [u] = await db.insert(schema.users).values({ username: ids.username ?? p.data.username, displayName: p.data.displayName, phone: ids.phone, email: ids.email, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
     await db.insert(schema.memberships).values({ userId: u.id, tenantId: t.id, role: p.data.role });
     await audit(v.user.id, "staff_create", "user", u.id, `${p.data.role} @ ${t.name}`, await clientIp());
-  } catch { return fail("That username is already taken."); }
+  } catch { return fail("That username, email or phone number is already in use."); }
   revalidatePath("/admin/staff");
   return { ok: `Account @${p.data.username} created as ${p.data.role.replace(/_/g, " ")} at ${t.name}.`, secret: pw, secretLabel: "Temporary password, shown once. Share in person, not by SMS or chat." };
 }
@@ -176,8 +178,9 @@ export async function updateStaff(userId: string, _: ActionResult, fd: FormData)
   if (!u || !canManageUser(v, u)) return fail("You cannot edit this account.");
   const name = String(fd.get("displayName") ?? "").trim();
   if (name.length < 3 || name.length > 80) return fail("Full name needs 3–80 characters.");
-  const ph = phoneOrNull(fd.get("phone")); if (!ph.ok) return fail("Phone is not a valid Nigerian number.");
-  await db.update(schema.users).set({ displayName: name, phone: ph.value }).where(eq(schema.users.id, userId));
+  const ids = await checkLoginIds({ email: String(fd.get("email") ?? ""), phone: String(fd.get("phone") ?? "") }, userId);
+  if (!ids.ok) return fail(ids.error);
+  await db.update(schema.users).set({ displayName: name, phone: ids.phone, email: ids.email }).where(eq(schema.users.id, userId));
   await audit(v.user.id, "staff_update", "user", userId, null, await clientIp());
   revalidatePath("/admin/staff");
   return { ok: "Saved." };

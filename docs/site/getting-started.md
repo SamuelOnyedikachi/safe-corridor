@@ -26,7 +26,7 @@ Every seat is on a manifest, with a next of kin, before departure. Vehicles repo
 | Super admin | Platform settings, organisations, staff, audit | [Platform settings](/docs/admin-settings) |
 
 ## Signing in {#sign-in}
-Staff sign in at **Staff sign in** with the username and password their operator admin gave them. A temporary password must be changed the first time. Some roles must also use two-step sign-in; see [Account and security](/docs/account-security). Passengers sign in with a phone number and a code.
+Staff sign in at **Staff sign in** with their username, email or phone number and the password their operator admin gave them. A temporary password must be changed the first time. Some roles must also use two-step sign-in; see [Account and security](/docs/account-security). Passengers sign in with a phone number and a code.
 
 ## Themes {#theme}
 The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock (**Map**) or under **My account → Appearance**. It is saved on this device and on your account.

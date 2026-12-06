@@ -54,7 +54,7 @@ describe("pending second-step token", () => {
   it("is signed, short-lived and tamper-proof", () => {
     const now = Date.now();
     const t = signPending("11111111-1111-1111-1111-111111111111", "/console", now);
-    expect(readPending(t, now + 60_000)).toEqual({ userId: "11111111-1111-1111-1111-111111111111", dest: "/console" });
+    expect(readPending(t, now + 60_000)).toEqual({ userId: "11111111-1111-1111-1111-111111111111", dest: "/console", rest: [], signed: 0, attempted: 1, add: false });
     expect(readPending(t, now + 6 * 60_000)).toBeNull();
     const [body, sig] = t.split(".");
     const forged = Buffer.from(Buffer.from(body, "base64url").toString().replace("1111", "2222")).toString("base64url") + "." + sig;

@@ -66,20 +66,43 @@ export function consumeRecoveryCode(hashes: string[] | null | undefined, code: s
 
 // ---- pending sign-in (password OK, second step still to do) --------------------------------------
 export const PENDING_COOKIE = "sc_2fa";
+export type PendingSignIn = {
+  userId: string;
+  dest: string;
+  /** Remaining user ids that still need a code after the current one (`userId`). */
+  rest?: string[];
+  signed?: number;
+  attempted?: number;
+  add?: boolean;
+};
+
 /** A signed, 5-minute token naming the user who passed the password step. It grants nothing by itself. */
-export function signPending(userId: string, dest: string, now = Date.now()) {
-  const body = Buffer.from(JSON.stringify({ u: userId, d: dest, e: now + 5 * 60_000 })).toString("base64url");
+export function signPending(userId: string, dest: string, extraOrNow: Omit<PendingSignIn, "userId" | "dest"> | number = {}, now = Date.now()) {
+  const extra = typeof extraOrNow === "number" ? {} : extraOrNow;
+  const at = typeof extraOrNow === "number" ? extraOrNow : now;
+  const body = Buffer.from(JSON.stringify({
+    u: userId, d: dest, e: at + 5 * 60_000,
+    q: extra.rest ?? [], n: extra.signed ?? 0, m: extra.attempted ?? 1, a: extra.add ? 1 : 0,
+  })).toString("base64url");
   return `${body}.${hmac(body, "2fa-pending").slice(0, 43)}`;
 }
-export function readPending(token: string | undefined | null, now = Date.now()): { userId: string; dest: string } | null {
+export function readPending(token: string | undefined | null, now = Date.now()): PendingSignIn | null {
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
   const want = hmac(body, "2fa-pending").slice(0, 43);
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   try {
-    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { u: string; d: string; e: number };
-    return p.e > now && typeof p.u === "string" ? { userId: p.u, dest: typeof p.d === "string" ? p.d : "/" } : null;
+    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { u: string; d: string; e: number; q?: string[]; n?: number; m?: number; a?: number };
+    if (!(p.e > now && typeof p.u === "string")) return null;
+    return {
+      userId: p.u,
+      dest: typeof p.d === "string" ? p.d : "/",
+      rest: Array.isArray(p.q) ? p.q.filter((x) => typeof x === "string") : [],
+      signed: typeof p.n === "number" ? p.n : 0,
+      attempted: typeof p.m === "number" ? p.m : 1,
+      add: p.a === 1,
+    };
   } catch { return null; }
 }
 

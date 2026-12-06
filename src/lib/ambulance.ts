@@ -7,7 +7,8 @@ import { audit } from "./audit";
 import { encryptBytes } from "./crypto";
 import { haversineM, type LngLat } from "./geo";
 import { appendEvent } from "./incidents";
-import { normalizeNgPhone } from "./phone";
+import { normalizeNgPhone, toE164Ng } from "./phone";
+import { normalizeEmail } from "./loginIdent";
 import { nearestTown } from "./towns";
 import { matchState, lgasOf } from "./ngGeo";
 import { placeCentre } from "./areas";
@@ -123,8 +124,11 @@ export async function verifyProvider(v: Viewer, id: string): Promise<{ error: st
     let username = slug(p.orgName).replace(/-/g, "").slice(0, 16) + "-crew";
     if ((await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, username))).length) username = `${username}${Math.floor(Math.random() * 900 + 100)}`;
     const password = tempPassword();
-    const emailFree = !(await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, p.contactEmail))).length;
-    const [u] = await db.insert(schema.users).values({ username, displayName: p.contactName, phone: p.phones[0] ?? null, email: emailFree ? p.contactEmail : null, passwordHash: await hashPassword(password), mustChangePassword: true, createdBy: v.user.id }).returning({ id: schema.users.id });
+    const email = p.contactEmail ? normalizeEmail(p.contactEmail) : null;
+    const phone = p.phones[0] ? toE164Ng(p.phones[0]) : null;
+    const emailFree = !email || !(await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email))).length;
+    const phoneFree = !phone || !(await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.phone, phone))).length;
+    const [u] = await db.insert(schema.users).values({ username, displayName: p.contactName, phone: phoneFree ? phone : null, email: emailFree ? email : null, passwordHash: await hashPassword(password), mustChangePassword: true, createdBy: v.user.id }).returning({ id: schema.users.id });
     await db.insert(schema.memberships).values({ userId: u.id, tenantId, role: "ambulance" });
     out = { ok: `${p.orgName} is verified. Crew login @${username} created for the Ambulance app (/app/ambulance).`, username, password };
   }

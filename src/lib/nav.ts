@@ -22,6 +22,7 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/admin/import": { icon: "Upload", tone: "violet" },
   "/admin/orgs": { icon: "Building2", tone: "sky" },
   "/admin/staff": { icon: "UserCog", tone: "violet" },
+  "/admin/devices": { icon: "Laptop", tone: "mint" },
   "/admin/corridors": { icon: "ShieldAlert", tone: "amber" },
   "/admin/geofences": { icon: "Hexagon", tone: "violet" },
   "/admin/landmarks": { icon: "MapPin", tone: "sky" },
@@ -83,7 +84,7 @@ export function navFor(v: Viewer) {
   if (all) admin.push(item("/admin/ambulances", "Ambulance providers"));
   if (all || r.has("owner_admin") || r.has("park_clerk")) admin.push(item("/admin/schedules", "Schedules"));
   if (canSeeReports(v)) admin.push(item("/reports", "Reports"));
-  if (all) { admin.push(item("/admin/settings", "Platform settings")); admin.push(item("/admin/audit", "Audit log")); }
+  if (all) { admin.push(item("/admin/devices", "Signed-in devices")); admin.push(item("/admin/settings", "Platform settings")); admin.push(item("/admin/audit", "Audit log")); }
   // AI pages: the settings page is always there for the super admin; the rest only when AI_PROVIDER is set.
   const aiEnv = !!process.env.AI_PROVIDER && process.env.AI_PROVIDER !== "off";
   if (aiEnv && canAdminister(v)) admin.push(item("/admin/duplicates", "Duplicates"));

@@ -11,6 +11,7 @@ import { TOWNS } from "@/lib/towns";
 import { audit } from "@/lib/audit";
 import { hmac, encrypt } from "@/lib/crypto";
 import { normalizeNgPhone } from "@/lib/phone";
+import { checkLoginIds } from "@/lib/loginIdent";
 import type { ActionResult } from "@/components/admin/ActionForm";
 
 export type S = ActionResult;
@@ -103,16 +104,19 @@ export async function addDriver(_: S, fd: FormData): Promise<S> {
   const p = Drv.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: "Check fields: username 3–30 letters or digits, PINs 4–6 digits." };
   if (p.data.cancelPin === p.data.duressPin) return { error: "Cancel PIN and duress PIN must differ." };
-  const phone = normalizeNgPhone(p.data.phone); if (!phone) return { error: "Phone is not a valid Nigerian number." };
+  const ids = await checkLoginIds({ username: p.data.username, phone: p.data.phone });
+  if (!ids.ok) return { error: ids.error };
+  const phone = ids.phone;
+  if (!phone) return { error: "Phone is not a valid Nigerian number." };
   const pw = tempPassword();
   try {
-    const [u] = await db.insert(schema.users).values({ username: p.data.username, displayName: p.data.displayName, phone, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
+    const [u] = await db.insert(schema.users).values({ username: ids.username ?? p.data.username, displayName: p.data.displayName, phone, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: v.user.id }).returning();
     await db.insert(schema.memberships).values({ userId: u.id, tenantId, role: "driver" });
     const nin = (p.data.nin ?? "").replace(/\D/g, "");
     const nokPhone = p.data.nokPhone ? normalizeNgPhone(p.data.nokPhone) : null;
     await db.insert(schema.drivers).values({ userId: u.id, tenantId, licenseNo: p.data.licenseNo || null, licenseExpires: p.data.licenseExpires || null, bloodGroup: p.data.bloodGroup || null, ninEnc: nin.length === 11 ? encrypt(nin) : null, ninHash: nin.length === 11 ? hmac(nin, "nin") : null, nokNameEnc: p.data.nokName ? encrypt(p.data.nokName) : null, nokPhoneEnc: nokPhone ? encrypt(nokPhone) : null, cancelPinHash: await hashPassword(p.data.cancelPin), duressPinHash: await hashPassword(p.data.duressPin) });
     await audit(v.user.id, "driver_create", "user", u.id, null, await ip());
-  } catch { return { error: "Username already taken." }; }
+  } catch { return { error: "That username or phone number is already in use." }; }
   revalidatePath("/console");
   return { ok: `Driver @${p.data.username} added.`, secret: pw, secretLabel: "Temporary password, shown once. Share in person." };
 }
@@ -124,7 +128,10 @@ async function driverRow(userId: string) {
 export async function updateDriver(userId: string, _: S, fd: FormData): Promise<S> {
   const d = await driverRow(userId); if (!d) return { error: "Not found." };
   const v = await owner(d.d.tenantId);
-  const name = String(fd.get("displayName") ?? "").trim(); const phone = normalizeNgPhone(String(fd.get("phone") ?? ""));
+  const name = String(fd.get("displayName") ?? "").trim();
+  const ids = await checkLoginIds({ phone: String(fd.get("phone") ?? "") }, userId);
+  if (!ids.ok) return { error: ids.error };
+  const phone = ids.phone;
   if (name.length < 3 || !phone) return { error: "Full name and a valid Nigerian phone are required." };
   await db.update(schema.users).set({ displayName: name, phone }).where(eq(schema.users.id, userId));
   const nin = String(fd.get("nin") ?? "").replace(/\D/g, "");

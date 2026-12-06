@@ -4,7 +4,8 @@ import type { Viewer } from "@/lib/auth";
 import { hashPassword, tempPassword } from "@/lib/auth";
 import { encrypt, hmac } from "@/lib/crypto";
 import { audit } from "@/lib/audit";
-import { normalizeNgPhone } from "@/lib/phone";
+import { normalizeNgPhone, toE164Ng } from "@/lib/phone";
+import { checkLoginIds } from "@/lib/loginIdent";
 import { parseZone, normalizeState } from "@/lib/zones";
 import { parkFromInput, parkKey, inNigeria } from "@/lib/parks";
 import { nairaToKobo, parseFareNaira } from "@/lib/money";
@@ -203,22 +204,28 @@ async function importStaff(rows: Record<string, string>[], ctx: ImportContext, n
     const op = await findOperator(get(row, "operator"), ctx);
     if (!op) { note(line, "error", username, "Operator or organisation is required and must already exist."); continue; }
     if (ctx.tenantIds && !OWNER_ASSIGNABLE.includes(role as never)) { note(line, "error", username, "You cannot assign that role."); continue; }
-    const phone = get(row, "phone") ? normalizeNgPhone(get(row, "phone")) : null;
+    const phone = get(row, "phone") ? toE164Ng(get(row, "phone")) : null;
     if (get(row, "phone") && !phone) { note(line, "error", username, "Phone is not a valid Nigerian number."); continue; }
+    const email = get(row, "email") || null;
     const [existing] = await db.select().from(schema.users).where(eq(schema.users.username, username));
     const byPhone = phone ? (await db.select().from(schema.users).where(eq(schema.users.phone, phone)))[0] : null;
+    if (existing && byPhone && existing.id !== byPhone.id) { note(line, "error", username, "That phone number is already in use."); continue; }
     const hit = existing ?? byPhone;
     if (hit) {
+      const ids = await checkLoginIds({ email: email ?? "", phone: phone ?? "" }, hit.id);
+      if (!ids.ok) { note(line, "error", username, ids.error); continue; }
       if (ctx.dryRun) { note(line, "update", username, displayName); continue; }
-      await db.update(schema.users).set({ displayName: displayName || hit.displayName, phone: phone ?? hit.phone }).where(eq(schema.users.id, hit.id));
+      await db.update(schema.users).set({ displayName: displayName || hit.displayName, phone: ids.phone ?? hit.phone, email: ids.email ?? hit.email }).where(eq(schema.users.id, hit.id));
       await db.insert(schema.memberships).values({ userId: hit.id, tenantId: op.id, role: role as never }).onConflictDoNothing();
       note(line, "update", username);
     } else {
       if (displayName.length < 3) { note(line, "error", username, "Full name needs at least 3 characters."); continue; }
       if (ctx.dryRun) { note(line, "create", username, displayName); continue; }
+      const ids = await checkLoginIds({ username, email: email ?? "", phone: phone ?? "" });
+      if (!ids.ok) { note(line, "error", username, ids.error); continue; }
       const pw = tempPassword();
       const [u] = await db.insert(schema.users).values({
-        username, displayName, phone, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: ctx.actorUserId,
+        username: ids.username ?? username, displayName, phone: ids.phone, email: ids.email, passwordHash: await hashPassword(pw), mustChangePassword: true, createdBy: ctx.actorUserId,
       }).returning();
       await db.insert(schema.memberships).values({ userId: u.id, tenantId: op.id, role: role as never });
       temps!.push({ label: displayName, username, password: pw });
@@ -276,7 +283,7 @@ async function importDrivers(rows: Record<string, string>[], ctx: ImportContext,
     const op = await findOperator(get(row, "operator"), ctx);
     if (!op) { note(line, "error", displayName, "Operator is required and must already exist."); continue; }
     const phoneRaw = get(row, "phone");
-    const phone = phoneRaw ? normalizeNgPhone(phoneRaw) : null;
+    const phone = phoneRaw ? toE164Ng(phoneRaw) : null;
     if (phoneRaw && !phone) { note(line, "error", displayName, "Phone is not a valid Nigerian number."); continue; }
     let username = get(row, "username").toLowerCase();
     if (!username) username = slugify(displayName).replace(/-/g, ".").slice(0, 30);

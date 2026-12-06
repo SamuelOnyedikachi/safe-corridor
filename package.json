@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "tsx server.ts",
     "db:generate": "drizzle-kit generate",
+    "login:duplicates": "tsx --env-file-if-exists=.env scripts/list-login-duplicates.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/seed/index.ts",
     "db:seed:demo": "tsx --env-file-if-exists=.env src/seed/demo-accounts.ts",

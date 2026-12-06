@@ -4,7 +4,7 @@ import {
   Gauge, Activity, Clock, Route, KeyRound, ShieldCheck, FileText, Database, Banknote, Receipt, CreditCard, Bell, Flag, Fingerprint, Smartphone, Palette,
   Globe, Package, Cpu, BrainCircuit, Flame, FileSearch, Plus, Settings2, MapPinned, Wrench, TriangleAlert, ListChecks, Server, MessageSquare, Radio,
   Download, Layers, History, Link2, Scale, CircleCheck, UserPlus, Lock, Ticket, ClipboardList, Hourglass, CalendarPlus, HeartPulse, Eye, FileUp, Phone,
-  UsersRound, Navigation, Timer, ArrowLeftRight, Bus, Info, Shield, Key, Mail, Ambulance, ClipboardCheck, Hexagon,
+  UsersRound, Navigation, Timer, ArrowLeftRight, Bus, Info, Shield, Key, Mail, Ambulance, ClipboardCheck, Hexagon, Laptop,
   ScanLine, QrCode, Share2, Sun, Moon, WifiOff, ChevronRight, LocateFixed, Camera, Send, CircleAlert, ArrowRight, Armchair, Hospital, PhoneCall, OctagonAlert, BadgeCheck, Handshake, type LucideIcon,
 } from "lucide-react";
 
@@ -14,7 +14,7 @@ const ICONS: Record<string, LucideIcon> = {
   Gauge, Activity, Clock, Route, KeyRound, ShieldCheck, FileText, Database, Banknote, Receipt, CreditCard, Bell, Flag, Fingerprint, Smartphone, Palette,
   Globe, Package, Cpu, BrainCircuit, Flame, FileSearch, Plus, Settings2, MapPinned, Wrench, TriangleAlert, ListChecks, Server, MessageSquare, Radio,
   Download, Layers, History, Link2, Scale, CircleCheck, UserPlus, Lock, Ticket, ClipboardList, Hourglass, CalendarPlus, HeartPulse, Eye, FileUp, Phone,
-  UsersRound, Navigation, Timer, ArrowLeftRight, Bus, Info, Shield, Key, Mail, Ambulance, ClipboardCheck, Hexagon,
+  UsersRound, Navigation, Timer, ArrowLeftRight, Bus, Info, Shield, Key, Mail, Ambulance, ClipboardCheck, Hexagon, Laptop,
   ScanLine, QrCode, Share2, Sun, Moon, WifiOff, ChevronRight, LocateFixed, Camera, Send, CircleAlert, ArrowRight, Armchair, Hospital, PhoneCall, OctagonAlert, BadgeCheck, Handshake,
 };
 
