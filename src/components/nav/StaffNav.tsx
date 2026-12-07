@@ -7,9 +7,9 @@ import { navItemIsActive } from "@/lib/nav";
 import { NavIcon } from "./Icon";
 
 const linkCls = (on: boolean) =>
-  `group flex items-center gap-1.5 rounded-xl py-1 pl-1 pr-2 font-medium whitespace-nowrap transition-colors sm:gap-2 sm:pr-3 ${on ? "bg-fg/10 text-snow" : "text-snow/70 hover:bg-fg/5 hover:text-snow"}`;
+  `group flex items-center gap-1.5 rounded-xl py-1 pl-1 pr-2 font-medium whitespace-nowrap transition-colors sm:gap-2 sm:pr-3 ${on ? "text-mint" : "text-snow/70 hover:text-snow"}`;
 const itemCls = (on: boolean) =>
-  `flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${on ? "bg-fg/10 text-snow" : "text-snow/80 hover:bg-fg/5 hover:text-snow"}`;
+  `flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${on ? "text-mint" : "text-snow/80 hover:text-snow"}`;
 
 export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: string }) {
   const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
@@ -55,11 +55,11 @@ export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: stri
   };
 
   return (
-    <div className="relative ml-1 flex min-w-0 flex-1 items-center">
+    <div className="sc-staff-nav relative ml-1 flex min-w-0 flex-1 items-center">
       <button
         type="button"
         data-nav-menu-btn
-        className={`${linkCls(mobile || groups.some(groupOn))} lg:hidden`}
+        className={`${linkCls(false)} lg:hidden`}
         aria-label={mobile ? "Close menu" : "Open menu"}
         aria-expanded={mobile}
         aria-controls={menuId}

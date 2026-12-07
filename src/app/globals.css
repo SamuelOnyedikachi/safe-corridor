@@ -141,6 +141,8 @@ details.sc-row > summary { list-style: none; cursor: pointer; } details.sc-row >
 .tone-mute, .tone-sky, .tone-amber, .tone-alert, .tone-violet { background: color-mix(in oklab, var(--color-fg) 6%, transparent); color: currentColor; }
 .tone-mint, .sc-ico[data-on="true"] { background: color-mix(in oklab, var(--color-mint) 16%, transparent); color: var(--color-mint); }
 a:hover > .sc-ico, button:hover > .sc-ico, summary:hover > .sc-ico { transform: translateY(-1px); }
+/* Staff top nav: no icon lift on hover (it shifted the row) and no grey active pill — active is the green icon tile plus mint label. */
+.sc-staff-nav a:hover > .sc-ico, .sc-staff-nav button:hover > .sc-ico, .sc-staff-nav summary:hover > .sc-ico { transform: none; }
 @keyframes sc-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .sc-fade { animation: sc-fade .28s ease-out both; }
 .sc-lift { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; } .sc-lift:hover { transform: translateY(-2px); box-shadow: var(--sc-shadow); }
