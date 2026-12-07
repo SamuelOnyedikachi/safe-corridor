@@ -17,6 +17,7 @@ import { attachHoverSink, hoverAdvisory, hoverAmbulance, hoverGeneric, hoverGeof
 import { highlightPaint, hostVehicleId } from "@/lib/map/highlight";
 import { CisAttributionControl } from "@/lib/client/mapAttribution";
 import { persistMapView, readMapView } from "@/lib/client/mapView";
+import { layoutVehicles, projectorFromMap, clusterFeatures, leaderFeatures, clusterFromProps, clusterCamera, clusterCirclePaint, clusterLabelLayout, leaderLinePaint } from "@/lib/map/vehicleLayout";
 import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
 
 const ReplayLayer = dynamic(() => import("@/components/replay/ReplayLayer"), { ssr: false });
@@ -119,7 +120,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     ensureVehicleImages(m);
     ensureEntityImages(m, { dark, advisoryColors: feedRef.current.advisories.map((a) => a.color).filter((c): c is string => !!c) });
     const src = (id: string) => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: fc([]) }); };
-    ["sc-gf", "sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-amb", "sc-me"].forEach(src);
+    ["sc-gf", "sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-veh-leaders", "sc-veh-clusters", "sc-amb", "sc-me"].forEach(src);
     const halo = dark ? "#07101F" : "#ffffff";
     if (!m.hasImage("sc-chev")) m.addImage("sc-chev", dark ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
     // Geofences (staff): a faint fill, a thin dashed outline and a hexagon pin at the centre, coloured by zone type. Under advisories and vehicles.
@@ -137,11 +138,14 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     m.addLayer({ id: "sc-sel-done", type: "line", source: "sc-sel-done", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3DDC97", "line-width": 3 } });
     m.addLayer({ id: "sc-parks", type: "symbol", source: "sc-parks", minzoom: 7, layout: PARK_SYMBOL_LAYOUT as never });
     m.addLayer({ id: "sc-parks-label", type: "symbol", source: "sc-parks", minzoom: 10, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.35], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#C9D4E3" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.4 } });
+    m.addLayer({ id: "sc-veh-leaders", type: "line", source: "sc-veh-leaders", paint: leaderLinePaint as never });
     m.addLayer({ id: "sc-veh-sel", type: "circle", source: "sc-veh", filter: ["==", ["get", "sel"], 1], paint: highlightPaint({ color: "#3DDC97", kind: "vehicle" }) as never });
     m.addLayer({ id: "sc-veh", type: "symbol", source: "sc-veh", layout: { "icon-image": ["get", "icon"], "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.62, 7, 0.85, 12, 1.25] }, paint: { "icon-opacity": ["case", ["==", ["get", "mode"], "live"], 1, 0.9] } });
     // Heading chevron shown only for the vehicle under the pointer: offset "ahead" of the icon, rotated with it.
     m.addLayer({ id: "sc-veh-hover", type: "symbol", source: "sc-veh", filter: ["==", ["get", "id"], "__none__"], layout: { "icon-image": "sc-chev", "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-offset": [0, -26], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 12, 1.1] } });
-    m.addLayer({ id: "sc-veh-label", type: "symbol", source: "sc-veh", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
+    m.addLayer({ id: "sc-veh-label", type: "symbol", source: "sc-veh", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true, "text-allow-overlap": false, "text-padding": 4 }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
+    m.addLayer({ id: "sc-veh-clusters", type: "circle", source: "sc-veh-clusters", paint: clusterCirclePaint as never });
+    m.addLayer({ id: "sc-veh-cluster-label", type: "symbol", source: "sc-veh-clusters", layout: { ...clusterLabelLayout, "text-font": ["Noto Sans Regular"] } as never, paint: { "text-color": "#0B1426", "text-halo-color": "#fff", "text-halo-width": 0 } });
     m.addLayer({ id: "sc-amb", type: "symbol", source: "sc-amb", layout: { "icon-image": "veh-ambulance", "icon-rotate": ["coalesce", ["get", "heading"], 0], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 7, 0.9, 12, 1.2] } });
     m.addLayer({ id: "sc-amb-label", type: "symbol", source: "sc-amb", minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 10.5, "text-offset": [0, 1.9], "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": dark ? "#E8EEF6" : "#14213A", "text-halo-color": halo, "text-halo-width": 1.5 } });
     m.addLayer({ id: "sc-me", type: "circle", source: "sc-me", paint: { "circle-radius": 6, "circle-color": "#4C9BFF", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
@@ -149,7 +153,12 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
       const pr = (feat.properties ?? {}) as Record<string, unknown>;
       const id = String(pr.id ?? "");
       const f = feedRef.current;
-      if (layer.startsWith("sc-veh")) {
+      if (layer === "sc-veh-clusters" || layer === "sc-veh-cluster-label") {
+        const n = Number(pr.count);
+        const worst = String(pr.worst ?? "ok");
+        return hoverGeneric(id || "cluster", "Vehicles", `${Number.isFinite(n) ? n : "Several"} in this area`, [worst !== "ok" ? `Includes a ${worst} vehicle` : "Click to zoom in"]);
+      }
+      if (layer.startsWith("sc-veh") && layer !== "sc-veh-leaders") {
         const v = f.vehicles.find((x) => x.id === id);
         if (!v) return hoverGeneric(`veh:${id}`, "Vehicle", String(pr.label ?? "Vehicle"));
         return hoverVehicle({
@@ -206,6 +215,17 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
       if (style !== "osm" && meta?.["sc:provider"] === "osm-public") setNote("Map unreachable. Showing OpenStreetMap.");
       addLayers(m); drawStatic(); drawDynamic(performance.now(), true);
     });
+    m.on("click", "sc-veh-clusters", (e: MapLayerMouseEvent) => {
+      const f0 = e.features?.[0]; const p = (f0?.properties ?? {}) as Record<string, unknown>;
+      const cam = clusterFromProps(p);
+      if (!cam || !f0 || f0.geometry.type !== "Point") return;
+      const [lon, lat] = f0.geometry.coordinates as [number, number];
+      const view = clusterCamera({ ...cam, lon, lat }, m.getZoom());
+      if ("bounds" in view) m.fitBounds(view.bounds, { padding: 80, maxZoom: 16, duration: 500, bearing: m.getBearing(), pitch: m.getPitch() });
+      else m.easeTo({ center: view.center, zoom: view.zoom, duration: 500, bearing: m.getBearing(), pitch: m.getPitch() });
+    });
+    m.on("mouseenter", "sc-veh-clusters", () => { m.getCanvas().style.cursor = "pointer"; });
+    m.on("mouseleave", "sc-veh-clusters", () => { m.getCanvas().style.cursor = ""; });
     m.on("click", "sc-veh", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id) { setSelected(String(id)); } });
     m.on("mouseenter", "sc-veh", () => { m.getCanvas().style.cursor = "pointer"; });
     m.on("mousemove", "sc-veh", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id && m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], String(id)]); });
@@ -240,7 +260,6 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     ]);
     if (m.getSource("sc-gf")) (m.getSource("sc-gf") as GeoJSONSource).setData(fc(gf));
     (m.getSource("sc-parks") as GeoJSONSource).setData(fc(f.parks.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: "id" in p && p.id ? p.id : p.name, name: p.name } }))));
-    if (m.getSource("sc-amb")) (m.getSource("sc-amb") as GeoJSONSource).setData(fc((f.ambulances ?? []).map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] }, properties: { id: a.id, label: a.name, status: a.status, heading: a.heading ?? 0, sub: a.sub ?? "" } }))));
   }, [hlRoutes, visible]);
   useEffect(() => { drawStatic(); }, [feed, filters, selected, legendHidden, drawStatic]);
 
@@ -253,7 +272,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
   const drawDynamic = useCallback((now: number, force = false) => {
     const m = map.current; if (!m || !m.getSource("sc-veh")) return;
     const f = feedRef.current;
-    const feats: GeoJSON.Feature[] = [];
+    const pending: { v: typeof f.vehicles[number]; p: LngLat; bearing: number; sel: boolean }[] = [];
     let selPos: LngLat | null = null, selProg = 0, selRoute: string | null = null;
     for (const v of f.vehicles) {
       const a = anims.current.get(v.id); if (!a) continue;
@@ -267,9 +286,26 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
       const pos = positionOf(v, v.status === "boarding" ? 0 : p); if (!pos) continue;
       const sel = v.id === selRef.current;
       if (sel) { selPos = pos.p; selProg = p; selRoute = v.routeId; }
-      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: pos.p }, properties: { id: v.id, icon: mapVehicleIconId(v), bearing: pos.bearing, mode: v.mode, sel: sel ? 1 : 0, label: mapVehicleLabel(v), private: v.private ? 1 : 0 } });
+      pending.push({ v, p: pos.p, bearing: pos.bearing, sel });
     }
+    const ambs = (f.ambulances ?? []).map((a) => ({ id: a.id, lon: a.lon, lat: a.lat, status: a.status, kind: "ambulance" as const }));
+    const laid = layoutVehicles(projectorFromMap(m), [
+      ...pending.map(({ v, p }) => ({ id: v.id, lon: p[0], lat: p[1], status: v.status, state: v.state, atPark: v.status === "boarding" || v.status === "arrived", kind: "vehicle" as const })),
+      ...ambs,
+    ], f.parks, { followId: followRef.current ? selRef.current : null });
+    const byId = new Map(laid.vehicles.map((x) => [x.id, x]));
+    const feats: GeoJSON.Feature[] = pending.flatMap(({ v, p, bearing, sel }) => {
+      const pl = byId.get(v.id); if (!pl) return [];
+      return [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [pl.lon, pl.lat] }, properties: { id: v.id, icon: mapVehicleIconId(v), bearing, mode: v.mode, sel: sel ? 1 : 0, label: mapVehicleLabel(v), private: v.private ? 1 : 0, trueLon: p[0], trueLat: p[1] } }];
+    });
     (m.getSource("sc-veh") as GeoJSONSource).setData(fc(feats));
+    if (m.getSource("sc-veh-clusters")) (m.getSource("sc-veh-clusters") as GeoJSONSource).setData(fc(clusterFeatures(laid.clusters)));
+    if (m.getSource("sc-veh-leaders")) (m.getSource("sc-veh-leaders") as GeoJSONSource).setData(fc(leaderFeatures(laid.leaders)));
+    if (m.getSource("sc-amb")) (m.getSource("sc-amb") as GeoJSONSource).setData(fc((f.ambulances ?? []).flatMap((a) => {
+      const pl = byId.get(a.id);
+      const lon = pl?.lon ?? a.lon, lat = pl?.lat ?? a.lat;
+      return [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [lon, lat] }, properties: { id: a.id, label: a.name, status: a.status, heading: a.heading ?? 0, sub: a.sub ?? "" } }];
+    })));
     const t = selRoute ? tracks.current.get(selRoute) : null;
     const sv = f.vehicles.find((v) => v.id === selRef.current);
     (m.getSource("sc-sel-done") as GeoJSONSource).setData(fc(t && !sv?.off ? [{ type: "Feature", geometry: { type: "LineString", coordinates: sliceTrack(t, 0, selProg) }, properties: {} }] : []));

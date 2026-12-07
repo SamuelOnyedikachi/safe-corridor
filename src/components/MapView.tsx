@@ -13,6 +13,7 @@ import { attachHoverSink, MAPVIEW_HOVER_LAYERS, registerHoverSource, resolveMapV
 import MapHoverCard from "@/components/map/MapHoverCard";
 import { CisAttributionControl } from "@/lib/client/mapAttribution";
 import { focusOn, persistMapView, readMapView } from "@/lib/client/mapView";
+import { layoutVehicles, projectorFromMap, clusterFeatures, leaderFeatures, clusterFromProps, clusterCamera, clusterCirclePaint, clusterLabelLayout, leaderLinePaint } from "@/lib/map/vehicleLayout";
 
 export type LngLat = [number, number];
 export type VehicleState = "ok" | "warn" | "alert" | "stale";
@@ -87,6 +88,23 @@ function toGeo(d: MapData) {
   };
 }
 
+
+function paintVehicles(m: MlMap, d: MapData) {
+  if (!m.getSource("sc-vehicles")) return;
+  const parks = (d.points ?? []).filter((p) => p.kind === "park").map((p) => ({ id: p.id, lon: p.lon, lat: p.lat }));
+  const raw = d.vehicles ?? [];
+  const laid = layoutVehicles(projectorFromMap(m), raw.map((v) => ({
+    id: v.id, lon: v.lon, lat: v.lat, state: v.state, status: v.hover?.status,
+    atPark: v.hover?.status === "boarding" || v.hover?.status === "arrived",
+    kind: v.kind === "ambulance" ? "ambulance" as const : "vehicle" as const,
+  })), parks);
+  const byId = new Map(laid.vehicles.map((x) => [x.id, x]));
+  const shifted: MapData = { ...d, vehicles: raw.map((v) => { const pl = byId.get(v.id); return pl ? { ...v, lon: pl.lon, lat: pl.lat } : v; }) };
+  (m.getSource("sc-vehicles") as GeoJSONSource).setData(toGeo(shifted).vehicles);
+  (m.getSource("sc-vehicles-clusters") as GeoJSONSource | undefined)?.setData(fc(clusterFeatures(laid.clusters)));
+  (m.getSource("sc-vehicles-leaders") as GeoJSONSource | undefined)?.setData(fc(leaderFeatures(laid.leaders)));
+}
+
 export default function MapView({
   config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, showNav = true, onReady, noteTop = 12, persistView = true,
 }: {
@@ -158,7 +176,7 @@ export default function MapView({
       const real = markersRef.current === "realistic";
       const g = toGeo(dataRef.current);
       const src = (id: string, d: GeoJSON.FeatureCollection) => m.addSource(id, { type: "geojson", data: d });
-      src("sc-shapes", g.shapes); src("sc-lines", g.lines); src("sc-corridors", g.corridors); src("sc-routes", g.routes); src("sc-draft", g.draft); src("sc-points", g.points); src("sc-vehicles", g.vehicles);
+      src("sc-shapes", g.shapes); src("sc-lines", g.lines); src("sc-corridors", g.corridors); src("sc-routes", g.routes); src("sc-draft", g.draft); src("sc-points", g.points); src("sc-vehicles", g.vehicles); src("sc-vehicles-leaders", fc([])); src("sc-vehicles-clusters", fc([]));
       m.addLayer({ id: "sc-corridor-fill", type: "fill", source: "sc-corridors", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } });
       m.addLayer({ id: "sc-corridor-line", type: "line", source: "sc-corridors", paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [3, 2] } });
       m.addLayer({ id: "sc-corridor-label", type: "symbol", source: "sc-corridors", layout: { "text-field": ["get", "name"], "text-size": 11, "text-font": ["Noto Sans Regular"], "symbol-placement": "point" }, paint: { "text-color": "#F2A93B", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.5 } });
@@ -177,19 +195,37 @@ export default function MapView({
       m.addLayer({ id: "sc-point-labels", type: "symbol", source: "sc-points", filter: ["in", ["get", "kind"], ["literal", ["park", "ambulance"]]], minzoom: 8, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.35], "text-anchor": "top", "text-font": ["Noto Sans Regular"], "text-optional": true }, paint: { "text-color": tone === "dark" ? "#F4F6F8" : "#14213A", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.4 } });
       addLandmarkSymbolLayer(m, { id: "sc-lm", source: "sc-points", dark: tone === "dark", filter: ["==", ["get", "kind"], "landmark"] });
       m.addLayer({ id: "sc-park-bldg", type: "symbol", source: "sc-points", filter: ["==", ["get", "kind"], "park"], layout: { "icon-image": "sc-park-bldg", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.55, 10, 0.85, 14, 1.1] } });
+      m.addLayer({ id: "sc-vehicles-leaders", type: "line", source: "sc-vehicles-leaders", paint: leaderLinePaint as never });
       m.addLayer({ id: "sc-vehicles", type: "symbol", source: "sc-vehicles", layout: { "icon-image": real ? ["get", "real"] : ["get", "icon"], "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 12, 1.2] } });
-      m.addLayer({ id: "sc-vehicle-labels", type: "symbol", source: "sc-vehicles", minzoom: 7, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.6], "text-font": ["Noto Sans Regular"] }, paint: { "text-color": tone === "dark" ? "#F4F6F8" : "#14213A", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.5 } });
+      m.addLayer({ id: "sc-vehicle-labels", type: "symbol", source: "sc-vehicles", minzoom: 7, layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.6], "text-font": ["Noto Sans Regular"], "text-optional": true, "text-allow-overlap": false, "text-padding": 4 }, paint: { "text-color": tone === "dark" ? "#F4F6F8" : "#14213A", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.5 } });
+      m.addLayer({ id: "sc-vehicles-clusters", type: "circle", source: "sc-vehicles-clusters", paint: clusterCirclePaint as never });
+      m.addLayer({ id: "sc-vehicles-cluster-label", type: "symbol", source: "sc-vehicles-clusters", layout: { ...clusterLabelLayout, "text-font": ["Noto Sans Regular"] } as never, paint: { "text-color": "#0B1426" } });
       // Tiny 1px heading chevron for the vehicle under the pointer, placed ahead of it and rotated with it.
       m.addLayer({ id: "sc-veh-hover", type: "symbol", source: "sc-vehicles", filter: ["==", ["get", "id"], "__none__"], layout: { "icon-image": "sc-chev-hover", "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-offset": [0, -24], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.85, 12, 1.1] } });
       registerHoverSource(m, "mapview", MAPVIEW_HOVER_LAYERS, resolveMapViewFeature);
+      paintVehicles(m, dataRef.current);
     });
     m.on("style.load", () => cbRef.current.onReady?.(m));
+    m.on("click", "sc-vehicles-clusters", (e: MapLayerMouseEvent) => {
+      const f0 = e.features?.[0]; const p = (f0?.properties ?? {}) as Record<string, unknown>;
+      const cam = clusterFromProps(p);
+      if (!cam || !f0 || f0.geometry.type !== "Point") return;
+      const [lon, lat] = f0.geometry.coordinates as [number, number];
+      const view = clusterCamera({ ...cam, lon, lat }, m.getZoom());
+      if ("bounds" in view) m.fitBounds(view.bounds, { padding: 80, maxZoom: 16, duration: 500, bearing: m.getBearing(), pitch: m.getPitch() });
+      else m.easeTo({ center: view.center, zoom: view.zoom, duration: 500, bearing: m.getBearing(), pitch: m.getPitch() });
+    });
+    m.on("mouseenter", "sc-vehicles-clusters", () => { m.getCanvas().style.cursor = "pointer"; });
+    m.on("mouseleave", "sc-vehicles-clusters", () => { m.getCanvas().style.cursor = ""; });
     m.on("click", "sc-vehicles", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id) cbRef.current.onVehicleClick?.(String(id)); });
     m.on("mouseenter", "sc-vehicles", () => { m.getCanvas().style.cursor = "pointer"; });
     m.on("mousemove", "sc-vehicles", (e: MapLayerMouseEvent) => { const id = e.features?.[0]?.properties?.id; if (id && m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], String(id)]); });
     m.on("mouseleave", "sc-vehicles", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("click", (e: MapMouseEvent) => cbRef.current.onMapClick?.([e.lngLat.lng, e.lngLat.lat]));
-    return () => { clearTimeout(timer); detachView(); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
+    let layoutRaf = 0;
+    const relayout = () => { if (layoutRaf) return; layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; if (m.getSource("sc-vehicles")) paintVehicles(m, dataRef.current); }); };
+    m.on("move", relayout); m.on("zoom", relayout); m.on("rotate", relayout);
+    return () => { cancelAnimationFrame(layoutRaf); clearTimeout(timer); detachView(); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl, tone]);
 
@@ -206,7 +242,7 @@ export default function MapView({
     // isStyleLoaded() is false while tiles load, which used to drop updates; our sources existing is the real test.
     const m = map.current; if (!m || !m.getSource("sc-vehicles")) return;
     const g = toGeo(data);
-    (m.getSource("sc-vehicles") as GeoJSONSource).setData(g.vehicles);
+    paintVehicles(m, data);
     (m.getSource("sc-routes") as GeoJSONSource).setData(g.routes);
     (m.getSource("sc-corridors") as GeoJSONSource).setData(g.corridors);
     (m.getSource("sc-draft") as GeoJSONSource).setData(g.draft);

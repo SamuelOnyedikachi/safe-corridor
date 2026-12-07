@@ -189,7 +189,7 @@ export const LIVE_HOVER_LAYERS = [
   "sc-gf-fill", "sc-gf-line", "sc-gf-icon",
   "sc-routes", "sc-sel-todo", "sc-sel-done-glow", "sc-sel-done",
   "sc-parks", "sc-parks-label",
-  "sc-veh-sel", "sc-veh", "sc-veh-label",
+  "sc-veh-sel", "sc-veh", "sc-veh-label", "sc-veh-clusters", "sc-veh-cluster-label", "sc-veh-leaders",
   "sc-amb", "sc-amb-label",
   "sc-me",
 ] as const;
@@ -201,7 +201,7 @@ export const MAPVIEW_HOVER_LAYERS = [
   "sc-lines", "sc-lines-dash",
   "sc-draft-line", "sc-draft-pt",
   "sc-points", "sc-point-labels", "sc-park-bldg", "sc-pt-icons", "sc-pt-amb", "sc-lm", "sc-lm-sel",
-  "sc-vehicles", "sc-vehicle-labels",
+  "sc-vehicles", "sc-vehicle-labels", "sc-vehicles-clusters", "sc-vehicles-cluster-label", "sc-vehicles-leaders",
 ] as const;
 
 export const TOOLKIT_HOVER_LAYERS = [
@@ -220,6 +220,11 @@ const propsOf = (feat: MapGeoJSONFeature) => (feat.properties ?? {}) as Record<s
 
 export function resolveMapViewFeature(feat: MapGeoJSONFeature, layer: string): HoverCardModel | null {
   const p = propsOf(feat);
+  if (layer === "sc-vehicles-clusters" || layer === "sc-vehicles-cluster-label") {
+    const n = Number(p.count);
+    const worst = pstr(p, "worst");
+    return hoverGeneric(pstr(p, "id") ?? "cluster", "Vehicles", `${Number.isFinite(n) ? n : "Several"} in this area`, [worst && worst !== "ok" ? `Includes a ${worst} vehicle` : "Click to zoom in"]);
+  }
   if (layer === "sc-vehicles" || layer === "sc-vehicle-labels") {
     return hoverVehicle({
       id: pstr(p, "id") ?? "v", plate: pstr(p, "plate") ?? pstr(p, "label"), code: pstr(p, "code"),
