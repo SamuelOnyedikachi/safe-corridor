@@ -7,6 +7,7 @@ import { Copilot } from "@/components/copilot/Copilot";
 import { CopilotLauncher } from "@/components/copilot/Launcher";
 import { flashAnchor } from "@/lib/client/anchor";
 import { ThemeHotkey } from "@/components/global/ThemeHotkey";
+import { NavRestore } from "@/components/global/NavRestore";
 import { hydrateMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { MARKERS_KEY, STYLE_KEY, normalizeMapStyle } from "@/lib/theme";
 
@@ -40,6 +41,7 @@ export function GlobalOverlays() {
   return (
     <>
       <ThemeHotkey />
+      <NavRestore />
       {!quiet && me.messages && <MessagesDrawer />}
       {!quiet && me.ai && <><Copilot /><CopilotLauncher /></>}
     </>

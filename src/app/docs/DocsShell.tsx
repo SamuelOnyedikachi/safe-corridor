@@ -36,7 +36,7 @@ export function DocsShell({ v, active, children }: { v: Viewer | null; active?: 
             {!v && <p className="px-2 text-xs text-snow/45"><Link href="/login?next=/docs" className="text-mint hover:underline">Sign in</Link> for the guides for your role.</p>}
           </nav>
         </aside>
-        <main className="min-w-0">{children}</main>
+        <main data-sc-scroll="page" className="min-w-0">{children}</main>
       </div>
     </div>
   );

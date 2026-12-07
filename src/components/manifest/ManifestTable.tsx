@@ -56,6 +56,8 @@ export function ManifestTable({ tripId, rows, top, rowExtra, withPaging = false 
   void withPaging;
   const [shown, setShown] = useState<Record<string, Revealed>>({});
   const [visible, setVisible] = useState<Set<string>>(new Set());
+  const restored = useRef(false);
+  const persistReady = useRef(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
   const shownRef = useRef(shown); shownRef.current = shown;
@@ -72,6 +74,22 @@ export function ManifestTable({ tripId, rows, top, rowExtra, withPaging = false 
       return true;
     } finally { setBusy((b) => { const n = new Set(b); ids.forEach((x) => n.delete(x)); return n; }); }
   }, [tripId]);
+
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const raw = sessionStorage.getItem(`sc.manifest.visible:${tripId}`);
+      const ids = raw ? JSON.parse(raw) as string[] : [];
+      if (Array.isArray(ids) && ids.length) {
+        void fetchRows(ids).then((ok) => { if (ok) setVisible(new Set(ids)); persistReady.current = true; });
+      } else persistReady.current = true;
+    } catch { persistReady.current = true; }
+  }, [tripId, fetchRows]);
+  useEffect(() => {
+    if (!persistReady.current) return;
+    try { sessionStorage.setItem(`sc.manifest.visible:${tripId}`, JSON.stringify([...visible])); } catch { /* ignore */ }
+  }, [visible, tripId]);
 
   const setRows = (ids: string[], on: boolean) => setVisible((v) => { const n = new Set(v); ids.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; });
   const toggleRow = async (id: string) => {

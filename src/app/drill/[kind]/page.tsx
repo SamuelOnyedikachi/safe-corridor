@@ -7,7 +7,6 @@ import { runDrill } from "@/lib/drillQueries";
 import { pagingFor } from "@/lib/paging.server";
 import { AdminPage, Panel, Badge, Empty } from "@/components/admin/ui";
 import { Pagination } from "@/components/ui/Pagination";
-import { BackLink } from "@/components/ui/BackLink";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Details" };
@@ -23,9 +22,8 @@ export default async function DrillPage({ params, searchParams }: { params: Prom
   if (!r) redirect("/forbidden");
   const { size } = paging;
   return (
-    <AdminPage v={v} title={r.title} icon={r.icon} wide>
+    <AdminPage v={v} title={r.title} icon={r.icon} wide back={{ fallback: homeFor(v) }}>
       <div className="-mt-2 flex flex-wrap items-center gap-2" data-testid="drill-bar">
-        <BackLink fallback={homeFor(v)} />
         <span className="pill bg-fg/5 text-snow/70 tabular" data-testid="drill-total">{r.total.toLocaleString("en-NG")} {r.total === 1 ? "item" : "items"}</span>
         {r.chips.map((c) => <Badge key={c} tone="info">{c}</Badge>)}
       </div>

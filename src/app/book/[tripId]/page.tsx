@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { BackButton } from "@/components/ui/BackButton";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/app/AppClient";
 import { takenSeats } from "@/lib/bookings";
@@ -27,7 +28,7 @@ export default async function BookTrip({ params }: { params: Promise<{ tripId: s
   return (
     <main className="sc-app sc-app-bg min-h-[100dvh] px-4 pb-10 pt-5">
       <div className="mx-auto max-w-xl space-y-4">
-        <header className="flex items-center justify-between gap-3"><Link href="/book" className="inline-flex items-center gap-1.5 text-sm text-snow/65 hover:text-snow" data-testid="book-back"><ChevronLeft className="h-4 w-4" aria-hidden />All departures</Link><span className="flex items-center gap-2"><Logo compactOnMobile /><ThemeToggle /></span></header>
+        <header className="flex items-center justify-between gap-3"><BackButton fallback="/book" label="All departures" testId="book-back" /><span className="flex items-center gap-2"><Logo compactOnMobile /><ThemeToggle /></span></header>
         <section className="card overflow-hidden !p-0">
           <div className="relative overflow-hidden bg-gradient-to-br from-[#0F1E35] to-[#0B1426] p-5 text-[#F4F6F8]">
             <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-mint/15 blur-3xl" aria-hidden />

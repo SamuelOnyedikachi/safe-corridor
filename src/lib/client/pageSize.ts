@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { DEFAULT_PAGE_SIZE, PAGE_SIZE_COOKIE, PAGE_SIZE_KEY, clampSize } from "@/lib/paging";
+import { usePathname } from "next/navigation";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_COOKIE, PAGE_SIZE_KEY, clampSize, parsePage } from "@/lib/paging";
 
 /** The remembered page size in this browser (cookie first, so it matches what the server used, then localStorage). */
 export function readPageSize(): number {
@@ -21,9 +22,20 @@ export function savePageSize(size: number): number {
 
 /** Page state for a list that lives in the browser (live data, drawers). Same remembered size as every server-rendered list. */
 export function useClientPaging(resetKey: unknown = "") {
+  const path = usePathname() ?? "";
+  const storeKey = `sc.page:${path}:${String(resetKey)}`;
   const [size, setSizeState] = useState(DEFAULT_PAGE_SIZE);
   const [page, setPage] = useState(1);
   useEffect(() => { setSizeState(readPageSize()); }, []);
-  useEffect(() => { setPage(1); }, [resetKey]);
-  return { page, size, setPage, setSize: (n: number) => { setSizeState(savePageSize(n)); setPage(1); } };
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(storeKey);
+      setPage(raw ? parsePage(raw) : 1);
+    } catch { setPage(1); }
+  }, [storeKey]);
+  const setPagePersist = (p: number) => {
+    setPage(p);
+    try { sessionStorage.setItem(storeKey, String(p)); } catch { /* ignore */ }
+  };
+  return { page, size, setPage: setPagePersist, setSize: (n: number) => { setSizeState(savePageSize(n)); setPagePersist(1); } };
 }

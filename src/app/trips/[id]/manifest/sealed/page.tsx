@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
@@ -7,6 +6,7 @@ import { canExportManifestPdf, manifestRoleLabel } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/auth";
 import { StaffHeader } from "@/components/StaffHeader";
+import { BackButton } from "@/components/ui/BackButton";
 import { manifestContext } from "@/lib/manifestAccess";
 import { manifestRowView } from "@/lib/manifestRows";
 import { ManifestTable } from "@/components/manifest/ManifestTable";
@@ -53,9 +53,9 @@ export default async function SealedManifestPage({ params }: { params: Promise<{
         {marks.map((m, i) => <span key={i}>{m}</span>)}
       </div>
       <StaffHeader v={v} dark={false} />
-      <main className="relative z-0 mx-auto max-w-5xl p-5">
+      <main data-sc-scroll="page" className="relative z-0 mx-auto max-w-5xl p-5">
         <div className="sc-sealed-noprint mb-4 flex flex-wrap items-center justify-between gap-3">
-          <Link href={`/trips/${id}/manifest`} className="text-sm text-snow/60">Back to manifest</Link>
+          <BackButton fallback={`/trips/${id}/manifest`} label="Manifest" />
         </div>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>

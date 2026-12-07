@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { BackButton } from "@/components/ui/BackButton";
 import { publicDelay } from "@/lib/publicStatus";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +13,10 @@ export default async function About() {
     <main className="min-h-screen bg-deep text-snow">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5">
         <Link href="/"><Logo light /></Link>
-        <Link href="/" className="btn btn-ghost text-sm">Back to the map</Link>
       </header>
       <article className="mx-auto max-w-3xl space-y-10 px-5 pb-20 text-[15px] leading-relaxed text-snow/80">
         <section>
-          <h1 className="text-3xl font-semibold text-snow">About Safe Corridor</h1>
+          <div className="flex items-center gap-2"><BackButton fallback="/" label="Live map" className="-ml-1.5" /><h1 className="text-3xl font-semibold text-snow">About Safe Corridor</h1></div>
           <p className="mt-3">Live tracking, manifests and fast alarms for inter-state travel in Nigeria.</p>
           <ul className="mt-4 list-disc space-y-1.5 pl-5">
             <li>Every seat is on a manifest before departure.</li>

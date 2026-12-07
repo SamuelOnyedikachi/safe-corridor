@@ -35,7 +35,7 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
   const s = settingsOf(t.settings, ps.defaultAckSeconds);
   const operator = t.type !== "agency" && t.type !== "platform";
   return (
-    <AdminPage v={v} active="/admin/orgs" title={t.name}
+    <AdminPage v={v} active="/admin/orgs" title={t.name} back={{ fallback: "/admin/orgs", label: "Organisations" }}
       actions={<div className="flex flex-wrap items-center gap-2">
         <Badge tone="mute">{TYPE_LABEL[t.type]}</Badge>
         <Badge tone={t.status === "active" ? "ok" : "bad"}>{t.status === "active" ? "Active" : "Suspended"}</Badge>

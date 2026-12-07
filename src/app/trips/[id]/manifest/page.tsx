@@ -11,6 +11,7 @@ import { canApproveManifestRequest } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/auth";
 import { StaffHeader } from "@/components/StaffHeader";
+import { BackButton } from "@/components/ui/BackButton";
 import { manifestContext } from "@/lib/manifestAccess";
 import { manifestRowView } from "@/lib/manifestRows";
 import { ManifestTable } from "@/components/manifest/ManifestTable";
@@ -51,9 +52,10 @@ export default async function ManifestPage({ params, searchParams }: { params: P
   return (
     <div className="min-h-screen">
       <StaffHeader v={v} dark={false} />
-      <main className="mx-auto max-w-5xl p-5">
+      <main data-sc-scroll="page" className="mx-auto max-w-5xl p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
+            <BackButton fallback={`/trips/${id}`} label="Trip" />
             <p className="text-sm text-snow/60">{row.tenant} · {row.plate} · Driver {row.driver ?? "—"}</p>
             <h1 className="flex items-center gap-2.5 text-2xl font-semibold"><NavIcon name="ClipboardList" size="lg" />Manifest {row.t.code}</h1>
             <p className="text-sm text-snow/70">{row.r.origin} → {row.r.destination} · <span className="capitalize">{row.t.status}</span> · {pax.length} passengers</p>

@@ -4,20 +4,20 @@ import type { Viewer } from "@/lib/auth";
 import { StaffHeader } from "@/components/StaffHeader";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
-import { PageHeading, CardHeader, iconForPage, type Info } from "./heading";
+import { PageHeading, CardHeader, iconForPage, type Info, type BackProp } from "./heading";
 import { InfoTip } from "@/components/ui/Tooltip";
 export { PageHeading, CardHeader, StatCard } from "./heading";
 export { InfoTip };
 
 /** Dark admin page shell that matches the control room and the live map. */
-export function AdminPage({ v, active, title, actions, children, wide = false, icon, info }: {
-  v: Viewer; active?: string; title: string; actions?: ReactNode; children: ReactNode; wide?: boolean; icon?: string; info?: Info;
+export function AdminPage({ v, active, title, actions, children, wide = false, icon, info, back }: {
+  v: Viewer; active?: string; title: string; actions?: ReactNode; children: ReactNode; wide?: boolean; icon?: string; info?: Info; back?: BackProp;
 }) {
   return (
     <div className="min-h-screen bg-deep text-snow">
       <StaffHeader v={v} active={active} />
-      <main className={`mx-auto ${wide ? "max-w-7xl" : "max-w-5xl"} space-y-5 p-4 sm:p-6`}>
-        <PageHeading icon={icon ?? iconForPage(active, title)} title={title} actions={actions} info={info} />
+      <main data-sc-scroll="page" className={`mx-auto ${wide ? "max-w-7xl" : "max-w-5xl"} space-y-5 p-4 sm:p-6`}>
+        <PageHeading icon={icon ?? iconForPage(active, title)} title={title} actions={actions} info={info} back={back} />
         {children}
         <footer className="pt-2 text-xs text-snow/40"><Link href="/docs" className="inline-flex items-center gap-1.5 hover:text-snow"><BookOpen aria-hidden className="h-3.5 w-3.5" />Docs</Link></footer>
       </main>

@@ -103,6 +103,13 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const { snap, conn, transport } = useLive(initial);
   const [now, setNow] = useState(() => Date.now());
   const [tab, setTab] = useState<"alerts" | "trips">(initial.incidents.length ? "alerts" : "trips");
+  useEffect(() => {
+    try {
+      const t = sessionStorage.getItem("sc.tab:/control");
+      if (t === "alerts" || t === "trips") setTab(t);
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { try { sessionStorage.setItem("sc.tab:/control", tab); } catch { /* ignore */ } }, [tab]);
   const [sel, setSel] = useState<string | null>(null);
   const [fit, setFit] = useState<LngLat[] | null>(null);
   const [pending, start] = useTransition();
@@ -232,7 +239,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             </details>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div data-sc-scroll="trips" className="min-h-0 flex-1 overflow-y-auto">
           {tab === "alerts" ? (
             snap.incidents.length === 0 ? <p className="p-6 text-center text-sm text-snow/50">No active alerts.</p> :
             pageSlice(snap.incidents, lpWin).map((i) => (

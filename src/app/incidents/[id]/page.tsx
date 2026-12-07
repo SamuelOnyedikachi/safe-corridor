@@ -12,6 +12,7 @@ import type { Trigger } from "@/lib/rules";
 import { mapClientConfig } from "@/lib/map/config";
 import { nearestTown } from "@/lib/towns";
 import { StaffHeader } from "@/components/StaffHeader";
+import { BackButton } from "@/components/ui/BackButton";
 import { IncidentActions } from "./IncidentActions";
 import { AgencyPanel, NearbyList } from "./AgencyPanel";
 import { proximityFor } from "@/lib/proximity";
@@ -95,9 +96,9 @@ export default async function IncidentPage({ params, searchParams }: { params: P
       <StaffHeader v={v} active="/control" />
       <div className="grid flex-1 lg:grid-cols-[1fr_440px]">
         <section className="relative min-h-[320px]"><IncidentMap config={mapClientConfig({ staff: true })} route={routePath} point={point} replay={replay} raisedAt={i.createdAt.getTime()} landmarks={helpList.map((l) => ({ id: l.id, name: l.name, lon: l.lon, lat: l.lat, kind: l.kind }))} nearby={nearby.filter((n) => n.lat != null && n.lon != null).map((n) => ({ id: n.id, name: `${n.plate} (${(n.distanceM / 1000).toFixed(1)} km)`, lon: n.lon!, lat: n.lat! }))} /></section>
-        <aside className="space-y-5 overflow-y-auto border-l border-line bg-panel p-5">
+        <aside data-sc-scroll="incident" className="space-y-5 overflow-y-auto border-l border-line bg-panel p-5">
           <div>
-            <Link href="/control" className="text-xs text-snow/50 hover:text-snow">← Control room</Link>
+            <BackButton fallback="/control" label="Control room" className="-ml-1.5" />
             <div className="mt-2 flex items-center gap-2"><span className={`pill capitalize ${statusColor}`}>{i.status.replace("_", " ")}</span><span className="pill bg-slate2 capitalize">{i.severity}</span>{i.silent && <span className="pill bg-slate2">silent alarm</span>}{i.legalHold && <span className="pill bg-amber/20 text-amber">legal hold</span>}</div>
             <h1 className="mt-2 text-2xl font-semibold">{TRIGGER_LABEL[i.trigger as Trigger]}</h1>
             <p className="text-sm text-snow/70">{row.tenant.name} · {row.plate}{row.model ? ` (${row.model})` : ""}{trip ? ` · ${trip.t.code} ${trip.r.origin} → ${trip.r.destination}` : ""}</p>

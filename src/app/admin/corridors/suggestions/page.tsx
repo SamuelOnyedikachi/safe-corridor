@@ -23,7 +23,7 @@ export default async function HotspotsPage({ searchParams }: { searchParams: Pro
   const rows = await db.select().from(schema.hotspotSuggestions).orderBy(desc(schema.hotspotSuggestions.updatedAt)).limit(100);
   const open = rows.filter((r) => r.status === "suggested"), done = rows.filter((r) => r.status !== "suggested");
   return (
-    <AdminPage v={v} active="/admin/corridors" icon="Flame" title="Hotspot suggestions"
+    <AdminPage v={v} active="/admin/corridors" icon="Flame" title="Hotspot suggestions" back={{ fallback: "/admin/corridors", label: "Risk zones" }}
       actions={<div className="flex gap-2"><Link href="/admin/corridors" className="btn btn-ghost btn-sm">Risk zones</Link>{on && <ActionForm action={refreshHotspotsAction} compact><button className="btn btn-ghost btn-sm">Recompute now</button></ActionForm>}</div>}>
       {!on && <Panel><p className="text-sm text-snow/60">Hotspot suggestions are off.</p></Panel>}
       <Panel title="Waiting for a decision" hint={`${open.length}`}>

@@ -49,7 +49,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
     ...(convoy ? [["Convoy", <Link key="c" href={`/control/convoys#${convoy.code}`} className="text-mint hover:underline">{convoy.name} ({convoy.code})</Link>] as [string, React.ReactNode]] : []),
   ];
   return (
-    <AdminPage v={v} active="/control" title={`Trip ${row.t.code}`} actions={<span className="flex gap-2"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>{!priv && <Link href={`/trips/${id}/manifest`} className="btn btn-ghost btn-sm">Manifest (audited)</Link>}</span>}>
+    <AdminPage v={v} active="/control" title={`Trip ${row.t.code}`} back={{ fallback: "/control", label: "Back" }} actions={<span className="flex gap-2"><Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>{!priv && <Link href={`/trips/${id}/manifest`} className="btn btn-ghost btn-sm">Manifest (audited)</Link>}</span>}>
       <Panel title={priv ? "Private trip" : convoy ? "Convoy vehicle" : "Trip"}>
         <dl className="grid gap-3 text-sm sm:grid-cols-2" data-testid="trip-facts">
           {facts.map(([k, val]) => <div key={k}><dt className="text-xs text-snow/50">{k}</dt><dd className="mt-0.5 flex flex-wrap items-center gap-2">{val}</dd></div>)}

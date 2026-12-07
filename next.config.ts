@@ -37,7 +37,10 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@node-rs/argon2", "postgres"],
   images: { unoptimized: true },
   // Landmark imports upload a CSV/GeoJSON through a server action; 1 MB (the default) is too small for a state's facilities list.
-  experimental: { serverActions: { bodySizeLimit: "8mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "8mb" },
+    staleTimes: { dynamic: 30, static: 180 },
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

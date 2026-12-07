@@ -6,7 +6,6 @@ import { requireViewer } from "@/lib/guard";
 import { pagingFor } from "@/lib/paging.server";
 import { mapClientConfig } from "@/lib/map/config";
 import { AdminPage, Panel, Badge } from "@/components/admin/ui";
-import { BackLink } from "@/components/ui/BackLink";
 import MapView from "@/components/MapView";
 import { ZoneHistory } from "@/components/geofence/ZoneHistory";
 import { canEditZone, canSeeZone, zoneEventWhere } from "@/lib/geofence/access";
@@ -56,13 +55,12 @@ export default async function GeofencePage({ params, searchParams }: { params: P
     <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{href ? <Link href={href} data-drill="" className="hover:text-mint hover:underline">{n}</Link> : n}</div><div className="text-xs text-snow/50">{label}</div></div>
   );
   return (
-    <AdminPage v={v} active="/admin/geofences" title={g.name} icon="Hexagon" wide
+    <AdminPage v={v} active="/admin/geofences" title={g.name} icon="Hexagon" wide back={{ fallback: "/admin/geofences", label: "Geofences" }}
       actions={<div className="flex items-center gap-2">
         <Link href={replayHref()} className="btn btn-ghost !py-1.5 text-sm" data-testid="zone-replay" title="Replay what happened in and around this zone"><History className="mr-1.5 inline h-4 w-4 text-amber" aria-hidden />Replay</Link>
         {canEditZone(v, g) && <Link href={`/admin/geofences?edit=${g.id}`} className="btn btn-ghost !py-1.5 text-sm">Edit zone</Link>}
       </div>}>
       <div className="-mt-2 flex flex-wrap items-center gap-2">
-        <BackLink fallback="/admin/geofences" />
         <span className="pill" style={{ background: `${color}22`, color }}>{ZONE_KIND_LABEL[kind]}</span>
         <Badge tone={g.active ? "ok" : "mute"}>{g.active ? "Active" : "Disabled"}</Badge>
         <Badge tone={g.severity === "high" ? "bad" : g.severity === "medium" ? "warn" : "mute"}>{g.severity} severity</Badge>

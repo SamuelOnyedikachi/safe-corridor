@@ -27,7 +27,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     res.operatorLabel ? `operator: ${res.operatorLabel}` : res.f.operator ? `operator "${res.f.operator}" not found` : null, res.f.text ? `text: "${res.f.text}"` : null,
   ].filter(Boolean) as string[] : [];
   return (
-    <AdminPage v={v} active="/control" icon="Search" title="Ask in plain words"
+    <AdminPage v={v} active="/control" icon="Search" title="Ask in plain words" back={{ fallback: "/control", label: "Control room" }}
       actions={<Link href="/control" className="btn btn-ghost btn-sm">Control room</Link>}>
       {!on ? <Panel><p className="text-sm text-snow/60">Search is off.</p></Panel> : (
         <>

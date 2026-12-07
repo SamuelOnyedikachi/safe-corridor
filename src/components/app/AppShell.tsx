@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { APPS, type AppSlug } from "@/lib/apps";
 import { NavIcon, type IconTint } from "@/components/nav/Icon";
 import { OfflineBanner, ThemeToggle } from "./AppClient";
+import { BackButton } from "@/components/ui/BackButton";
 
 export function appMetadata(slug: AppSlug, title?: string): Metadata {
   const a = APPS[slug];
@@ -39,9 +40,7 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [], ba
       <header className="sc-glass sc-tabbar sticky top-0 z-20 border-b border-fg/[0.06] !shadow-none" style={{ paddingTop: "env(safe-area-inset-top)" }} data-testid="app-header">
         <div className="flex h-14 items-center gap-2 px-3 min-[380px]:gap-3 min-[380px]:px-4">
           {back ? (
-            <Link href={back.href} aria-label={back.label} className="-ml-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl text-snow/70 hover:bg-fg/8 hover:text-snow" data-testid="app-back">
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-            </Link>
+            <BackButton fallback={back.href} label={back.label} testId="app-back" compact className="rounded-xl hover:bg-fg/8" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={`/icons/apps/${slug}-192.png`} alt="" className="h-8 w-8 shrink-0 rounded-[10px] ring-1 ring-fg/10" />

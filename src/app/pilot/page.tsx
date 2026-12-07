@@ -5,6 +5,7 @@ import { operatorPilotView } from "@/lib/pilot";
 import { formatNaira } from "@/lib/money";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/app/AppClient";
+import { BackButton } from "@/components/ui/BackButton";
 
 export const metadata = { title: "Free operator pilot" };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function PilotPage() {
       <div className="mx-auto max-w-lg">
         <header className="mb-8 flex items-center justify-between"><Logo /><ThemeToggle /></header>
         <p className="text-xs font-semibold uppercase tracking-[.12em] text-mint">For transport operators</p>
-        <h1 className="mt-2 text-3xl font-semibold">Start with a free pilot on a few vehicles</h1>
+        <div className="mt-2 flex items-center gap-2"><BackButton fallback="/" label="Live map" className="-ml-1.5" /><h1 className="text-3xl font-semibold">Start with a free pilot on a few vehicles</h1></div>
         <p className="mt-3 text-snow/70">
           Keep the paper manifest if you want. Photograph it, confirm the seats, and every boarded passenger gets a no-install safety link. A cash-desk close then ties cash to the sealed manifest, so unrecorded fares are visible.
         </p>
@@ -42,8 +43,7 @@ export default async function PilotPage() {
         <p className="mt-8 text-sm text-snow/60">
           To start a pilot, talk to us or ask your Safe Corridor admin to set a vehicle cap and end date on your organisation.
         </p>
-        <p className="mt-4 text-sm"><Link href="/" className="underline-offset-2 hover:underline">Back to the live map</Link></p>
-      </div>
+              </div>
     </main>
   );
 }

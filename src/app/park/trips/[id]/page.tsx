@@ -14,6 +14,7 @@ import { manifestRowView } from "@/lib/manifestRows";
 import { levelInfo, checksDone } from "@/lib/verification";
 import { getVerificationSettings, effectiveMinLevel } from "@/lib/settings";
 import { StaffHeader } from "@/components/StaffHeader";
+import { BackButton } from "@/components/ui/BackButton";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { formatNaira } from "@/lib/money";
@@ -53,8 +54,8 @@ export default async function BoardingPage({ params, searchParams }: { params: P
   return (
     <div className="min-h-screen">
       <StaffHeader v={v} active="/park" dark={false} />
-      <main className="mx-auto max-w-5xl space-y-5 p-5">
-        <Link href="/park" className="text-sm text-snow/60">← All departures</Link>
+      <main data-sc-scroll="page" className="mx-auto max-w-5xl space-y-5 p-5">
+        <BackButton fallback="/park" label="Departures" className="-ml-1.5" />
         <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
             <p className="text-sm text-snow/60">{row.tenant.name} · {row.veh.plate} ({row.veh.seats} seats) · Driver {row.driver ?? "not assigned"}</p>
