@@ -8,6 +8,7 @@ import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
 import type { LngLat } from "./track";
 import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Radio, Route as RouteIcon, Siren, TriangleAlert } from "lucide-react";
 import { MessagesButton } from "@/components/messages/MessagesButton";
+import { THEME_TOGGLE_KEY } from "@/lib/client/mapStyle";
 
 export type MapStyle = "dark" | "light" | "osm";
 export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean; /** Staff only: the geofence layer (undefined hides the switch). */ zones?: boolean }
@@ -565,7 +566,7 @@ export function Dock({ feed, style, setStyle, filters, setFilters, operators, wi
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[10.5px] text-snow/40">Satellite: staff only.</p>
+          <p className="mt-2 text-[10.5px] text-snow/40">Press <kbd className="rounded bg-fg/10 px-1 font-semibold text-snow/70">{THEME_TOGGLE_KEY.toUpperCase()}</kbd> to switch Day and Night. Satellite: staff only.</p>
         </Pop>
       )}
       {open === "filters" && (

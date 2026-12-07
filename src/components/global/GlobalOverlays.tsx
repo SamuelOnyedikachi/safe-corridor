@@ -6,6 +6,7 @@ import { messages } from "@/components/messages/store";
 import { Copilot } from "@/components/copilot/Copilot";
 import { CopilotLauncher } from "@/components/copilot/Launcher";
 import { flashAnchor } from "@/lib/client/anchor";
+import { ThemeHotkey } from "@/components/global/ThemeHotkey";
 import { hydrateMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { MARKERS_KEY, STYLE_KEY, normalizeMapStyle } from "@/lib/theme";
 
@@ -23,7 +24,7 @@ const QUIET = /^\/(ticket\/[^/]+\/print|login|app\/[^/]+\/login)/;
 
 /**
  * Overlays that live in the root layout and so survive client-side navigation: the assistant (panel + launcher), the
- * messages drawer, and the #anchor highlighter used by assistant deep links.
+ * messages drawer, the Day/Night shortcut, and the #anchor highlighter used by assistant deep links.
  */
 export function GlobalOverlays() {
   const path = usePathname();
@@ -35,11 +36,12 @@ export function GlobalOverlays() {
     return () => { off = true; };
   }, [path === "/login" ? "login" : "app"]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (location.hash.length > 1) flashAnchor(location.hash); }, [path]);
-  if (!me?.signedIn || QUIET.test(path)) return null;
+  const quiet = !me?.signedIn || QUIET.test(path);
   return (
     <>
-      {me.messages && <MessagesDrawer />}
-      {me.ai && <><Copilot /><CopilotLauncher /></>}
+      <ThemeHotkey />
+      {!quiet && me.messages && <MessagesDrawer />}
+      {!quiet && me.ai && <><Copilot /><CopilotLauncher /></>}
     </>
   );
 }

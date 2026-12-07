@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Moon, Sun, WifiOff } from "lucide-react";
-import { useMapStyle } from "@/lib/client/mapStyle";
+import { THEME_TOGGLE_KEY, useMapStyle } from "@/lib/client/mapStyle";
 
 /** Day/night switch for the role apps. It is the same setting as the map style on the main platform (Day = light, Night = dark). */
 export function ThemeToggle({ variant = "icon" }: { variant?: "icon" | "row" }) {
@@ -24,7 +24,7 @@ export function ThemeToggle({ variant = "icon" }: { variant?: "icon" | "row" }) 
     );
   }
   return (
-    <button type="button" onClick={flip} aria-label={dark ? "Switch to day theme" : "Switch to night theme"} title={dark ? "Day theme" : "Night theme"} data-testid="app-theme"
+    <button type="button" onClick={flip} aria-label={dark ? "Switch to day theme" : "Switch to night theme"} title={dark ? `Day theme (${THEME_TOGGLE_KEY.toUpperCase()})` : `Night theme (${THEME_TOGGLE_KEY.toUpperCase()})`} data-testid="app-theme"
       className="grid h-10 w-10 place-items-center rounded-xl text-snow/70 transition hover:bg-fg/8 hover:text-snow active:scale-95">
       {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
     </button>

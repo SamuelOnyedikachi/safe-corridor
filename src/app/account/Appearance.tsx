@@ -1,6 +1,6 @@
 "use client";
 import { Globe, Moon, Sun } from "lucide-react";
-import { setMapStyle, setMarkers, useMapPrefs } from "@/lib/client/mapStyle";
+import { THEME_TOGGLE_KEY, setMapStyle, setMarkers, useMapPrefs } from "@/lib/client/mapStyle";
 import type { MapStyle } from "@/lib/theme";
 
 const OPTS: { id: MapStyle; label: string; hint: string; Icon: typeof Moon }[] = [
@@ -23,6 +23,7 @@ export function Appearance() {
           </button>
         ))}
       </div>
+      <p className="text-[11px] text-snow/50">Press <kbd className="rounded bg-fg/10 px-1 font-semibold text-snow/70">{THEME_TOGGLE_KEY.toUpperCase()}</kbd> on any page to switch Day and Night, as long as you are not typing.</p>
       <label className="flex items-center justify-between gap-3 rounded-xl bg-fg/5 px-3 py-2.5 text-sm ring-1 ring-line">
         <span>Realistic map markers</span>
         <input type="checkbox" checked={p.markers === "realistic"} onChange={(e) => setMarkers(e.target.checked ? "realistic" : "symbol")} className="h-4 w-4 accent-[var(--color-mint)]" />

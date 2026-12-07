@@ -29,7 +29,7 @@ Every seat is on a manifest, with a next of kin, before departure. Vehicles repo
 Staff sign in at **Staff sign in** with their username, email or phone number and the password their operator admin gave them. A temporary password must be changed the first time. Some roles must also use two-step sign-in; see [Account and security](/docs/account-security). Passengers sign in with a phone number and a code.
 
 ## Themes {#theme}
-The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock (**Map**) or under **My account → Appearance**. It is saved on this device and on your account.
+The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock (**Map**) or under **My account → Appearance**, or press **S** on any page (it is ignored while you are typing). It is saved on this device and on your account.
 
 ## Numbers and lists {#drill-down}
 A number that counts items opens the items behind it: on the control room, the dashboard, Reports and most admin pages. Click it to see the exact trips, alarms, vehicles, drivers or parks that make up the count; the filters it applied show above the list, and **Back** returns you to where you were. You only ever see items your role and organisation allow, and passenger names, phones and NINs stay masked as they are everywhere else.

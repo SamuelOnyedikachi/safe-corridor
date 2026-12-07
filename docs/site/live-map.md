@@ -13,7 +13,7 @@ Vehicles are shown as small top-down icons coloured by status (or arrows in the 
 The public map is deliberately delayed and shows town-level positions only, so it cannot be used to follow a vehicle in real time. Signed-in staff with live access see current positions, scoped to what their role may see. Family can follow a trip from the QR code on the ticket (town level, 30 minute delay).
 
 ## Map style {#map-style}
-**Map** in the dock switches Night, Day and OSM. The style also sets the site theme. If the company map cannot load, the public OpenStreetMap tiles are used and a note says so.
+**Map** in the dock switches Night, Day and OSM. The style also sets the site theme. Press **S** on any page (including this one) to switch between Day and Night; it is ignored while you are typing. If the company map cannot load, the public OpenStreetMap tiles are used and a note says so.
 
 ## Widgets {#widgets}
 **Widgets** in the dock turns the Network now, Busiest corridors and Advisories panels on or off. Tap a Network now number to list the vehicles behind it (Operators lists operators, then each one's vehicles); the back arrow steps out, and tapping a vehicle selects it on the map. The vertical drawing toolbar moves to start where the open widgets end, and returns to the page edge when they are off.
@@ -60,6 +60,23 @@ Replay never shows more than your live view would: operators see their own trips
 **Querying the past.** Pause and use **Query area**: the panel says "As at 10:00 WAT (replay)" and lists the vehicles that were inside then, incidents open then, zone events in the hour before and advisories in force. Passenger lists are not part of replay. Hover cards and **Ask AI** also use the replay moment. The address bar keeps the moment (`?replay=`), so you can share the link with a colleague who has the same access.
 ## Compact toolbar {#compact-toolbar}
 On short screens the toolbar groups related tools (Draw, Annotate, Measure, Analyse) into one button each. The button shows the last tool you used; click it (or press Enter) to open the group to the side, and Esc to close. Tool shortcuts keep working. The toolbar never runs past the map's free height.
+
+
+## Keyboard shortcuts {#shortcuts}
+These keys work when you are not typing in a field, and letter keys are ignored when Ctrl, Cmd or Alt is held.
+
+**Everywhere**
+- **S** — switch between Day and Night. This is the same setting as **Map** in the dock and **My account → Appearance**, so the map basemap follows and the choice is saved. OSM is a light theme, so **S** takes you to Night.
+
+**Map search** (live map and control room)
+- **/** or **Ctrl+K** (**Cmd+K** on a Mac) — focus search.
+
+**Map tools** (when the drawing toolbar is shown)
+- **V** Select and edit, **L** Line, **C** Circle, **P** Polygon, **F** Freehand, **T** Text label, **M** Fence, barricade or pin, **D** Measure distance, **A** Measure area, **Q** Query area, **N** Nearest landmark.
+- **Esc** cancel, **Enter** finish, **Backspace** remove the last point, **Delete** (or Backspace) remove the selected shape, **Ctrl+Z** / **Ctrl+Y** undo and redo.
+
+**Replay** (when replay is open)
+- **Space** or **K** play or pause, **J** / **L** or the arrow keys jump, **[** / **]** previous or next event, **Esc** back to live.
 
 ## Advisories and risk zones {#advisories}
 Live advisories (road closures, floods, security) and standing risk zones are drawn on the map. Public advisories show a rough location only. See [Map data](/docs/map-data).

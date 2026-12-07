@@ -9,7 +9,7 @@ summary: Installing the role apps and what each one does.
 ## Installing {#install}
 The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use **Add to home screen**.
 
-Every app has a sun/moon button in its header, and **Me → Appearance** switches between **Night** and **Day**. It is the same setting as the map style on the main platform. With no signal, a banner says your updates are saved and sent when it returns.
+Every app has a sun/moon button in its header, and **Me → Appearance** switches between **Night** and **Day**. It is the same setting as the map style on the main platform. Press **S** on any page to switch, as long as you are not typing. With no signal, a banner says your updates are saved and sent when it returns.
 
 ## Driver {#driver}
 Share location, panic, cancel (or duress) and read messages. Location sharing only runs while a trip is active.

@@ -571,7 +571,7 @@
    "anchor": "install",
    "title": "Installing",
    "page": "Phone apps",
-   "text": "Installing. The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use Add to home screen . Every app has a sun/moon button in its header, and Me → Appearance switches between Night and Day . It is the same setting as the map style on the main platform. With no signal, a banner says your updates are saved and sent when it returns.",
+   "text": "Installing. The role apps are installable web apps and are not linked from the homepage. Open the link your organisation gave you on a phone and use Add to home screen . Every app has a sun/moon button in its header, and Me → Appearance switches between Night and Day . It is the same setting as the map style on the main platform. Press S on any page to switch, as long as you are not typing. With no signal, a banner says your updates are saved and sent when it returns.",
    "access": "public",
    "pages": []
   },
@@ -1154,7 +1154,7 @@
    "anchor": "theme",
    "title": "Themes",
    "page": "Getting started",
-   "text": "Themes. The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock ( Map ) or under My account → Appearance . It is saved on this device and on your account.",
+   "text": "Themes. The map style sets the site theme. Night is dark; Day and OSM are light. Change it from the map dock ( Map ) or under My account → Appearance , or press S on any page (it is ignored while you are typing). It is saved on this device and on your account.",
    "access": "public",
    "pages": []
   },
@@ -1354,7 +1354,7 @@
    "anchor": "map-style",
    "title": "Map style",
    "page": "Live map",
-   "text": "Map style. Map in the dock switches Night, Day and OSM. The style also sets the site theme. If the company map cannot load, the public OpenStreetMap tiles are used and a note says so.",
+   "text": "Map style. Map in the dock switches Night, Day and OSM. The style also sets the site theme. Press S on any page (including this one) to switch between Day and Night; it is ignored while you are typing. If the company map cannot load, the public OpenStreetMap tiles are used and a note says so.",
    "access": "public",
    "pages": []
   },
@@ -1421,6 +1421,17 @@
    "title": "Replay",
    "page": "Live map",
    "text": "Replay. Staff only, signed in. Press Replay in the map dock to go back in time: the map shows where vehicles were, which incidents were open and which zone events happened at the moment on the timeline. A thin amber frame and the pulsing Replay chip show you are not looking at live data; Back to live (or Esc) returns to now. The live widgets hide while you replay. The media bar at the bottom works like a player: Play / Pause (Space or K). At the end of the window the button restarts it. Rewind and Fast-forward (J and L, or the arrow keys) jump back or ahead; the jump grows with the speed. Shift + arrow steps to the previous or next event. Speed : 1x to 600x. At 60x an hour plays in a minute.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:live-map#shortcuts",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "shortcuts",
+   "title": "Keyboard shortcuts",
+   "page": "Live map",
+   "text": "Keyboard shortcuts. These keys work when you are not typing in a field, and letter keys are ignored when Ctrl, Cmd or Alt is held. Everywhere S — switch between Day and Night. This is the same setting as Map in the dock and My account → Appearance , so the map basemap follows and the choice is saved. OSM is a light theme, so S takes you to Night. Map search (live map and control room) / or Ctrl+K ( Cmd+K on a Mac) — focus search. Map tools (when the drawing toolbar is shown) V Select and edit, L Line, C Circle, P Polygon, F Freehand, T Text label, M Fence, barricade or pin, D Measure distance, A Measure area, Q Query area, N Nearest landmark. Esc cancel, Enter finish, Backspace remove the la",
    "access": "public",
    "pages": []
   },
@@ -3757,7 +3768,7 @@
    "anchor": null,
    "title": "Passengers",
    "page": "Passengers",
-   "text": "Passengers · Search · Self-reported travels to review · Results · Passenger profile"
+   "text": "Passengers · Search · Self-reported travels to review · Results"
   },
   {
    "id": "page:/pilot",
@@ -5112,15 +5123,6 @@
    "title": "Departures, last 2 days",
    "page": "Park: new departures",
    "text": "Departures, last 2 days · Park: new departures"
-  },
-  {
-   "id": "section:/passengers#passenger-profile",
-   "kind": "section",
-   "route": "/passengers",
-   "anchor": "passenger-profile",
-   "title": "Passenger profile",
-   "page": "Passengers",
-   "text": "Passenger profile · Passengers"
   },
   {
    "id": "section:/passengers#results",

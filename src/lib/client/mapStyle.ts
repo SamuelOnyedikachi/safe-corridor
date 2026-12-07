@@ -76,5 +76,20 @@ const snap = () => { load(); return state; };
 const serverSnap = () => SERVER_STATE;
 
 export function useMapPrefs() { return useSyncExternalStore(subscribe, snap, serverSnap); }
+
+/** Single letter that toggles Day/Night on every page. T (Text) and N (Nearest landmark) are already map-tool shortcuts. */
+export const THEME_TOGGLE_KEY = "s";
+
+/** Flip Night ↔ Day using the same path as the appearance switch: persists, syncs the basemap, and saves to the account. OSM (a light theme) becomes Night. */
+export function toggleDayNight() {
+  load();
+  setMapStyle(state.style === "dark" ? "light" : "dark");
+}
+
+export function isTypingTarget(el: EventTarget | null) {
+  const t = el as HTMLElement | null;
+  return !!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
+}
+
 export function useMapStyle(): [MapStyle, (s: MapStyle) => void] { const s = useMapPrefs(); return [s.style, setMapStyle]; }
 export function useMarkerStyle(): [MarkerStyle, (m: MarkerStyle) => void] { const s = useMapPrefs(); return [s.markers, setMarkers]; }
