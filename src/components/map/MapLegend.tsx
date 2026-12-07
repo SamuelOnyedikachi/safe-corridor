@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { IconTip } from "@/components/ui/IconTip";
 
 export type LegendItem = { key: string; label: string; swatch: string };
 export type LegendGroup = { id: string; label: string; items: LegendItem[] };
@@ -176,11 +176,7 @@ export function MapLegend({
           {onClose && <button onClick={onClose} className="ml-0.5 px-1 text-snow/40 hover:text-snow" aria-label="Hide legend">✕</button>}
         </div>
       </div>
-      {tip && typeof document !== "undefined" && createPortal(
-        <span role="tooltip" className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-abyss px-1.5 py-0.5 text-[10.5px] text-snow shadow ring-1 ring-line"
-          style={{ left: tip.x, top: tip.y - 6 }}>{tip.text}</span>,
-        document.body,
-      )}
+      {tip && <IconTip text={tip.text} x={tip.x} y={tip.y} side="above" />}
     </>
   );
 }

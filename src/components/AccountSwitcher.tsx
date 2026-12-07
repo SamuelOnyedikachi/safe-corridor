@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ChevronDown, LogOut, MonitorSmartphone, Plus, UserCog } from "lucide-react";
 import { signOutAccount, signOutEveryAccount, switchAccount } from "@/app/account/switch-actions";
+import { IconTip } from "@/components/ui/IconTip";
 
 export type SwitcherRow = {
   userId: string;
@@ -33,14 +33,6 @@ function SuperBadge() {
 }
 
 const ICON_BTN = "grid h-7 w-7 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-mint/50";
-
-function IconTip({ text, x, y }: { text: string; x: number; y: number }) {
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <span role="tooltip" className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-abyss px-1.5 py-0.5 text-[10.5px] text-snow shadow ring-1 ring-line" style={{ left: x, top: y - 6 }}>{text}</span>,
-    document.body,
-  );
-}
 
 function ActionIcon({ label, className, children, onTip, ...rest }: {
   label: string; className?: string; children: ReactNode;
@@ -143,13 +135,13 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
   const onTip = (text: string | null, el: HTMLElement | null) => {
     if (!text || !el) { setTip(null); return; }
     const r = el.getBoundingClientRect();
-    setTip({ text, x: r.left + r.width / 2, y: r.top });
+    setTip({ text, x: r.left + r.width / 2, y: r.bottom });
   };
   const soft = "bg-fg/10 text-snow/75 hover:bg-fg/15 hover:text-snow";
   const danger = "bg-alert/15 text-alert hover:bg-alert/25";
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-[var(--sc-surface-solid)] p-1.5 text-snow shadow-2xl ring-1 ring-fg/10">
-      {tip && <IconTip text={tip.text} x={tip.x} y={tip.y} />}
+      {tip && <IconTip text={tip.text} x={tip.x} y={tip.y} side="below" />}
       <div className="flex items-start gap-2 rounded-xl px-2 pb-2 pt-1.5">
         <Avatar initials={active.initials} id={active.userId} size="lg" />
         <div className="min-w-0 flex-1">

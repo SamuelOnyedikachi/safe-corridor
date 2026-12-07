@@ -216,3 +216,7 @@ html[data-theme="light"] .maplibregl-ctrl-group { box-shadow: 0 2px 8px rgba(20,
 /* Passenger profile overlay: a dark, slightly transparent tint plus blur, in both Night and Day. */
 .sc-profile-scrim { background: rgba(7, 16, 31, .52); }
 html[data-theme="light"] .sc-profile-scrim { background: rgba(20, 32, 57, .34); }
+
+/* Icon-button hover labels (account menu, map legend). Night keeps the dark pill; Day is a light card. */
+.sc-icon-tip { background: #0B1426; color: #F4F6F8; --tw-ring-color: rgba(42, 58, 90, .9); box-shadow: 0 6px 16px -10px rgba(0,0,0,.7); }
+html[data-theme="light"] .sc-icon-tip { background: #FFFFFF; color: #142039; --tw-ring-color: #D5DDE8; box-shadow: 0 8px 18px -10px rgba(20, 32, 57, .28); }
