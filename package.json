@@ -29,6 +29,7 @@
     "start:next": "next start -H 0.0.0.0",
     "db:seed:demo-map": "tsx --env-file-if-exists=.env src/seed/demo.ts",
     "db:seed:geofences": "tsx --env-file-if-exists=.env src/seed/geofences.ts",
+    "db:seed:cabs": "tsx --env-file-if-exists=.env src/seed/cab-drivers.ts",
     "db:seed:manifests": "tsx --env-file-if-exists=.env src/seed/manifests.ts",
     "landmarks:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts",
     "hospitals:import": "tsx --env-file-if-exists=.env src/db/landmarks-import.ts --health-only",

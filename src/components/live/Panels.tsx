@@ -6,7 +6,7 @@ import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { TOWNS } from "@/lib/towns";
 import { STATUS_COLOR, KINDS, kindKey, vehicleSvg } from "./icons";
 import type { LngLat } from "./track";
-import { ArrowLeft, Building2, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Radio, Route as RouteIcon, Siren, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Building2, CarFront, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Radio, Route as RouteIcon, Siren, TriangleAlert } from "lucide-react";
 import { MessagesButton } from "@/components/messages/MessagesButton";
 import { THEME_TOGGLE_KEY } from "@/lib/client/mapStyle";
 
@@ -234,6 +234,11 @@ export function TopBar({ feed, signedIn, onPick, account }: { feed: Feed; signed
       )}
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
       <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+        {account && (
+          <Link href="/ride" data-testid="topbar-ride" aria-label="Get a ride" className="sc-lift sc-glass flex h-11 shrink-0 items-center gap-2 rounded-2xl pl-1.5 pr-1.5 text-sm font-semibold ring-1 ring-fg/10 hover:bg-fg/10 min-[380px]:pr-3">
+            <span className="sc-ico"><CarFront /></span><span className="hidden min-[380px]:inline">Ride</span>
+          </Link>
+        )}
         {signedIn && <MessagesButton enabled glass />}
         {account}
       </div>

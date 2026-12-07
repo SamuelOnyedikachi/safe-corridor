@@ -39,6 +39,8 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/control/reports": { icon: "Inbox", tone: "amber" },
   "/control/convoys": { icon: "Flag", tone: "sky" },
   "/lost-items": { icon: "Package", tone: "amber" },
+  "/cab-rides": { icon: "CarFront", tone: "mint" },
+  "/ride": { icon: "CarFront", tone: "mint" },
   "/rides": { icon: "Route", tone: "mint" },
 };
 const item = (href: string, label: string): NavItem => ({ href, label, ...(NAV_META[href] ?? { icon: "Map", tone: "mute" }) });
@@ -64,7 +66,7 @@ export type NavGroup = { id: NavGroupId; label: string; icon: string; tone: NavT
 const GROUP_DEFS: { id: NavGroupId; label: string; icon: string; tone: NavTone; href: string; items: string[] }[] = [
   { id: "maps", label: "Maps", icon: "Map", tone: "mint", href: "/", items: ["/", "/control", "/control/convoys"] },
   { id: "operations", label: "Operations", icon: "LayoutDashboard", tone: "sky", href: "/dashboard", items: ["/dashboard", "/departures", "/park", "/finance", "/driver", "/app/agency", "/app/park"] },
-  { id: "fleet", label: "Fleet", icon: "Truck", tone: "sky", href: "/console", items: ["/console", "/admin/parks", "/passengers", "/lost-items", "/admin/import", "/admin/schedules"] },
+  { id: "fleet", label: "Fleet", icon: "Truck", tone: "sky", href: "/console", items: ["/console", "/admin/parks", "/passengers", "/cab-rides", "/lost-items", "/admin/import", "/admin/schedules"] },
   { id: "safety", label: "Safety", icon: "ShieldAlert", tone: "amber", href: "/admin/corridors", items: ["/admin/corridors", "/admin/geofences", "/admin/landmarks", "/admin/landmarks/review", "/admin/ambulances"] },
   { id: "admin", label: "Admin", icon: "SlidersHorizontal", tone: "mute", href: "/admin/orgs", items: ["/admin/orgs", "/admin/staff", "/reports", "/admin/devices", "/admin/settings", "/admin/audit", "/admin/duplicates", "/admin/ai"] },
 ];
@@ -99,6 +101,7 @@ export function navFor(v: Viewer) {
   if (all || r.has("owner_admin")) add("/console", "Fleet & routes");
   if (canManageParks(v)) add("/admin/parks", "Motor parks");
   if (canSeeDirectory(v)) add("/passengers", "Passengers");
+  if (all || r.has("owner_admin") || r.has("control_operator")) add("/cab-rides", "Cab rides");
   if (all || r.has("owner_admin") || r.has("control_operator") || r.has("park_manager")) add("/lost-items", "Left items");
   if (canImport(v) || r.has("park_clerk")) add("/admin/import", "Import");
   if (canAdminister(v)) { add("/admin/orgs", "Organisations"); add("/admin/staff", "Staff accounts"); }
@@ -130,5 +133,5 @@ export function navFor(v: Viewer) {
 export function allowedPages(v: Viewer): NavItem[] {
   const { groups } = navFor(v);
   const extra = canUseControlRoom(v) ? [item("/control/search", "Incident search"), item("/control/reports", "Reports inbox")] : [];
-  return [...groups.flatMap((g) => g.items), ...extra, item("/account", "My account"), item("/rides", "My rides")];
+  return [...groups.flatMap((g) => g.items), ...extra, item("/account", "My account"), item("/rides", "My rides"), item("/ride", "Get a ride")];
 }

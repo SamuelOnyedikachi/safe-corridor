@@ -43,6 +43,7 @@ export async function createLostReport(userId: string, segmentId: string, input:
   if (photoId) await db.update(schema.messageAttachments).set({ threadId: row.id }).where(eq(schema.messageAttachments.id, photoId));
   await db.insert(schema.lostItemMessages).values({ reportId: row.id, fromUserId: userId, kind: "text", bodyEnc: encrypt(details ? `${item}. ${details}` : item) });
   await notify(s.driverUserId, "Left item request", `A rider thinks they left: ${item}`, { href: `/rides/lost/${row.id}`, kind: "lost_item" });
+  try { const { pushWake } = await import("@/lib/webpush"); void pushWake(s.driverUserId, 3600).catch(() => 0); } catch { /* push optional */ }
   await audit(userId, "lost_item_create", "lost_item", row.id, null, ip);
   return { id: row.id };
 }

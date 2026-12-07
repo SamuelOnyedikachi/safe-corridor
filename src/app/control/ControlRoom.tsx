@@ -1,4 +1,5 @@
 "use client";
+import { RIDE_STATUS } from "@/lib/rides.labels";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Map as MlMap } from "maplibre-gl";
@@ -263,7 +264,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             ))
           ) : pageSlice(trips, lpWin).map((t) => (
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
-              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
+              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.cab && <span className="pill bg-mint/15 text-mint" data-testid="cab-pill">Cab{t.rideStatus ? ` · ${RIDE_STATUS[t.rideStatus] ?? t.rideStatus}` : ""}</span>}{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
               {moveBy.get(t.id) && <p className="mt-1 text-xs text-amber" data-ai="movement-tag"><span className="ai-pill mr-1">AI</span>Unusual movement: {moveBy.get(t.id)!.kind === "stop" ? "unexpected stop" : moveBy.get(t.id)!.kind === "slow" ? "much slower than usual" : "much faster than usual"}</p>}
               <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">

@@ -1170,6 +1170,61 @@
    ]
   },
   {
+   "id": "doc:get-a-ride",
+   "kind": "doc",
+   "route": "/docs/get-a-ride",
+   "anchor": null,
+   "title": "Get a ride",
+   "page": "Get a ride",
+   "text": "Get a ride. Booking a nearby Safe Corridor driver, the driver's ringing requests, and operator fares.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:get-a-ride#booking",
+   "kind": "doc",
+   "route": "/docs/get-a-ride",
+   "anchor": "booking",
+   "title": "Booking",
+   "page": "Get a ride",
+   "text": "Booking. Tap Ride on the live map, Get a ride in the passenger app, Ride to {name} on a family link, or Get a ride from … after your trip arrives. Pickup comes from your phone (tap Change to pick another place). Choose where to: the person you are meeting, the arrival park, or search. Only verified drivers (licence or NIN checked by their operator) who switched Available for rides on are listed, nearest first by route time, with their first name, plate, vehicle, verification, rating and a fare estimate. Pick one, choose Cash or Transfer , and tap Request . If they do not answer within 30 seconds, the next nearest driver is asked automatically. If nobody is free, Use another app opens Bolt, U",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:get-a-ride#drivers",
+   "kind": "doc",
+   "route": "/docs/get-a-ride",
+   "anchor": "drivers",
+   "title": "For drivers",
+   "page": "Get a ride",
+   "text": "For drivers. In the driver app, switch Available for rides on. That tap also allows sound and asks to send notifications. A request rings out loud, vibrates and fills the screen with a 30-second countdown: Accept or Decline . After accepting, use Navigate for the pickup, then I'm at pickup , Start ride and Complete . Keep the app open while available. On the web a closed tab cannot ring; a push notification is sent instead when the phone allows it. The Android app rings like a call even when locked.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:get-a-ride#during",
+   "kind": "doc",
+   "route": "/docs/get-a-ride",
+   "anchor": "during",
+   "title": "During the ride",
+   "page": "Get a ride",
+   "text": "During the ride. Once a driver accepts, the ride becomes a tracked Safe Corridor trip with the plate and driver. You see where they are and how many minutes away. Share with family sends a live link, SOS (tap twice) alerts the control room, and phone numbers are masked. At the end, tap I've arrived safely and rate the driver.",
+   "access": "public",
+   "pages": []
+  },
+  {
+   "id": "doc:get-a-ride#operators",
+   "kind": "doc",
+   "route": "/docs/get-a-ride",
+   "anchor": "operators",
+   "title": "For operators",
+   "page": "Get a ride",
+   "text": "For operators. Fleet → Cab rides sets your fare (base + per km, with a minimum) and lists your cab rides. Accepted rides also show in the Control room with a Cab label and their ride status. Payment is cash or transfer for now.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:getting-started",
    "kind": "doc",
    "route": "/docs/getting-started",
@@ -3381,6 +3436,32 @@
    "text": "Booking result"
   },
   {
+   "id": "page:/cab-rides",
+   "kind": "page",
+   "route": "/cab-rides",
+   "anchor": null,
+   "title": "Cab rides",
+   "page": "Cab rides",
+   "text": "Cab rides",
+   "fields": [
+    {
+     "name": "base",
+     "label": "base"
+    },
+    {
+     "name": "perKm",
+     "label": "per km"
+    },
+    {
+     "name": "min",
+     "label": "min"
+    }
+   ],
+   "buttons": [
+    "Save fare"
+   ]
+  },
+  {
    "id": "page:/console",
    "kind": "page",
    "route": "/console",
@@ -3878,6 +3959,28 @@
    ],
    "buttons": [
     "Apply"
+   ]
+  },
+  {
+   "id": "page:/ride",
+   "kind": "page",
+   "route": "/ride",
+   "anchor": null,
+   "title": "Get a ride",
+   "page": "Get a ride",
+   "text": "Get a ride"
+  },
+  {
+   "id": "page:/ride/[id]",
+   "kind": "page",
+   "route": "/ride/[id]",
+   "anchor": null,
+   "title": "Your ride",
+   "page": "Your ride",
+   "text": "Your ride",
+   "buttons": [
+    "Share with family",
+    "Tap again to send"
    ]
   },
   {

@@ -11,6 +11,8 @@ import { mapClientConfig } from "@/lib/map/config";
 import { inboxFor, pendingAlerts } from "@/lib/messages";
 import { lostForDriver } from "@/lib/lostItems";
 import { LostInbox } from "@/app/rides/LostInbox";
+import { RideRinger } from "@/components/rides/RideRinger";
+import { rideDriverState } from "@/lib/rides";
 import { AppShell, appMetadata, Card, ProfileCard, SettingsList, SettingsRow, SignOutButton, ThemeToggle } from "@/components/app/AppShell";
 import { AppChrome } from "@/components/app/AppChrome";
 import DriverApp from "@/app/driver/DriverApp";
@@ -60,6 +62,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   }
   const ctx = await driverContext();
   const ai = await aiFlags("triage", "voice");
+  const rideState = await rideDriverState(v.user.id).catch(() => null);
   let trip = null;
   let closed = false;
   if (ctx?.trip) {
@@ -69,6 +72,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
   }
   return (
     <AppChrome slug="driver" tab="trip" title={trip ? `${trip.origin} → ${trip.destination}` : "No active trip"} badge={{ messages: alerts.length }}>
+      <RideRinger initialOn={!!rideState?.available} />
       <DriverApp trip={trip} config={mapClientConfig({ staff: false })} />
       {trip && (
         <>

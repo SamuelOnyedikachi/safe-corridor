@@ -120,6 +120,13 @@
       "when": 1797300000000,
       "tag": "0016_everyday_movement",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0017_cab_rides",
+      "breakpoints": true
     }
   ]
 }

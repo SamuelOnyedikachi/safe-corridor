@@ -1374,3 +1374,75 @@ export const lostItemMessages = pgTable("lost_item_messages", {
   bodyEnc: text("body_enc").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("lost_item_messages_report").on(t.reportId, t.createdAt)]);
+
+/* ---------------- Get a ride (cab) ---------------- */
+
+/** A driver who can take ride requests: availability, last position while available, and rating. */
+export const rideDrivers = pgTable("ride_drivers", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
+  available: boolean("available").notNull().default(false),
+  availableSince: timestamp("available_since", { withTimezone: true }),
+  lastLat: doublePrecision("last_lat"),
+  lastLon: doublePrecision("last_lon"),
+  lastHeading: doublePrecision("last_heading"),
+  lastAt: timestamp("last_at", { withTimezone: true }),
+  ratingSum: integer("rating_sum").notNull().default(0),
+  ratingCount: integer("rating_count").notNull().default(0),
+  seedKey: text("seed_key"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ride_drivers_available").on(t.available, t.lastAt)]);
+
+/** Operator fare for cab rides: base + per km (kobo), with an optional minimum. */
+export const rideFares = pgTable("ride_fares", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  baseKobo: integer("base_kobo").notNull(),
+  perKmKobo: integer("per_km_kobo").notNull(),
+  minKobo: integer("min_kobo").notNull().default(0),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** searching | offered | accepted | arrived | in_progress | completed | cancelled | expired */
+export const rideRequests = pgTable("ride_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  riderUserId: uuid("rider_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  pickupLat: doublePrecision("pickup_lat").notNull(),
+  pickupLon: doublePrecision("pickup_lon").notNull(),
+  pickupLabel: text("pickup_label").notNull(),
+  dropLat: doublePrecision("drop_lat").notNull(),
+  dropLon: doublePrecision("drop_lon").notNull(),
+  dropLabel: text("drop_label").notNull(),
+  distanceM: integer("distance_m").notNull(),
+  fareKobo: integer("fare_kobo"),
+  /** cash | transfer (Paystack later: payment_ref) */
+  payment: text("payment").notNull().default("cash"),
+  paymentRef: text("payment_ref"),
+  status: text("status").notNull().default("searching"),
+  offerDriverUserId: uuid("offer_driver_user_id").references(() => users.id, { onDelete: "set null" }),
+  offerExpiresAt: timestamp("offer_expires_at", { withTimezone: true }),
+  tried: jsonb("tried").$type<string[]>().notNull().default([]),
+  driverUserId: uuid("driver_user_id").references(() => users.id, { onDelete: "set null" }),
+  vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  rating: integer("rating"),
+  cancelReason: text("cancel_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ride_requests_rider").on(t.riderUserId, t.createdAt), index("ride_requests_offer").on(t.offerDriverUserId, t.status), index("ride_requests_driver").on(t.driverUserId, t.status), index("ride_requests_trip").on(t.tripId)]);
+
+/** Browser push subscriptions (VAPID). Used to wake a driver's phone for a ride request or a left-item request. */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
+}, (t) => [index("push_subscriptions_user").on(t.userId)]);

@@ -102,6 +102,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       <AppChrome extraTabs={helpTabs} slug="passenger" tab="me" title="Me">
         <ProfileCard slug="passenger" name={v?.user.displayName ?? "Passenger"} detail={v ? v.user.email ?? v.user.username : "Signed in with a phone code"} />
         <SettingsList>
+          {v && <SettingsRow icon="CarFront" title="Get a ride" detail="Nearby Safe Corridor drivers" href="/ride" />}
           {v && <SettingsRow icon="Route" title="My rides" detail="Rides you took, and left items" href="/rides" />}
           <SettingsRow icon="Plus" title="Add a journey" detail="One a park did not register" href="/my-travels" />
           <ThemeToggle variant="row" />
@@ -121,6 +122,19 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
         </Link>
       )}
       {phoneHash && tickets.length === 0 && <Empty icon="Ticket" title="No tickets yet">Tickets from the last two weeks appear here.</Empty>}
+      {(() => {
+        // Arrival screen: a trip that just arrived (or is nearly there) offers a ride on from the arrival park.
+        const hit = tickets.find(({ t }) => (t.status === "arrived" && t.arrivedAt && Date.now() - t.arrivedAt.getTime() < 6 * 3_600_000) || (t.status === "departed" && (t.progress ?? 0) >= 0.9));
+        const end = hit ? (hit.r.path as [number, number][]).at(-1) : null;
+        if (!hit || !end || !v) return null;
+        return (
+          <Link href={`/ride?from=${end[0]},${end[1]}&fromLabel=${encodeURIComponent(hit.r.destination)}`} className="card sc-lift flex items-center gap-3 p-3.5" data-testid="arrival-ride">
+            <NavIcon name="CarFront" tint="mint" />
+            <span className="min-w-0 flex-1"><b className="block text-sm">Get a ride from {hit.r.destination}</b><span className="block text-xs text-snow/55">Nearby Safe Corridor drivers</span></span>
+            <NavIcon name="ChevronRight" size="sm" className="!bg-transparent text-snow/35" />
+          </Link>
+        );
+      })()}
       {pageSlice(tickets, paging).map(({ p, t, r, op }) => {
         const st = tripTone(t.status);
         return (

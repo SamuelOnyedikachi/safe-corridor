@@ -54,7 +54,7 @@ describe("DB: private trips, landmarks and ambulances in the assistant", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("test")) throw new Error("Refusing to run DB tests against a non-test database");
     await migrate(drizzle(sql), { migrationsFolder: "drizzle" });
-    await db.execute(rawSql`truncate tenants, users, landmarks, ambulance_providers, private_trips, audit_log, outbox, platform_settings, ai_calls restart identity cascade`);
+    await db.execute(rawSql`truncate tenants, users, landmarks, ambulance_providers, private_trips, private_travellers, audit_log, outbox, platform_settings, ai_calls restart identity cascade`);
     invalidateSettings(); invalidateAiSettings();
     process.env.AI_PROVIDER = "mock"; resetProvider();
     t.op = (await db.insert(schema.tenants).values({ name: "Lokoja Line", slug: "hc-op", type: "company", state: "Kogi" }).returning())[0]!.id;

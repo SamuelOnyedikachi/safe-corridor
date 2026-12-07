@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Car, Footprints, LocateFixed, Siren, WifiOff, X } from "lucide-react";
+import { ArrowRight, Car, CarFront, Footprints, LocateFixed, Siren, WifiOff, X } from "lucide-react";
 import MapView, { type MapData } from "@/components/MapView";
 import type { MapClientConfig } from "@/lib/map/config";
 import type { FamilyFrame } from "@/lib/familyStream";
@@ -122,6 +122,12 @@ export function FamilyLive({ token, config, initial, path }: { token: string; co
       )}
       {f.status !== "cancelled" && conn !== "ended" && (
         <WayBar first={f.first} on={way} eta={w.eta} err={w.err} waiting={way && !w.eta && !w.err} onToggle={() => setWay((x) => !x)} />
+      )}
+      {f.status !== "cancelled" && conn !== "ended" && w.eta?.near && w.eta.mode === "drive" && (f.lon != null && f.lat != null) && (
+        <a href={`/ride?to=${f.lon},${f.lat}&toLabel=${encodeURIComponent(f.first)}&kind=traveller`} className="sc-fade flex items-center gap-3 border-b border-fg/[0.06] px-4 py-3 hover:bg-fg/[0.03]" data-testid="ride-to">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-mint/15 text-mint"><CarFront className="h-4 w-4" aria-hidden /></span>
+          <b className="flex-1 text-sm">Ride to {f.first}</b><ArrowRight className="h-4 w-4 text-snow/40" aria-hidden />
+        </a>
       )}
       <div className="relative overflow-hidden bg-gradient-to-br from-[#0F1E35] to-[#0B1426] p-6 text-[#F4F6F8]">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-mint/15 blur-3xl" aria-hidden />
