@@ -10,8 +10,16 @@ import { getSettings } from "./settings";
  * Map replay can only go back as far as positions are kept (the same period).
  */
 export async function runRetention() {
-  const days = (await getSettings()).retentionDays;
+  const st = await getSettings();
+  const days = st.retentionDays;
   const d = `${days} days`;
+  // Everyday movement (opt-in): raw points and rides go after movementRetentionDays (default 30). A ride with an open
+  // lost-item report is kept until that report is older than the main period; the 72 h lost-item window is always covered (min 7 days).
+  const md = `${Math.max(st.movementRetentionDays, 3)} days`;
+  const movePts = await db.execute(sql`delete from movement_points where at < now() - ${md}::interval`);
+  const moveSegs = await db.execute(sql`delete from movement_segments s where s.ended_at < now() - ${md}::interval
+    and not exists (select 1 from lost_item_reports r where r.segment_id = s.id and r.created_at >= now() - ${d}::interval)`);
+  const lost = await db.execute(sql`delete from lost_item_reports where created_at < now() - ${d}::interval`);
   const pax = await db.execute(sql`delete from passengers p using trips t where p.trip_id = t.id and t.status in ('arrived','cancelled')
     and coalesce(t.arrived_at, t.scheduled_at) < now() - ${d}::interval
     and not exists (select 1 from incidents i where i.trip_id = t.id and i.legal_hold)`);
@@ -51,5 +59,5 @@ export async function runRetention() {
   await db.execute(sql`delete from sessions where expires_at < now()`);
   await db.execute(sql`delete from passenger_sessions where expires_at < now()`);
   const n = (x: unknown) => (x as { count?: number } | undefined)?.count ?? 0;
-  return { days, passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs), fieldReports: n(fieldReports), idImages: n(idImages), tripEvents: n(tripEvents) };
+  return { days, movementDays: st.movementRetentionDays, movementPoints: n(movePts), rides: n(moveSegs), lostItems: n(lost), passengers: n(pax), positions: n(pos), travelReports: n(reports), messages: n(msgs), bookings: n(bookings), manifestPdfs: n(pdfs), fieldReports: n(fieldReports), idImages: n(idImages), tripEvents: n(tripEvents) };
 }

@@ -10,6 +10,7 @@ import { effectiveAttribution } from "@/lib/map/attribution";
 export interface PlatformSettings {
   publicDelayMin: number;      // minutes the public map lags behind
   retentionDays: number;       // passenger PII and positions are deleted after this many days (unless under legal hold)
+  movementRetentionDays: number; // opt-in everyday movement: raw points and rides are deleted after this many days
   smsDriver: "log" | "termii"; // log = print to server logs only
   smsSenderId: string;         // registered alphanumeric sender ID (Termii)
   defaultAckSeconds: number;   // default acknowledge timer for operators without their own value
@@ -74,7 +75,7 @@ const senderOr = (raw: unknown, def: string) => { const s = String(raw ?? "").tr
 const driverOr = (raw: unknown, def: "log" | "termii"): "log" | "termii" => { const s = String(raw ?? "").trim().toLowerCase(); return s === "termii" || s === "log" ? s : def; };
 
 export const LIMITS = {
-  publicDelayMin: [5, 720], retentionDays: [7, 3650], defaultAckSeconds: [30, 1800], reminderMinutes: [1, 120], overduePercent: [110, 400],
+  publicDelayMin: [5, 720], retentionDays: [7, 3650], movementRetentionDays: [7, 365], defaultAckSeconds: [30, 1800], reminderMinutes: [1, 120], overduePercent: [110, 400],
   proximityRadiusKm: [1, 50], proximityAheadKm: [0, 200], feeBps: [0, 2000], holdMinutes: [3, 60], missingAfterMin: [5, 240],
   privateGraceMin: [10, 720], privateSignalMin: [5, 240], ambulanceRadiusKm: [5, 300], hospitalBufferKm: [1, 20], hospitalNearKm: [1, 20],
 } as const;
@@ -86,6 +87,7 @@ export function envDefaults(env: Record<string, string | undefined> = process.en
   return {
     publicDelayMin: intOr(env.PUBLIC_DELAY_MINUTES, 30, ...LIMITS.publicDelayMin),
     retentionDays: intOr(env.RETENTION_DAYS, 90, ...LIMITS.retentionDays),
+    movementRetentionDays: intOr(env.MOVEMENT_RETENTION_DAYS, 30, ...LIMITS.movementRetentionDays),
     smsDriver: driverOr(env.SMS_DRIVER, "log"),
     smsSenderId: senderOr(env.TERMII_SENDER_ID, "SafeCorr"),
     defaultAckSeconds: intOr(env.DEFAULT_ACK_SECONDS, 120, ...LIMITS.defaultAckSeconds),
@@ -124,6 +126,7 @@ export function mergeSettings(saved: Record<string, unknown>, d: PlatformSetting
   return {
     publicDelayMin: has("publicDelayMin") ? intOr(saved.publicDelayMin, d.publicDelayMin, ...LIMITS.publicDelayMin) : d.publicDelayMin,
     retentionDays: has("retentionDays") ? intOr(saved.retentionDays, d.retentionDays, ...LIMITS.retentionDays) : d.retentionDays,
+    movementRetentionDays: has("movementRetentionDays") ? intOr(saved.movementRetentionDays, d.movementRetentionDays, ...LIMITS.movementRetentionDays) : d.movementRetentionDays,
     smsDriver: has("smsDriver") ? driverOr(saved.smsDriver, d.smsDriver) : d.smsDriver,
     smsSenderId: has("smsSenderId") ? senderOr(saved.smsSenderId, d.smsSenderId) : d.smsSenderId,
     defaultAckSeconds: has("defaultAckSeconds") ? intOr(saved.defaultAckSeconds, d.defaultAckSeconds, ...LIMITS.defaultAckSeconds) : d.defaultAckSeconds,

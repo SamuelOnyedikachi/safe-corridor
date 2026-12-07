@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, LogOut, MonitorSmartphone, Plus, UserCog } from "lucide-react";
+import { ChevronDown, LogOut, MonitorSmartphone, Plus, Route, UserCog } from "lucide-react";
 import { signOutAccount, signOutEveryAccount, switchAccount } from "@/app/account/switch-actions";
 import { IconTip } from "@/components/ui/IconTip";
 
@@ -156,6 +156,7 @@ function Card({ accounts, active, addNext, atCap, maxAccounts, onClose }: {
               <ActionIcon label="Sign out" className={danger} onTip={onTip} type="submit" data-testid={`signout-${active.userId}`}><LogOut className="h-3.5 w-3.5" /></ActionIcon>
             </form>
             <ActionIcon label="My account" className={soft} onTip={onTip} href="/account" data-testid="account-link" onClick={onClose}><UserCog className="h-3.5 w-3.5" /></ActionIcon>
+            <ActionIcon label="My rides" className={soft} onTip={onTip} href="/rides" data-testid="rides-link" onClick={onClose}><Route className="h-3.5 w-3.5" /></ActionIcon>
             <ActionIcon label="Devices" className={soft} onTip={onTip} href="/account#devices" onClick={onClose}><MonitorSmartphone className="h-3.5 w-3.5" /></ActionIcon>
           </div>
         </div>

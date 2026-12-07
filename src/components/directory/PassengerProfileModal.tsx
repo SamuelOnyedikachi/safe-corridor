@@ -58,7 +58,7 @@ export function PassengerProfileModal({ closeHref, profile }: { closeHref: strin
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-snow/45">Passenger profile</p>
             <h2 id="passenger-profile-title" className="mt-0.5 text-lg font-semibold">{profile.name}</h2>
-            <p className="text-xs text-snow/50">This view is logged. The list stays masked; opening a profile reveals the details you are allowed to see.</p>
+            <p className="text-xs text-snow/50">This view is logged. Only details you may see are shown.</p>
           </div>
           <button type="button" onClick={close} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-snow/70 ring-1 ring-fg/15 hover:bg-fg/10 hover:text-snow">
             <X className="h-4 w-4" aria-hidden />

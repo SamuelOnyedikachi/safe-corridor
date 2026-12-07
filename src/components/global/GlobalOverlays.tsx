@@ -8,10 +8,11 @@ import { CopilotLauncher } from "@/components/copilot/Launcher";
 import { flashAnchor } from "@/lib/client/anchor";
 import { ThemeHotkey } from "@/components/global/ThemeHotkey";
 import { NavRestore } from "@/components/global/NavRestore";
+import { MovementTracker } from "@/components/global/MovementTracker";
 import { hydrateMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
 import { MARKERS_KEY, STYLE_KEY, normalizeMapStyle } from "@/lib/theme";
 
-type Me = { signedIn: boolean; ai: boolean; messages: boolean; prefs?: { mapStyle?: string; markers?: string } };
+type Me = { signedIn: boolean; ai: boolean; messages: boolean; prefs?: { mapStyle?: string; markers?: string }; movement?: { location: boolean; motion: boolean } };
 
 /** A new device (nothing saved locally yet) takes the style saved on the account. */
 function adoptAccountPrefs(p: Me["prefs"]) {
@@ -25,7 +26,7 @@ const QUIET = /^\/(ticket\/[^/]+\/print|login|app\/[^/]+\/login)/;
 
 /**
  * Overlays that live in the root layout and so survive client-side navigation: the assistant (panel + launcher), the
- * messages drawer, the Day/Night shortcut, and the #anchor highlighter used by assistant deep links.
+ * messages drawer, the Day/Night shortcut, opt-in ride memory, and the #anchor highlighter used by assistant deep links.
  */
 export function GlobalOverlays() {
   const path = usePathname();
@@ -42,6 +43,7 @@ export function GlobalOverlays() {
     <>
       <ThemeHotkey />
       <NavRestore />
+      {me?.signedIn && <MovementTracker initial={me.movement ?? { location: false, motion: false }} />}
       {!quiet && me.messages && <MessagesDrawer />}
       {!quiet && me.ai && <><Copilot /><CopilotLauncher /></>}
     </>

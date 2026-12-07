@@ -1268,3 +1268,109 @@ export const deviceAccounts = pgTable("device_accounts", {
   lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
   signedOutAt: timestamp("signed_out_at", { withTimezone: true }),
 }, (t) => [index("device_accounts_device").on(t.deviceId), index("device_accounts_user").on(t.userId)]);
+
+/* ---------------- Everyday movement (opt-in, NDPA consent) ---------------- */
+
+/** One row per user: which signals they allow. Withdrawn = both off and withdrawnAt set. */
+export const movementConsents = pgTable("movement_consents", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  location: boolean("location").notNull().default(false),
+  motion: boolean("motion").notNull().default(false),
+  version: text("version").notNull(),
+  consentedAt: timestamp("consented_at", { withTimezone: true }),
+  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Append-only consent record (who, which signal, on/off, wording version, hashed IP). */
+export const consentEvents = pgTable("consent_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  signal: text("signal").notNull(),
+  granted: boolean("granted").notNull(),
+  version: text("version").notNull(),
+  ipHash: text("ip_hash"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("consent_events_user").on(t.userId, t.at)]);
+
+/** Raw phone points, kept for movementRetentionDays (default 30). */
+export const movementPoints = pgTable("movement_points", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lon: doublePrecision("lon").notNull(),
+  accuracyM: doublePrecision("accuracy_m"),
+  speedKph: doublePrecision("speed_kph"),
+  heading: doublePrecision("heading"),
+  motion: doublePrecision("motion"),
+  source: text("source").notNull().default("web"),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("movement_points_user_at").on(t.userId, t.at), index("movement_points_at").on(t.at)]);
+
+/** An auto-detected ride. The driver/vehicle match is a suggestion (matchStatus unconfirmed) until the rider confirms it. */
+export const movementSegments = pgTable("movement_segments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+  open: boolean("open").notNull().default(true),
+  distanceM: integer("distance_m").notNull().default(0),
+  avgKph: doublePrecision("avg_kph"),
+  maxKph: doublePrecision("max_kph"),
+  stops: integer("stops").notNull().default(0),
+  startLat: doublePrecision("start_lat").notNull(),
+  startLon: doublePrecision("start_lon").notNull(),
+  endLat: doublePrecision("end_lat").notNull(),
+  endLon: doublePrecision("end_lon").notNull(),
+  startPlace: text("start_place"),
+  endPlace: text("end_place"),
+  path: jsonb("path").$type<[number, number][]>().notNull().default([]),
+  /** ride | passenger | driving */
+  mode: text("mode").notNull().default("ride"),
+  /** auto | user */
+  modeSource: text("mode_source").notNull().default("auto"),
+  driverUserId: uuid("driver_user_id").references(() => users.id, { onDelete: "set null" }),
+  vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  /** null (no match) | unconfirmed | confirmed | dismissed */
+  matchStatus: text("match_status"),
+  matchM: integer("match_m"),
+  matchEvidence: jsonb("match_evidence").$type<Record<string, unknown>>(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("movement_segments_user").on(t.userId, t.startedAt), index("movement_segments_driver").on(t.driverUserId, t.startedAt)]);
+
+/** "I left something": a masked relay between the rider and the matched driver, open for 72 h after the ride. */
+export const lostItemReports = pgTable("lost_item_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  segmentId: uuid("segment_id").references(() => movementSegments.id, { onDelete: "set null" }),
+  reporterUserId: uuid("reporter_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  driverUserId: uuid("driver_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  rideAt: timestamp("ride_at", { withTimezone: true }).notNull(),
+  item: text("item").notNull(),
+  details: text("details"),
+  photoId: uuid("photo_id").references(() => messageAttachments.id, { onDelete: "set null" }),
+  /** open | replied | handover | returned | closed | reported */
+  status: text("status").notNull().default("open"),
+  phoneSharedAt: timestamp("phone_shared_at", { withTimezone: true }),
+  abuseBy: uuid("abuse_by").references(() => users.id, { onDelete: "set null" }),
+  abuseReason: text("abuse_reason"),
+  abuseAt: timestamp("abuse_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("lost_item_reports_reporter").on(t.reporterUserId, t.createdAt), index("lost_item_reports_driver").on(t.driverUserId, t.createdAt), index("lost_item_reports_tenant").on(t.tenantId, t.createdAt)]);
+
+/** Thread messages (body encrypted; kind text | phone | handover | status). */
+export const lostItemMessages = pgTable("lost_item_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reportId: uuid("report_id").notNull().references(() => lostItemReports.id, { onDelete: "cascade" }),
+  fromUserId: uuid("from_user_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").notNull().default("text"),
+  bodyEnc: text("body_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("lost_item_messages_report").on(t.reportId, t.createdAt)]);

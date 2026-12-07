@@ -102,6 +102,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
       <AppChrome extraTabs={helpTabs} slug="passenger" tab="me" title="Me">
         <ProfileCard slug="passenger" name={v?.user.displayName ?? "Passenger"} detail={v ? v.user.email ?? v.user.username : "Signed in with a phone code"} />
         <SettingsList>
+          {v && <SettingsRow icon="Route" title="My rides" detail="Rides you took, and left items" href="/rides" />}
           <SettingsRow icon="Plus" title="Add a journey" detail="One a park did not register" href="/my-travels" />
           <ThemeToggle variant="row" />
         </SettingsList>

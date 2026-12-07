@@ -155,6 +155,7 @@ export default async function SettingsPage() {
         <Panel title="Data retention and security" info={{ text: "How long passenger data and positions are kept. Records on legal hold are kept regardless.", doc: "admin-settings#retention" }}>
           <div className="grid gap-3 sm:grid-cols-2">
             {num("retentionDays", "Delete passenger data and positions after", "days")}
+            {num("movementRetentionDays", "Delete everyday rides after", "days")}
             {check("require2fa", "Require two-step sign-in for admins and control rooms")}
             {num("overduePercent", "Overdue alarm after", "% of expected time")}
           </div>
