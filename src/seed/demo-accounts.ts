@@ -14,6 +14,7 @@
  *   seed_key. Re-running adopts rows created by older versions of this script (matched inside the demo organisations by
  *   their old names/plates/codes), stamps their seed_key and renames them. Nothing outside the sc-demo-* organisations changes.
  */
+import { nokNameFor } from "./nok-names";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { randomInt } from "crypto";
 import { db, schema, sql as pg } from "@/db";
@@ -25,6 +26,7 @@ import { TOWNS } from "@/lib/towns";
 import { seedBase } from "./base";
 import type { Role } from "@/lib/auth";
 import { toE164Ng } from "@/lib/phone";
+
 
 export const DEMO_DOMAIN = "collab.name.ng";
 const mail = (short: string) => `${short}.sc@${DEMO_DOMAIN}`;
@@ -219,9 +221,9 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   const pax = async (tripId: string, seat: number, name: string, phone: string | null, extra: Partial<typeof schema.passengers.$inferInsert> = {}) => {
     const [hit] = await db.select({ id: schema.passengers.id }).from(schema.passengers).where(and(eq(schema.passengers.tripId, tripId), eq(schema.passengers.seatNo, seat)));
     // Re-run: keep the row, update the (fictional) name so older "Demo Rider" names are replaced.
-    if (hit) { await db.update(schema.passengers).set({ nameEnc: encrypt(name), nokNameEnc: encrypt(`Next of kin of ${name.split(" ").pop()}`) }).where(eq(schema.passengers.id, hit.id)); return hit.id; }
+    if (hit) { await db.update(schema.passengers).set({ nameEnc: encrypt(name), nokNameEnc: encrypt(nokNameFor(name)) }).where(eq(schema.passengers.id, hit.id)); return hit.id; }
     const nok = `23480300099${String(seat).padStart(2, "0")}`;
-    const [p] = await db.insert(schema.passengers).values({ tripId, seatNo: seat, nameEnc: encrypt(name), phoneEnc: phone ? encrypt(phone) : null, phoneHash: phone ? hmac(phone, "phone") : null, nokNameEnc: encrypt(`Next of kin of ${name.split(" ").pop()}`), nokPhoneEnc: encrypt(nok), nokRelationship: "sibling", ageBand: "adult", verificationLevel: 1, checks: phone ? { phonePresent: true } : {}, boardingStatus: "boarded", boardedAt: new Date(), farePaidKobo: 4_500_000, paymentMethod: "cash", source: "staff", ...extra }).returning({ id: schema.passengers.id });
+    const [p] = await db.insert(schema.passengers).values({ tripId, seatNo: seat, nameEnc: encrypt(name), phoneEnc: phone ? encrypt(phone) : null, phoneHash: phone ? hmac(phone, "phone") : null, nokNameEnc: encrypt(nokNameFor(name)), nokPhoneEnc: encrypt(nok), nokRelationship: "sibling", ageBand: "adult", verificationLevel: 1, checks: phone ? { phonePresent: true } : {}, boardingStatus: "boarded", boardedAt: new Date(), farePaidKobo: 4_500_000, paymentMethod: "cash", source: "staff", ...extra }).returning({ id: schema.passengers.id });
     return p.id;
   };
   await pax(trip2.id, 1, DEMO_NAMES.riders[0], "2348030009101");
@@ -229,9 +231,9 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   for (let s = 1; s <= 4; s++) await pax(trip3.id, s, DEMO_NAMES.shuttleRiders[s - 1]!, `234803000930${s}`);
   const p2 = "2348030009102";
   const [report] = await db.select({ id: schema.travelReports.id }).from(schema.travelReports).where(eq(schema.travelReports.phoneHash, hmac(p2, "phone")));
-  if (report) await db.update(schema.travelReports).set({ nameEnc: encrypt("Oluwaseun Afolabi"), nokNameEnc: encrypt("Next of kin of Afolabi"), plate: DEMO_NAMES.reportPlate }).where(and(eq(schema.travelReports.id, report.id), inArray(schema.travelReports.plate, [LEGACY.reportPlate, DEMO_NAMES.reportPlate])));
+  if (report) await db.update(schema.travelReports).set({ nameEnc: encrypt("Oluwaseun Afolabi"), nokNameEnc: encrypt("Folake Afolabi"), plate: DEMO_NAMES.reportPlate }).where(and(eq(schema.travelReports.id, report.id), inArray(schema.travelReports.plate, [LEGACY.reportPlate, DEMO_NAMES.reportPlate])));
   if (report) await db.update(schema.travelReports).set({ notes: "Self-reported travel (park not on the platform)." }).where(eq(schema.travelReports.id, report.id));
-  if (!report) await db.insert(schema.travelReports).values({ phoneHash: hmac(p2, "phone"), nameEnc: encrypt("Oluwaseun Afolabi"), phoneEnc: encrypt(p2), nokNameEnc: encrypt("Next of kin of Afolabi"), nokPhoneEnc: encrypt("2348030009988"), plate: DEMO_NAMES.reportPlate, travelDate: new Date(now - 86_400_000).toISOString().slice(0, 10), seat: "5", notes: "Self-reported travel (park not on the platform)." });
+  if (!report) await db.insert(schema.travelReports).values({ phoneHash: hmac(p2, "phone"), nameEnc: encrypt("Oluwaseun Afolabi"), phoneEnc: encrypt(p2), nokNameEnc: encrypt("Folake Afolabi"), nokPhoneEnc: encrypt("2348030009988"), plate: DEMO_NAMES.reportPlate, travelDate: new Date(now - 86_400_000).toISOString().slice(0, 10), seat: "5", notes: "Self-reported travel (park not on the platform)." });
 
   // Rows left by older live-map simulations ("DEMO …", "… (demo)") get plain names too (is_demo rows only).
   const { renameLegacySimulation } = await import("@/lib/demo");

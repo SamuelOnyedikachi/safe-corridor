@@ -87,7 +87,7 @@ function Hl({ text, q }: { text: string; q: string }) {
   return <>{text.slice(0, i)}<mark className="bg-transparent text-mint">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
 }
 
-export function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick) => void }) {
+export function SearchBox({ feed, onPick, autoFocus = false }: { feed: Feed; onPick: (p: SearchPick) => void; autoFocus?: boolean }) {
   const index = useSearchIndex(feed);
   const [q, setQ] = useState(""); const [open, setOpen] = useState(false); const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -106,6 +106,7 @@ export function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick
     return scored;
   }, [q, index]);
   useEffect(() => { setI(0); }, [q]);
+  useEffect(() => { if (autoFocus) input.current?.focus(); }, [autoFocus]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (document.activeElement as HTMLElement | null)?.tagName;
@@ -146,21 +147,94 @@ export function SearchBox({ feed, onPick }: { feed: Feed; onPick: (p: SearchPick
   );
 }
 
-export function TopBar({ feed, signedIn, onPick }: { feed: Feed; signedIn: boolean; onPick: (p: SearchPick) => void }) {
+/** `account`: the signed-in person's menu (rendered on the server and passed in), shown at the top right like every staff page. */
+/** Elements a map search lane must start after: widget cards, the draw toolbar and its open panel, and drill drawers. */
+const LANE_AVOID = "[data-sc-widget], [data-sc-avoid=map-tools], [data-sc-avoid=map-tools-panel], [data-sc-avoid=drill]";
+
+/**
+ * Search bar for a map whose left side holds widgets and the draw toolbar (control room). It starts after the rightmost of
+ * those that share its row, recentres in the space left, and is recalculated whenever they collapse, resize or move, so it is
+ * never over or behind anything. On narrow maps it takes the full top row (`onStack(true)` lets the page move the left
+ * column down); when the space beside the panels is too small it folds into a search button that opens on demand.
+ */
+export function MapSearchLane({ feed, onPick, onStack }: { feed: Feed; onPick: (p: SearchPick) => void; onStack?: (stacked: boolean) => void }) {
+  const lane = useRef<HTMLDivElement>(null);
+  const [geo, setGeo] = useState<{ left: number; stacked: boolean; folded: boolean }>({ left: 12, stacked: false, folded: false });
+  const [openFolded, setOpenFolded] = useState(false);
+  const stackRef = useRef(onStack); stackRef.current = onStack;
+  useEffect(() => {
+    const el = lane.current, box = el?.parentElement;
+    if (!el || !box) return;
+    let raf = 0;
+    const watched = new Set<Element>();
+    const measure = () => {
+      raf = 0;
+      const c = box.getBoundingClientRect();
+      const stacked = c.width < 640;
+      let right = 0;
+      if (!stacked) {
+        const bandTop = c.top + 4, bandBottom = c.top + 12 + 44 + 6;
+        for (const n of box.querySelectorAll<HTMLElement>(LANE_AVOID)) {
+          if (el.contains(n)) continue;
+          const r = n.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1 || r.bottom <= bandTop || r.top >= bandBottom) continue;
+          if (r.left - c.left > c.width * 0.55) continue; // only the left-hand column
+          right = Math.max(right, r.right - c.left);
+        }
+      }
+      const left = right ? Math.round(right + 12) : 12;
+      const folded = !stacked && c.width - left - 12 < 240;
+      setGeo((g) => (g.left === left && g.stacked === stacked && g.folded === folded ? g : { left, stacked, folded }));
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(queue);
+    const moved = new MutationObserver(queue);
+    const attach = () => {
+      for (const n of box.querySelectorAll(LANE_AVOID)) if (!watched.has(n)) { watched.add(n); ro.observe(n); moved.observe(n, { attributes: true, attributeFilter: ["style", "class", "data-shift", "hidden"] }); }
+      for (const n of [...watched]) if (!box.contains(n)) { ro.unobserve(n); watched.delete(n); }
+      queue();
+    };
+    ro.observe(box);
+    const mo = new MutationObserver(attach);
+    mo.observe(box, { childList: true, subtree: true });
+    attach();
+    return () => { ro.disconnect(); mo.disconnect(); moved.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  useEffect(() => { stackRef.current?.(geo.stacked); }, [geo.stacked]);
+  useEffect(() => { if (!geo.folded) setOpenFolded(false); }, [geo.folded]);
+  const style = geo.stacked ? { left: 0, right: 0 } : { left: geo.folded && !openFolded ? undefined : geo.left, right: 0 };
+  return (
+    <div ref={lane} data-sc-avoid="map-search" data-left={geo.left} data-stacked={geo.stacked || undefined} data-folded={geo.folded || undefined}
+      className={`pointer-events-none absolute top-0 z-30 flex p-3 transition-[left] duration-200 motion-reduce:transition-none ${geo.folded && !openFolded ? "justify-end" : "justify-center"}`}
+      style={geo.folded && !openFolded ? { right: 0 } : style}>
+      {geo.folded && !openFolded ? (
+        <button type="button" onClick={() => setOpenFolded(true)} aria-label="Search the map" title="Search vehicles, trips, towns" data-testid="map-search-fold"
+          className="pointer-events-auto sc-glass grid h-11 w-11 place-items-center rounded-2xl ring-1 ring-fg/10 hover:bg-fg/10"><I n="search" className="h-4 w-4" /></button>
+      ) : (
+        <div className="pointer-events-auto w-full max-w-xl" onBlur={(e) => { if (geo.folded && !e.currentTarget.contains(e.relatedTarget as Node)) setTimeout(() => setOpenFolded(false), 180); }}>
+          <SearchBox feed={feed} onPick={onPick} autoFocus={openFolded} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TopBar({ feed, signedIn, onPick, account }: { feed: Feed; signedIn: boolean; onPick: (p: SearchPick) => void; account?: ReactNode }) {
   return (
     <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-center gap-2 p-3 md:flex-nowrap md:gap-4">
-      <Link href="/" className="pointer-events-auto sc-glass flex h-11 items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-fg/10">
+      <Link href="/" className="pointer-events-auto sc-glass flex h-11 min-w-0 shrink items-center gap-2.5 rounded-2xl pl-2 pr-2 min-[420px]:pr-3.5 ring-1 ring-fg/10">
         <Mark />
-        <span className="hidden leading-none min-[420px]:block md:block"><span className="block whitespace-nowrap text-[15px] font-semibold">Safe Corridor</span><span className="mt-1 hidden text-[10px] font-medium uppercase leading-none tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
+        <span className="hidden min-w-0 leading-none min-[420px]:block md:block"><span className="block truncate whitespace-nowrap text-[15px] font-semibold">Safe Corridor</span><span className="mt-1 hidden text-[10px] font-medium uppercase leading-none tracking-[.14em] text-snow/45 sm:block">Nigeria road watch</span></span>
       </Link>
       {signedIn && (
-        <Link href="/control" data-testid="topbar-control" className="sc-lift pointer-events-auto sc-glass flex h-11 items-center gap-2 rounded-2xl pl-1.5 pr-3 text-sm font-semibold ring-1 ring-fg/10 hover:bg-fg/10">
-          <span className="sc-ico"><Radar /></span><span className="hidden sm:inline">Control room</span><span className="sm:hidden">Control</span>
+        <Link href="/control" data-testid="topbar-control" aria-label="Control room" className="sc-lift pointer-events-auto sc-glass flex h-11 shrink-0 items-center gap-2 rounded-2xl pl-1.5 pr-1.5 text-sm font-semibold ring-1 ring-fg/10 hover:bg-fg/10 min-[380px]:pr-3">
+          <span className="sc-ico"><Radar /></span><span className="hidden lg:inline">Control room</span><span className="hidden min-[380px]:inline lg:hidden">Control</span>
         </Link>
       )}
       <div className="pointer-events-auto order-3 w-full md:order-none md:mx-auto md:max-w-xl md:flex-1"><SearchBox feed={feed} onPick={onPick} /></div>
-      <div className="pointer-events-auto ml-auto flex items-center gap-2 md:ml-0">
+      <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2 md:ml-0">
         {signedIn && <MessagesButton enabled glass />}
+        {account}
       </div>
     </header>
   );
@@ -405,9 +479,38 @@ export function DetailPanel({ v, delayMin, shown, follow, onFollow, onRoute, onC
 function RoundBtn({ n, label, onClick }: { n: string; label: string; onClick: () => void }) {
   return <button onClick={onClick} title={label} aria-label={label} className="sc-glass grid h-10 w-10 place-items-center rounded-full ring-1 ring-fg/10 hover:bg-fg/10"><I n={n} /></button>;
 }
-export function MapControls({ shifted, onZoom, onHome, onLocate, onFullscreen }: { shifted: boolean; onZoom: (d: number) => void; onHome: () => void; onLocate: () => void; onFullscreen: () => void }) {
+/**
+ * Compass: the arrow points to north and turns with the map. Click resets north and flat; drag it sideways to rotate.
+ * Right-drag or Ctrl+drag on the map rotates and tilts too (two-finger twist on touch).
+ */
+export function Compass({ bearing, pitch, onNorth, onRotate, className = "" }: { bearing: number; pitch: number; onNorth: () => void; onRotate?: (deg: number) => void; className?: string }) {
+  const drag = useRef<{ x: number; moved: boolean } | null>(null);
+  const turned = Math.abs(bearing) > 0.5 || pitch > 0.5;
+  return (
+    <button type="button" data-testid="map-compass" data-bearing={Math.round(bearing)}
+      onPointerDown={(e) => { if (!onRotate) return; drag.current = { x: e.clientX, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
+      onPointerMove={(e) => { const d = drag.current; if (!d || !onRotate) return; const dx = e.clientX - d.x; if (Math.abs(dx) < 2) return; d.moved = true; d.x = e.clientX; onRotate(dx * 1.2); }}
+      onPointerUp={() => { setTimeout(() => { drag.current = null; }, 0); }}
+      onClick={() => { if (drag.current?.moved) return; onNorth(); }}
+      onKeyDown={(e) => { if (!onRotate) return; if (e.key === "ArrowLeft") { e.preventDefault(); onRotate(-15); } else if (e.key === "ArrowRight") { e.preventDefault(); onRotate(15); } }}
+      title={turned ? `Bearing ${Math.round(((bearing % 360) + 360) % 360)}°. Click to face north. Drag (or right-drag the map) to rotate.` : "North is up. Drag here, or right-drag / Ctrl+drag the map, to rotate and tilt."}
+      aria-label={`Compass, bearing ${Math.round(((bearing % 360) + 360) % 360)} degrees. Reset to north`}
+      className={`sc-glass grid h-10 w-10 touch-none place-items-center rounded-full ring-1 ring-fg/10 hover:bg-fg/10 ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-6 w-6 transition-transform duration-100 motion-reduce:transition-none" style={{ transform: `rotateX(${Math.min(pitch, 60) * 0.6}deg) rotate(${-bearing}deg)` }} aria-hidden>
+        <path d="M12 2.5 16 12H8z" fill="currentColor" className="text-snow/80" />
+        <path d="M12 21.5 8 12h8z" fill="currentColor" className="text-snow/30" />
+      </svg>
+    </button>
+  );
+}
+
+export function MapControls({ shifted, onZoom, onHome, onLocate, onFullscreen, bearing = 0, pitch = 0, onNorth, onRotate }: {
+  shifted: boolean; onZoom: (d: number) => void; onHome: () => void; onLocate: () => void; onFullscreen: () => void;
+  bearing?: number; pitch?: number; onNorth?: () => void; onRotate?: (deg: number) => void;
+}) {
   return (
     <div data-sc-avoid="map-controls" className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 flex-col gap-2 transition-[right] md:flex ${shifted ? "md:right-[356px]" : ""}`}>
+      {onNorth && <Compass bearing={bearing} pitch={pitch} onNorth={onNorth} onRotate={onRotate} />}
       <div className="sc-glass flex flex-col overflow-hidden rounded-full ring-1 ring-fg/10">
         <button onClick={() => onZoom(1)} aria-label="Zoom in" title="Zoom in" className="grid h-10 w-10 place-items-center hover:bg-fg/10"><I n="plus" /></button>
         <span className="mx-2 h-px bg-fg/10" />
@@ -527,10 +630,10 @@ export function Footer({ offline }: { offline: boolean }) {
   }, []);
   const h = offline ? "down" : health;
   return (
-    <footer className="absolute inset-x-0 bottom-0 z-20 flex h-[26px] items-center gap-3 overflow-x-auto whitespace-nowrap bg-deep/80 px-3 text-[11px] text-snow/50 backdrop-blur">
-      <span>© {new Date().getFullYear()} Safe Corridor</span>
+    <footer className="absolute inset-x-0 bottom-0 z-20 flex h-[26px] items-center gap-2.5 overflow-x-auto whitespace-nowrap bg-deep/80 px-3 text-[11px] text-snow/50 backdrop-blur [scrollbar-width:none] sm:gap-3">
+      <span><span className="hidden sm:inline">© {new Date().getFullYear()} </span>Safe Corridor</span>
       <Link href="/about" className="hover:text-snow">About</Link>
-      <Link href="/about#privacy" className="hover:text-snow">Privacy &amp; NDPA</Link>
+      <Link href="/about#privacy" className="hover:text-snow">Privacy<span className="hidden sm:inline"> &amp; NDPA</span></Link>
       <Link href="/docs" className="hover:text-snow">Docs</Link>
       <Link href="/login" className="hidden hover:text-snow sm:inline">Staff login</Link>
       <span className="ml-auto inline-flex items-center gap-1.5" title="Service status">

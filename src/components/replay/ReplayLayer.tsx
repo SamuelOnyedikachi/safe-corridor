@@ -89,7 +89,7 @@ export default function ReplayLayer({ map, hide, dark }: { map: MlMap | null; hi
           if (z && z.ring.length) {
             fitted = true;
             const xs = z.ring.map((p) => p[0]), ys = z.ring.map((p) => p[1]);
-            m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] as LngLatBoundsLike, { padding: { top: 90, bottom: 170, left: 60, right: 60 }, maxZoom: 13, duration: 600 });
+            m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] as LngLatBoundsLike, { padding: { top: 90, bottom: 170, left: 60, right: 60 }, maxZoom: 13, duration: 600, bearing: m.getBearing(), pitch: m.getPitch() });
           }
         }
       }

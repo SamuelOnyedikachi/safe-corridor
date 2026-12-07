@@ -14,6 +14,7 @@ import { encrypt, hmac } from "@/lib/crypto";
 import { pointAlong, nearestOnPath, bearing, type LngLat } from "@/lib/geo";
 import { TOWNS } from "@/lib/towns";
 import { tripCode } from "@/lib/codes";
+import { nokNameFor } from "./nok-names";
 
 const FARE_NAMES = ["Chiamaka Obi", "Sadiq Abubakar", "Tolu Adebayo", "Ebere Nwachukwu", "Danladi Yakubu", "Ronke Balogun", "Ikenna Ezeh", "Hauwa Bello", "Femi Oladipo", "Ngozi Uche", "Aliyu Sule"];
 
@@ -33,7 +34,7 @@ export async function seedDemoAi(c: Ctx) {
   if ((have[0]?.n ?? 0) > 0) {
     const histPax = await db.select({ id: schema.passengers.id, seatNo: schema.passengers.seatNo }).from(schema.passengers)
       .innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).where(and(like(schema.trips.seedKey, "hist-%"), inArray(schema.trips.tenantId, [c.tid["sc-demo-lines"]!, c.tid["sc-demo-shuttle"]!])));
-    for (const p of histPax) await db.update(schema.passengers).set({ nameEnc: encrypt(FARE_NAMES[((p.seatNo ?? 1) - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt("Next of kin on file") }).where(eq(schema.passengers.id, p.id));
+    for (const p of histPax) await db.update(schema.passengers).set({ nameEnc: encrypt(FARE_NAMES[((p.seatNo ?? 1) - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt(nokNameFor(FARE_NAMES[((p.seatNo ?? 1) - 1) % FARE_NAMES.length]!)) }).where(eq(schema.passengers.id, p.id));
   }
   if ((have[0]?.n ?? 0) === 0) {
     const r = rng(42);
@@ -52,7 +53,7 @@ export async function seedDemoAi(c: Ctx) {
       }
       await db.insert(schema.positions).values(pts);
       for (let s = 1; s <= cashPax; s++) {
-        await db.insert(schema.passengers).values({ tripId: t.id, seatNo: s, nameEnc: encrypt(FARE_NAMES[(s - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt("Next of kin on file"), nokPhoneEnc: encrypt("2348030009999"),
+        await db.insert(schema.passengers).values({ tripId: t.id, seatNo: s, nameEnc: encrypt(FARE_NAMES[(s - 1) % FARE_NAMES.length]!), nokNameEnc: encrypt(nokNameFor(FARE_NAMES[(s - 1) % FARE_NAMES.length]!)), nokPhoneEnc: encrypt("2348030009999"),
           farePaidKobo: 4_500_000, paymentMethod: "cash", boardingStatus: "boarded", source: "staff" });
       }
       return t;
@@ -94,7 +95,7 @@ export async function seedDemoAi(c: Ctx) {
   if (seat7) await db.update(schema.passengers).set({ nameEnc: encrypt("Ifeanyi Ugwu.") }).where(eq(schema.passengers.id, seat7.id));
   if (!seat7) {
     const phone = "2348030009202"; // same person as seat 2 (Ifeanyi Ugwu), typed slightly differently
-    await db.insert(schema.passengers).values({ tripId: c.trip2.id, seatNo: 7, nameEnc: encrypt("Ifeanyi Ugwu."), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"), nokNameEnc: encrypt("Next of kin of 2"), nokPhoneEnc: encrypt("2348030009902"), nokRelationship: "sibling", ageBand: "adult", farePaidKobo: 4_500_000, paymentMethod: "cash" });
+    await db.insert(schema.passengers).values({ tripId: c.trip2.id, seatNo: 7, nameEnc: encrypt("Ifeanyi Ugwu."), phoneEnc: encrypt(phone), phoneHash: hmac(phone, "phone"), nokNameEnc: encrypt("Chinwe Ugwu"), nokPhoneEnc: encrypt("2348030009902"), nokRelationship: "sibling", ageBand: "adult", farePaidKobo: 4_500_000, paymentMethod: "cash" });
   }
 
   // One driver report waiting for the control room (triaged by keyword rules if AI is off when seeding).

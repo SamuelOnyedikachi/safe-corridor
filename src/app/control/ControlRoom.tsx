@@ -11,7 +11,7 @@ import { ackIncident } from "@/app/incidents/actions";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
 import { MessageCompose } from "@/components/ops/MessageCompose";
 import { useLive } from "@/lib/client/useLive";
-import { Dock, SearchBox, useWidgetState, WIDGETS, Widgets, type Filters, type SearchPick } from "@/components/live/Panels";
+import { Dock, MapSearchLane, useWidgetState, WIDGETS, Widgets, type Filters, type SearchPick } from "@/components/live/Panels";
 import type { Feed, FeedVehicle } from "@/lib/liveMap";
 import { MapChrome } from "@/components/map/MapChrome";
 import { useMapPrefs, setMapStyle, setMarkers } from "@/lib/client/mapStyle";
@@ -122,6 +122,8 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   useEffect(() => { if (replaying) { setSel(null); setCard(null); } }, [replaying]);
   // Sidebar collapse (chevron), remembered in this browser; the map is resized after the width change.
   const [collapsed, setCollapsed] = useState(false);
+  // Narrow map: the search takes the whole top row and the widgets and draw toolbar start below it.
+  const [searchStacked, setSearchStacked] = useState(false);
   useEffect(() => { try { setCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1"); } catch { /* storage off */ } }, []);
   const toggleSidebar = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem(SIDEBAR_KEY, n ? "1" : "0"); } catch { /* storage off */ } return n; });
   useEffect(() => {
@@ -283,16 +285,14 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         }} onVehicleClick={(id) => { setSel(id); setTab("trips"); }} fitTo={fit} onReady={setMap} />
         {replaying && map && <ReplayLayer map={map} hide={HIDE_LIVE} dark={prefs.style !== "light"} />}
         {replaying && <div className="pointer-events-none absolute inset-0 z-[5] ring-2 ring-inset ring-amber/30" aria-hidden />}
-        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart bottom={replaying ? 150 : 104}
+        <MapToolkit map={map} storageKey="sc-tk-control" initialOpen={false} smart top={searchStacked ? 68 : 12} bottom={replaying ? 150 : 104}
           onItem={(it) => {
             const id = hostVehicleId(it);
             if (!id) { setSel(null); return; }
             if (snap.trips.some((t) => t.id === id)) { setSel(id); setTab("trips"); return true; }
           }} />
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center p-3">
-          <div className="pointer-events-auto w-full max-w-xl"><SearchBox feed={feed} onPick={onSearchPick} /></div>
-        </div>
-        {!replaying && <Widgets feed={feed} state={widgets} topClass="top-3" extras={{
+        <MapSearchLane feed={feed} onPick={onSearchPick} onStack={setSearchStacked} />
+        {!replaying && <Widgets feed={feed} state={widgets} topClass={searchStacked ? "top-[68px]" : "top-3"} extras={{
           alerts: openCount, stale: staleTrips.length, advisories: advisories.length,
           onAlerts: () => toggleCard("alerts"), onStale: () => toggleCard("stale"), onAdvisories: () => toggleCard("advisories"),
         }} onRoute={(ids) => { const pts = ids.flatMap((id) => feed.routes[id]?.path ?? []); if (pts.length) setFit(pts); }} onPlace={(at) => setFit([at])} onVehicle={(id) => { const t = snap.trips.find((x) => x.id === id); if (t) { pick(t); setTab("trips"); } }} />}

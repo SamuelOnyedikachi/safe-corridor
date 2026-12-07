@@ -6,7 +6,8 @@ import { ThemeToggle } from "@/components/app/AppClient";
 import { allow } from "@/lib/rateLimit";
 import { clientIp } from "@/lib/auth";
 import { familyLiveView } from "@/lib/familyLinks";
-import { FamilyMap } from "@/components/share/FamilyMap";
+import { FamilyLive } from "@/components/share/FamilyLive";
+import { familyFrame } from "@/lib/familyStream";
 import { mapClientConfig } from "@/lib/map/config";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,8 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <div className="card mt-8 p-6 text-center"><span className="mx-auto mb-3 flex w-fit"><NavIcon name="Clock" size="lg" /></span><h1 className="text-xl font-semibold">This link has expired</h1><p className="mt-2 text-snow/70">Ask the traveller for a new link.</p></div>
         ) : (
           <div className="card mt-6 overflow-hidden !p-0" data-testid="share-view">
-            {live && <FamilyMap token={token} config={mapClientConfig({ staff: false })} initial={{ lon: live.lon, lat: live.lat, heading: live.heading, speedKph: live.speedKph, first: s.first, status: s.status, path: live.path, private: live.private, plate: live.plate, updatedAt: s.updatedAt }} />}
+            {live ? <FamilyLive token={token} config={mapClientConfig({ staff: false })} initial={familyFrame(s as unknown as Record<string, unknown>)} path={(live.path ?? []) as [number, number][]} /> : (
+              <>
             <div className="relative overflow-hidden bg-gradient-to-br from-[#0F1E35] to-[#0B1426] p-6 text-[#F4F6F8]">
               <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-mint/15 blur-3xl" aria-hidden />
               <div className="flex items-center gap-2"><p className="text-xs font-semibold uppercase tracking-[.1em] text-white/55">{s.first}’s journey</p><span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${s.emergency ? "bg-alert/25 text-[#FF8A8E]" : s.status === "arrived" ? "bg-mint/20 text-mint" : "bg-white/10 text-white/80"}`}><span className={`h-1.5 w-1.5 rounded-full ${s.emergency ? "bg-alert pulse" : s.status === "arrived" ? "bg-mint" : "bg-mint pulse"}`} />{s.emergency ? "Emergency" : s.status === "arrived" ? "Arrived" : "Live"}</span></div>
@@ -40,6 +42,8 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
               <div className="p-4"><p className="text-[11px] font-semibold uppercase tracking-[.08em] text-snow/45">Expected</p><p className="mt-1 font-semibold tabular">{t(s.etaFrom)}–{t(s.etaTo)} WAT</p></div>
               <div className="p-4"><p className="text-[11px] font-semibold uppercase tracking-[.08em] text-snow/45">Last update</p><p className="mt-1 font-semibold tabular">{s.updatedAt ? `${t(s.updatedAt)} WAT` : "—"}</p></div>
             </div>
+              </>
+            )}
             {live && live.notes && live.notes.length > 0 && (
               <div className="border-t border-fg/[0.06] p-4" data-testid="trip-notes">
                 <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-snow/45">Trip updates</p>

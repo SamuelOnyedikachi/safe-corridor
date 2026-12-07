@@ -37,7 +37,7 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [], ba
   return (
     <div className="sc-app sc-app-bg mx-auto flex min-h-[100dvh] max-w-md flex-col text-snow md:max-w-2xl" data-app={slug}>
       <header className="sc-glass sc-tabbar sticky top-0 z-20 border-b border-fg/[0.06] !shadow-none" style={{ paddingTop: "env(safe-area-inset-top)" }} data-testid="app-header">
-        <div className="flex h-14 items-center gap-3 px-4">
+        <div className="flex h-14 items-center gap-2 px-3 min-[380px]:gap-3 min-[380px]:px-4">
           {back ? (
             <Link href={back.href} aria-label={back.label} className="-ml-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl text-snow/70 hover:bg-fg/8 hover:text-snow" data-testid="app-back">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
@@ -62,16 +62,16 @@ export function AppShell({ slug, tab, title, children, badge, extraTabs = [], ba
         {children}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md md:max-w-2xl" aria-label="App">
-        <div className="sc-glass sc-tabbar grid border-t border-fg/[0.08] !shadow-[0_-8px_24px_-16px_rgba(0,0,0,.5)]" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div className="sc-glass sc-tabbar grid border-t border-fg/[0.08] !shadow-[0_-8px_24px_-16px_rgba(0,0,0,.5)]" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`, paddingBottom: "env(safe-area-inset-bottom)" }}>
           {tabs.map(([k, label]) => {
             const on = k === tab;
             const n = badge?.[k] ?? 0;
             return (
-              <Link key={k} href={`/app/${slug}?tab=${k}`} className={`sc-tab relative flex min-h-[3.75rem] flex-col items-center justify-center gap-1 pb-2 pt-1.5 text-[11px] font-medium transition ${on ? "text-snow" : "text-snow/55 hover:text-snow/80"}`} aria-current={on ? "page" : undefined} data-testid={`app-tab-${k}`}>
+              <Link key={k} href={`/app/${slug}?tab=${k}`} className={`sc-tab relative flex min-h-[3.75rem] min-w-0 flex-col items-center justify-center gap-1 pb-2 pt-1.5 text-[11px] font-medium transition ${on ? "text-snow" : "text-snow/55 hover:text-snow/80"}`} aria-current={on ? "page" : undefined} data-testid={`app-tab-${k}`}>
                 <span className="sc-tab-ico relative"><TabGlyph name={TAB_ICON[k] ?? "UserRound"} />
                   {n > 0 && <span className="sc-badge absolute -top-1 right-2 min-w-[18px] rounded-full bg-alert px-1 text-center text-[10px] font-semibold leading-[18px] text-white ring-2 ring-[var(--color-night)]">{n > 9 ? "9+" : n}</span>}
                 </span>
-                {label}
+                <span className="block max-w-full px-0.5 text-center text-[10px] leading-[1.15] [overflow-wrap:anywhere] min-[380px]:text-[11px]">{label}</span>
               </Link>
             );
           })}

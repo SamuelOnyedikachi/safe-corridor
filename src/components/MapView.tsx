@@ -131,13 +131,14 @@ export default function MapView({
     const m = new maplibregl.Map({
       container: el.current, style: styleUrl, attributionControl: false,
       ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { center, zoom }),
-      dragRotate: false, pitchWithRotate: false, maxBounds: [[-1, 1.5], [18, 16]],
+      // Rotate with right-drag or Ctrl+drag (two-finger twist on touch); tilt comes with it. Vehicle arrows use map-aligned rotation.
+      dragRotate: true, pitchWithRotate: true, touchPitch: true, maxPitch: 60, maxBounds: [[-1, 1.5], [18, 16]],
     });
     map.current = m;
     if (!saved && first?.length) focusOn(m, first, { animate: false });
     const detachView = persistView ? persistMapView(m) : () => {};
     const detachHover = attachHoverSink(m, setHoverTip);
-    if (showNav) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    if (showNav) m.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "bottom-right");
     m.addControl(new CisAttributionControl(), "bottom-right");
     const fallback = () => {
       if (fellBack) return; fellBack = true;

@@ -157,6 +157,33 @@ export async function revealPassengerField(v: Viewer, tripId: string, passengerI
 }
 
 
+export type RevealedRow = Record<ManifestPiiField, string>;
+
+/**
+ * Reveals every personal field of up to 50 passengers on one trip (the manifest's per-row eye and "Show all").
+ * Same access check as a single field; each passenger revealed is written to the audit log with the fields shown.
+ */
+export async function revealPassengerRows(v: Viewer, tripId: string, passengerIds: string[], ip?: string | null): Promise<{ ok: true; rows: Record<string, RevealedRow> } | { error: string }> {
+  const ids = [...new Set(passengerIds.filter((x) => typeof x === "string" && /^[\w-]{1,64}$/.test(x)))].slice(0, 50);
+  if (!ids.length) return { error: "No passengers." };
+  const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
+  if (!t) return { error: "Trip not found." };
+  const acc = await manifestContext(v, t);
+  if (!acc.ok) {
+    for (const id of ids) await audit(v.user.id, "manifest_reveal_denied", "passenger", id, "row", ip ?? null);
+    return { error: "You cannot open this manifest." };
+  }
+  const pax = await db.select().from(schema.passengers).where(and(eq(schema.passengers.tripId, tripId), inArray(schema.passengers.id, ids)));
+  const rows: Record<string, RevealedRow> = {};
+  for (const p of pax) {
+    const r: RevealedRow = { name: decrypt(p.nameEnc) || "—", phone: decrypt(p.phoneEnc) || "—", nin: (p.ninEnc ? decrypt(p.ninEnc) : "") || "—", nokName: decrypt(p.nokNameEnc) || "—", nokPhone: decrypt(p.nokPhoneEnc) || "—" };
+    rows[p.id] = r;
+    const fields = (Object.keys(r) as ManifestPiiField[]).filter((f) => r[f] !== "—");
+    await audit(v.user.id, "manifest_reveal", "passenger", p.id, `${fields.join(",")} trip=${tripId} row`, ip ?? null);
+  }
+  return { ok: true, rows };
+}
+
 /** Departed-trip manifests this agency may open, or may request. */
 export async function agencyManifestList(v: Viewer, limit = 40) {
   const frsc = await isFrscViewer(v);

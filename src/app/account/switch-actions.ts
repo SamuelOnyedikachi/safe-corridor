@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { getViewer, clientIp } from "@/lib/auth";
+import { getViewer, clientIp, destroySession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { signOutAllOnThisDevice, signOutUserOnThisDevice, switchToAccount } from "@/lib/deviceSession";
 import { homeFor } from "@/lib/permissions";
@@ -22,6 +22,8 @@ export async function signOutAccount(fd: FormData) {
   if (!v) redirect("/login");
   const userId = String(fd.get("userId") ?? v.user.id);
   const r = await signOutUserOnThisDevice(userId);
+  // No device-session row (older sign-in): end this browser's session directly so "Sign out" always works.
+  if (!r.home && userId === v.user.id) await destroySession();
   await audit(v.user.id, "logout", "user", userId, userId === v.user.id ? "this account" : "switched account", await clientIp());
   if (r.home) redirect(r.home);
   redirect("/login");

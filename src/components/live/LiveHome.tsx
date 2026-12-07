@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MlMap, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import type { MapClientConfig } from "@/lib/map/config";
@@ -31,7 +31,7 @@ if (typeof window !== "undefined") maplibregl.setWorkerUrl("/maplibre/maplibre-g
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 interface Anim { base: number; rate: number; ageSec: number; t0: number; from: number; shown: number; routeId: string }
 
-export default function LiveHome({ config, initial, signedIn, drawTools = false }: { config: MapClientConfig; initial: Feed; signedIn: boolean; drawTools?: boolean }) {
+export default function LiveHome({ config, initial, signedIn, drawTools = false, account }: { config: MapClientConfig; initial: Feed; signedIn: boolean; drawTools?: boolean; account?: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const [feed, setFeed] = useState<Feed>(initial);
@@ -192,7 +192,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     let fellBack = false, styled = false; // styled: a style has loaded, so later tile errors are not a reason to switch maps
     // The tab's shared map view (same place and zoom as the control room or the last map page); Nigeria on a first visit.
     const saved = readMapView();
-    const m = new maplibregl.Map({ container: el.current, style: url, ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { bounds: NIGERIA_BOUNDS, fitBoundsOptions: { padding: 30 } }), attributionControl: false, dragRotate: false, pitchWithRotate: false, maxBounds: [[-2, 1], [19, 17]] });
+    const m = new maplibregl.Map({ container: el.current, style: url, ...(saved ? { center: saved.center, zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch } : { bounds: NIGERIA_BOUNDS, fitBoundsOptions: { padding: 30 } }), attributionControl: false, dragRotate: true, pitchWithRotate: true, touchPitch: true, maxPitch: 60, maxBounds: [[-2, 1], [19, 17]] });
     map.current = m;
     m.addControl(new CisAttributionControl(), "bottom-right");
     const detachView = persistMapView(m);
@@ -302,7 +302,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
   const fit = useCallback((pts: LngLat[], maxZoom = 10) => {
     const m = map.current; const b = bounds(pts); if (!m || !b) return;
     const wide = window.innerWidth >= 768;
-    m.fitBounds(b, { padding: { top: 90, bottom: 110, left: wide ? 340 : 30, right: wide ? 400 : 30 }, maxZoom, duration: 900 });
+    m.fitBounds(b, { padding: { top: 90, bottom: 110, left: wide ? 340 : 30, right: wide ? 400 : 30 }, maxZoom, duration: 900, bearing: m.getBearing(), pitch: m.getPitch() });
   }, []);
 
   const onPick = useCallback(async (p: SearchPick) => {
@@ -332,7 +332,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false 
     <div className="sc-live fixed inset-0 overflow-hidden bg-deep text-snow">
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       <MapHoverCard tip={hoverTip} />
-      <TopBar feed={feed} signedIn={signedIn} onPick={onPick} />
+      <TopBar feed={feed} signedIn={signedIn} onPick={onPick} account={account} />
       {replaying && mapObj && <ReplayLayer map={mapObj} hide={HIDE_LIVE} dark={style !== "light"} />}
       {replaying && <div className="pointer-events-none absolute inset-0 z-[5] ring-2 ring-inset ring-amber/30" aria-hidden />}
       {drawTools && mapObj && <MapToolkit map={mapObj} storageKey="sc-tk-live" initialOpen={false} top={toolTop} bottom={replaying ? 150 : 104} smart={signedIn} focus={toolFocus}

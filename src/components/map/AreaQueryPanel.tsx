@@ -213,7 +213,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
   const fitArea = () => {
     if (!norm) return;
     const [x0, y0, x1, y1] = norm.bbox;
-    map.fitBounds([[x0, y0], [x1, y1]] as LngLatBoundsLike, { padding: 60, duration: 700 });
+    map.fitBounds([[x0, y0], [x1, y1]] as LngLatBoundsLike, { padding: 60, duration: 700, bearing: map.getBearing(), pitch: map.getPitch() });
   };
   // An overlay picked by click or from the list: show the whole shape once it has loaded.
   const fitted = useRef<string | null>(null);

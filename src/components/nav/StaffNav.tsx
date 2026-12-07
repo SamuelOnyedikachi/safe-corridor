@@ -70,7 +70,7 @@ export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: stri
 
       <nav ref={desk} className="hidden min-w-0 items-center gap-1 text-sm lg:flex" aria-label="Main">
         {groups.map((g) => g.items.length === 1 ? (
-          <PageLink key={g.id} n={g.items[0]!} on={isOn(g.items[0]!.href)} />
+          <PageLink key={g.id} n={g.items[0]!} on={isOn(g.items[0]!.href)} compact />
         ) : (
           <div key={g.id} className="relative flex items-center">
             <Link
@@ -82,7 +82,7 @@ export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: stri
               data-nav={g.href}
               data-nav-group={g.id}
             >
-              <NavIcon name={g.icon} active={groupOn(g)} size="sm" /><span>{g.label}</span>
+              <NavIcon name={g.icon} active={groupOn(g)} size="sm" /><span className="hidden xl:inline">{g.label}</span>
             </Link>
             <button
               type="button"
@@ -108,7 +108,7 @@ export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: stri
                 data-nav-menu={g.id}
                 role="menu"
                 aria-label={g.label}
-                className="sc-pop absolute left-0 top-full z-50 mt-2 w-64 rounded-2xl border border-line bg-[var(--sc-surface-solid)] p-1.5 text-snow shadow-2xl"
+                className="sc-pop absolute left-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-line bg-[var(--sc-surface-solid)] p-1.5 text-snow shadow-2xl"
                 onKeyDown={(e) => onMenuKey(g, e)}
               >
                 {g.items.map((n) => (
@@ -156,10 +156,11 @@ export function StaffNav({ groups, active }: { groups: NavGroup[]; active?: stri
   );
 }
 
-function PageLink({ n, on, className = "", onClick }: { n: NavItem; on: boolean; className?: string; onClick?: () => void }) {
+/** `compact`: the desktop bar between lg and xl shows the icon only (the name is in the tooltip) so nothing is cut off. */
+function PageLink({ n, on, className = "", onClick, compact = false }: { n: NavItem; on: boolean; className?: string; onClick?: () => void; compact?: boolean }) {
   return (
     <Link href={n.href} title={n.label} aria-label={n.label} aria-current={on ? "page" : undefined} className={`${linkCls(on)} ${className}`} data-nav={n.href} onClick={onClick}>
-      <NavIcon name={n.icon} active={on} size="sm" /><span>{n.label}</span>
+      <NavIcon name={n.icon} active={on} size="sm" /><span className={compact ? "hidden xl:inline" : ""}>{n.label}</span>
     </Link>
   );
 }

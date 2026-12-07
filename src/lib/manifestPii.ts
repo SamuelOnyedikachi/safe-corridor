@@ -6,13 +6,13 @@ export const isPiiField = (s: string): s is ManifestPiiField => (MANIFEST_PII_FI
 
 function stars(n: number) { return "*".repeat(Math.max(4, n)); }
 
-/** First few letters, then asterisks. Never the full name. */
+/** The first written name, then asterisks for the rest ("Chinedu ***"). A one-word name keeps only its first letters. Never the full name. */
 export function starName(name: string): string {
   const t = name.trim();
   if (!t) return "****";
-  const first = t.split(/\s+/)[0] ?? t;
-  const keep = Math.min(3, first.length);
-  return first.slice(0, keep) + stars(Math.max(4, t.length - keep));
+  const parts = t.split(/\s+/);
+  if (parts.length > 1) return `${parts[0]} ***`;
+  return `${t.slice(0, Math.min(3, Math.max(1, t.length - 2)))}***`;
 }
 
 export function starPhone(phone: string): string {

@@ -302,6 +302,8 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
     };
     const down = (e: MapMouseEvent) => {
       const s = S.current;
+      const oe = e.originalEvent as MouseEvent | undefined;
+      if (oe && (oe.button !== 0 || oe.ctrlKey || oe.metaKey)) return; // right-drag / Ctrl+drag rotates the map
       if (s.tool === "freehand") { e.preventDefault(); m.dragPan.disable(); free = [pt(e)]; setDraft([...free]); return; }
       if (s.tool === "circle") { e.preventDefault(); m.dragPan.disable(); circ = pt(e); setDraft([circ]); return; }
       if (s.tool !== "select" || !s.selId) return;
@@ -367,7 +369,7 @@ export default function MapToolkit({ map, storageKey, tools, children, initialOp
   const fit = useCallback((pts: LngLat[]) => {
     if (!map || !pts.length) return;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] as LngLatBoundsLike, { padding: 60, maxZoom: 13, duration: 600 });
+    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] as LngLatBoundsLike, { padding: 60, maxZoom: 13, duration: 600, bearing: map.getBearing(), pitch: map.getPitch() });
   }, [map]);
 
   useEffect(() => {

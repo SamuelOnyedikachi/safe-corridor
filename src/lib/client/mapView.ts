@@ -50,13 +50,13 @@ export function focusOn(m: MlMap, pts: [number, number][], opts: { pointZoom?: n
   else {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const b: LngLatBoundsLike = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
-    const cam = m.cameraForBounds(b, { padding, maxZoom });
+    const cam = m.cameraForBounds(b, { padding, maxZoom, bearing: m.getBearing() });
     if (cam?.center && cam.zoom != null) { const c = cam.center as { lng: number; lat: number } | [number, number]; target = { center: Array.isArray(c) ? c : [c.lng, c.lat], zoom: cam.zoom }; }
   }
   if (!target) return false;
   const bb = m.getBounds();
   if (!needsMove({ west: bb.getWest(), south: bb.getSouth(), east: bb.getEast(), north: bb.getNorth(), zoom: m.getZoom() }, pts, target.zoom)) return false;
-  if (animate) m.flyTo({ center: target.center, zoom: target.zoom, bearing: 0, pitch: m.getPitch(), duration: 1400, essential: true });
+  if (animate) m.flyTo({ center: target.center, zoom: target.zoom, bearing: m.getBearing(), pitch: m.getPitch(), duration: 1400, essential: true });
   else m.jumpTo({ center: target.center, zoom: target.zoom });
   return true;
 }

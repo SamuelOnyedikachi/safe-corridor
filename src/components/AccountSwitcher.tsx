@@ -56,11 +56,13 @@ function ActionIcon({ label, className, children, onTip, ...rest }: {
   return <button type="submit" aria-label={label} className={cls} data-testid={rest["data-testid"]} {...ev}>{children}</button>;
 }
 
+type MenuVariant = "staff" | "app" | "map";
+
 export function AccountSwitcher({
   accounts, variant = "staff", addNext, atCap, maxAccounts,
 }: {
   accounts: SwitcherRow[];
-  variant?: "staff" | "app" | "panel";
+  variant?: MenuVariant | "panel";
   addNext: string;
   atCap: boolean;
   maxAccounts: number;
@@ -71,8 +73,18 @@ export function AccountSwitcher({
   return <Menu accounts={accounts} active={active} addNext={addNext} atCap={atCap} maxAccounts={maxAccounts} variant={variant} />;
 }
 
+/**
+ * Where the name and role line sit beside the photo. Below that width only the photo shows; hovering (or focusing) it shows
+ * the name and role · organisation, and a click opens the full card. The app header is always narrow, so it is photo only.
+ */
+const NAME_AT: Record<MenuVariant, { name: string; tip: string }> = {
+  staff: { name: "hidden lg:block", tip: "lg:hidden" },
+  map: { name: "hidden xl:block", tip: "xl:hidden" },
+  app: { name: "hidden", tip: "" },
+};
+
 function Menu({ accounts, active, addNext, atCap, maxAccounts, variant }: {
-  accounts: SwitcherRow[]; active: SwitcherRow; addNext: string; atCap: boolean; maxAccounts: number; variant: "staff" | "app";
+  accounts: SwitcherRow[]; active: SwitcherRow; addNext: string; atCap: boolean; maxAccounts: number; variant: MenuVariant;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -85,31 +97,37 @@ function Menu({ accounts, active, addNext, atCap, maxAccounts, variant }: {
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
   }, [open]);
+  const at = NAME_AT[variant];
+  const shell = variant === "map" ? "sc-glass h-11 rounded-2xl pl-1.5 ring-1 ring-fg/10 hover:bg-fg/10" : "rounded-xl py-1 pl-1 hover:bg-fg/5";
   return (
-    <div className="relative" ref={root} data-testid="account-menu">
+    <div className="group/acct relative shrink-0" ref={root} data-testid="account-menu">
       <button
         type="button"
-        className={`flex items-center gap-2 rounded-xl py-1 pl-1 transition-colors hover:bg-fg/5 ${variant === "staff" ? "pr-1 sm:pr-2.5" : "pr-1"}`}
+        className={`flex items-center gap-2 transition-colors ${shell} ${variant === "app" ? "pr-1" : variant === "map" ? "pr-1.5 xl:pr-3" : "pr-1 lg:pr-2.5"}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? labelId : undefined}
-        title={`${active.displayName} · Switch account`}
+        aria-label={`${active.displayName}, ${active.portfolio}. Account menu`}
         data-testid="account-menu-summary"
         onClick={() => setOpen((v) => !v)}
       >
         <Avatar initials={active.initials} id={active.userId} size="trigger" />
-        {variant === "staff" && (
-          <span className="hidden text-left leading-tight sm:block">
-            <span className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold text-snow">{active.displayName}</span>
-              {active.isSuperAdmin && <SuperBadge />}
-            </span>
-            <span className="block max-w-[220px] truncate text-[11px] text-snow/50">{active.portfolio}</span>
+        <span className={`${at.name} min-w-0 text-left leading-tight`} data-testid="account-menu-name">
+          <span className="flex items-center gap-1.5">
+            <span className="max-w-[180px] truncate text-sm font-semibold text-snow">{active.displayName}</span>
+            {active.isSuperAdmin && <SuperBadge />}
           </span>
-        )}
+          <span className="block max-w-[220px] truncate text-[11px] text-snow/50">{active.portfolio}</span>
+        </span>
       </button>
+      {!open && (
+        <span role="tooltip" className={`pointer-events-none absolute right-0 top-full z-50 mt-1.5 w-max max-w-[240px] rounded-xl border border-line bg-[var(--sc-surface-solid)] px-2.5 py-1.5 text-left opacity-0 shadow-xl transition-opacity group-hover/acct:opacity-100 group-focus-within/acct:opacity-100 ${at.tip}`} data-testid="account-hover">
+          <span className="flex items-center gap-1.5"><span className="truncate text-[13px] font-semibold text-snow">{active.displayName}</span>{active.isSuperAdmin && <SuperBadge />}</span>
+          <span className="block truncate text-[11px] text-snow/55">{active.portfolio}</span>
+        </span>
+      )}
       {open && (
-        <div id={labelId} className="sc-pop absolute right-0 z-50 mt-1.5 w-72 origin-top-right" role="menu" aria-label="Switch account">
+        <div id={labelId} className="sc-pop absolute right-0 z-50 mt-1.5 w-[min(18rem,calc(100vw-16px))] origin-top-right" role="menu" aria-label="Switch account">
           <Card accounts={accounts} active={active} addNext={addNext} atCap={atCap} maxAccounts={maxAccounts} onClose={() => setOpen(false)} />
         </div>
       )}
