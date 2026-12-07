@@ -3,9 +3,8 @@ import { requireViewer } from "@/lib/guard";
 import { canSeeDirectory as canNav } from "@/lib/permissions";
 import { AdminPage, Panel, Badge, Empty, Field } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { searchPassengers, listPendingReports, directoryScope, canSeeDirectory, passengerProfile } from "@/lib/directory";
+import { searchPassengers, listPendingReports, directoryScope, canSeeDirectory, passengerProfile, maskName } from "@/lib/directory";
 import { decrypt } from "@/lib/crypto";
-import { maskName } from "@/lib/directory";
 import { clientIp } from "@/lib/auth";
 import { formatNaira } from "@/lib/money";
 import { reviewTravel } from "./actions";
@@ -15,6 +14,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { BackLink } from "@/components/ui/BackLink";
 import { pagingFor } from "@/lib/paging.server";
 import { pageSlice } from "@/lib/paging";
+import { PassengerProfileModal } from "@/components/directory/PassengerProfileModal";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Passengers" };
@@ -32,6 +32,12 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
   const chips = [sp.status && `Status: ${sp.status}`, sp.method && `Paid by ${sp.method}`, sp.paid === "1" && "With fares", sp.nin === "unverified" && "NIN not verified", sp.operator && "One operator"].filter(Boolean) as string[];
   const pending = scope.kind === "agency" ? [] : await listPendingReports(v);
   const profile = sp.id ? await passengerProfile(v, sp.id, ip) : null;
+  const qs = (extra: Record<string, string | undefined> = {}, drop: string[] = []) => {
+    const q = new URLSearchParams();
+    for (const [k, val] of Object.entries({ ...sp, from: "from" in result ? result.from : sp.from, to: "to" in result ? result.to : sp.to, ...extra })) if (val && !drop.includes(k)) q.set(k, val);
+    const str = q.toString(); return str ? `/passengers?${str}` : "/passengers";
+  };
+  const closeProfileHref = qs({}, ["id"]);
   const hinted = pending.map((r) => r.tripId).filter((x): x is string => !!x);
   const tripCodes = new Map(hinted.length ? (await db.select({ id: schema.trips.id, code: schema.trips.code }).from(schema.trips).where(inArray(schema.trips.id, hinted))).map((t) => [t.id, t.code]) : []);
   return (
@@ -83,7 +89,7 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
                 <td className="tabular">{r.nin ? <>{r.nin} {r.ninVerified ? <Badge tone="ok">verified</Badge> : null}</> : <span className="text-snow/40">not given</span>}</td>
                 <td className="text-xs text-snow/60">L{r.level}{r.checks.length ? ` · ${r.checks.join(", ")}` : ""}</td>
                 <td className="tabular">{formatNaira(r.fareKobo)}</td>
-                <td><Link href={`/passengers?id=${r.id}&q=${encodeURIComponent(sp.q ?? "")}&from=${result.from}&to=${result.to}`} className="text-mint">View</Link></td>
+                <td><Link href={qs({ id: r.id })} className="text-mint">View</Link></td>
               </tr>
             ))}</tbody>
           </table>
@@ -91,17 +97,18 @@ export default async function PassengersPage({ searchParams }: { searchParams: P
         {"total" in result && <Pagination total={result.total} page={paging.page} size={paging.size} className="mt-3" />}
       </Panel>
       {profile && "p" in profile && profile.p && (
-        <Panel title="Passenger profile" hint="Logged">
-          <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            <div><dt className="text-xs text-snow/50">Name</dt><dd>{profile.p.name}</dd></div>
-            <div><dt className="text-xs text-snow/50">Phone</dt><dd>{profile.p.phone ?? "—"}</dd></div>
-            <div><dt className="text-xs text-snow/50">Next of kin</dt><dd>{profile.p.nokName} · {profile.p.nokPhone}</dd></div>
-            <div><dt className="text-xs text-snow/50">NIN</dt><dd className="tabular">{profile.p.ninMasked ?? "Not given (optional)"}{profile.p.ninMasked ? (profile.p.ninVerified ? " · verified" : " · not verified") : ""}</dd></div>
-            <div><dt className="text-xs text-snow/50">Checks done</dt><dd>L{profile.p.level}{profile.p.checks.length ? ` · ${profile.p.checks.join(", ")}` : " · none"}{profile.p.photoIdType ? ` · ID: ${profile.p.photoIdType.replace("_", " ")}` : ""}</dd></div>
-            <div><dt className="text-xs text-snow/50">Trip</dt><dd>{profile.trip ? `${profile.trip.code} · ${profile.trip.origin} → ${profile.trip.destination} · ${profile.trip.plate}` : "—"}</dd></div>
-            <div><dt className="text-xs text-snow/50">Fare</dt><dd>{formatNaira(profile.p.fareKobo)} {profile.p.paymentMethod ?? ""} {profile.p.paymentRef ? `· ${profile.p.paymentRef}` : ""}</dd></div>
-          </dl>
-        </Panel>
+        <PassengerProfileModal closeHref={closeProfileHref} profile={{
+          name: profile.p.name,
+          phone: profile.p.phone ?? "—",
+          nokName: profile.p.nokName,
+          nokPhone: profile.p.nokPhone || "—",
+          nokRelationship: profile.p.nokRelationship,
+          nin: profile.p.ninMasked ? `${profile.p.ninMasked}${profile.p.ninVerified ? " · verified" : " · not verified"}` : "Not given (optional)",
+          checks: `L${profile.p.level}${profile.p.checks.length ? ` · ${profile.p.checks.join(", ")}` : " · none"}${profile.p.photoIdType ? ` · ID: ${profile.p.photoIdType.replace("_", " ")}` : ""}`,
+          trip: profile.trip ? `${profile.trip.code} · ${profile.trip.origin} → ${profile.trip.destination} · ${profile.trip.plate}` : "—",
+          tripHref: profile.trip ? `/trips/${profile.trip.id}/manifest` : null,
+          fare: `${formatNaira(profile.p.fareKobo)} ${profile.p.paymentMethod ?? ""}${profile.p.paymentRef ? ` · ${profile.p.paymentRef}` : ""}`.trim(),
+        }} />
       )}
       {profile && "error" in profile && profile.error && <p className="text-sm text-alert">{profile.error}</p>}
     </AdminPage>

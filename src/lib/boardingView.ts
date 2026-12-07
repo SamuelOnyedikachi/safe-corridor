@@ -5,6 +5,7 @@ import { levelInfo, checksDone } from "./verification";
 import { starName, starPhone, starNin } from "./manifestPii";
 import { getVerificationSettings, effectiveMinLevel } from "./settings";
 import type { PaxRow, StepModes } from "@/app/park/trips/[id]/Boarding";
+import { manifestRowView } from "@/lib/manifestRows";
 
 /** Everything the boarding screen needs for one trip (shared by /park/trips/[id] and the boarding-agent app). */
 export async function boardingView(id: string) {
@@ -22,5 +23,5 @@ export async function boardingView(id: string) {
   const minL = effectiveMinLevel(vs.minLevel, row.tenant.settings?.minVerification);
   const modes: StepModes = { nokCall: vs.nokCall, phoneOtp: vs.phoneOtp, nin: vs.nin, ninCapture: vs.ninCapture, photoId: vs.photoId, phonePresent: vs.phonePresent, minLevel: vs.minLevel };
   const required = (Object.entries(modes) as [string, string | number][]).filter(([k, m]) => k !== "minLevel" && m === "required").map(([k]) => k);
-  return { ...row, pax, rows, open, minL, modes, required, taken: pax.map((p) => p.seatNo) };
+  return { ...row, pax, rows, views: pax.map(manifestRowView), open, minL, modes, required, taken: pax.map((p) => p.seatNo) };
 }

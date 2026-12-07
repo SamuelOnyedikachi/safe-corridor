@@ -16,6 +16,9 @@ const client = postgres(process.env.DATABASE_URL ?? "postgres://app:app@localhos
 });
 try {
   await seedBase(drizzle(client, { schema }) as unknown as Parameters<typeof seedBase>[0]);
+  // Empty demo trips (the map simulation) get a realistic manifest; leftover "Next of kin of …" names are rewritten.
+  const { seedDemoManifests } = await import("@/lib/demo/fillManifests");
+  await seedDemoManifests();
   if ((process.env.SEED_DEMO ?? "false") === "true") { const { seedDemo } = await import("./demo"); await seedDemo(); }
   console.log("[seed] done");
 } catch (e) {

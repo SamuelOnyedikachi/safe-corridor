@@ -6,6 +6,7 @@ import { TOWNS } from "@/lib/towns";
 import CORRIDORS from "./routes.json";
 import { getSettings } from "@/lib/settings";
 import { generateScheduledTrips } from "@/lib/schedules";
+import { fillEmptyDemoManifests } from "./fillManifests";
 
 /**
  * One-click demo activity. Everything it creates hangs off tenants with is_demo = true (plus is_demo risk corridors),
@@ -202,6 +203,7 @@ export async function addDemo(now = new Date()) {
   await addDemoSchedules(now);
 
   await advanceDemo(now);
+  await fillEmptyDemoManifests();
   return { added: true, trips: trips.length };
 }
 
@@ -349,5 +351,7 @@ export async function advanceDemo(now = new Date()) {
   await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - Math.max(keepMs, ((await PUBLIC_DELAY()) + 60) * 60_000)))));
   const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - Math.max(3 * 3_600_000, keepMs)))));
   await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
+  // New return legs and scheduled departures that just started boarding arrive with no passengers; fill them now.
+  await fillEmptyDemoManifests();
   return moved;
 }

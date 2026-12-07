@@ -8,6 +8,7 @@ import { route as companyRoute } from "@/lib/map/company";
 import { raiseIncident, acknowledge, appendEvent } from "@/lib/incidents";
 import { seedBase } from "./base";
 import { seedDemoGeofences } from "./geofences";
+import { nokNameFor } from "./nok-names";
 
 import { DEMO_USERS } from "@/lib/demo/users";
 export { DEMO_USERS };
@@ -162,7 +163,7 @@ export async function seedDemo() {
       const ph = phone(seq), nok = phone(seq + 500);
       await db.insert(schema.passengers).values({
         tripId: t.id, seatNo: i + 1, nameEnc: encrypt(name), phoneEnc: hasPhone ? encrypt(ph) : null, phoneHash: hasPhone ? hmac(ph, "phone") : null,
-        nokNameEnc: encrypt(`${FIRST[(seq * 3 + 1) % FIRST.length]} ${LAST[(seq * 5) % LAST.length]}`), nokPhoneEnc: encrypt(nok), nokRelationship: REL[seq % REL.length],
+        nokNameEnc: encrypt(nokNameFor(name)), nokPhoneEnc: encrypt(nok), nokRelationship: REL[seq % REL.length],
         verificationLevel: hasPhone ? (seq % 3 === 0 ? 1 : 2) : 1, ageBand: seq % 11 === 0 && i > 0 ? "child" : "adult", guardianSeat: seq % 11 === 0 && i > 0 ? i : null,
         boardingStatus: o.status === "departed" ? "boarded" : i < o.pax - 2 ? "boarded" : "booked", source: "staff",
       });

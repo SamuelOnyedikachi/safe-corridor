@@ -30,13 +30,18 @@ describe("sc-out17", () => {
     expect(r).toContain("familyLiveView");
     expect(r).toContain("ended");
   });
-  it("the manifest has a Show all toggle, a details eye and three level icons", () => {
+  it("the manifest has Show all / Hide all text, a per-row Show/Hide and three level icons", () => {
     const t = read("src/components/manifest/ManifestTable.tsx");
     expect(t).toContain("Show all");
+    expect(t).toContain("Hide all");
+    expect(t).not.toContain("EyeOff");
     expect(t).toContain("reveal-row");
+    expect(t).toContain("Hide");
+    expect(t).toContain("Show");
     for (const l of ["L1", "L2", "L3"]) expect(t).toContain(l);
     expect(read("src/app/trips/[id]/manifest/page.tsx")).toContain("ClipboardList");
     expect(read("src/app/trips/[id]/manifest/sealed/page.tsx")).toContain("ClipboardList");
+    expect(read("src/app/park/trips/[id]/Boarding.tsx")).toContain("ManifestTable");
   });
   it("the map controls include a compass and the staff header is sticky", () => {
     expect(read("src/components/live/Panels.tsx")).toContain("export function Compass");

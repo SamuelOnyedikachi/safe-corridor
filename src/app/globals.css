@@ -212,3 +212,7 @@ html[data-theme="light"] .maplibregl-ctrl-group { box-shadow: 0 2px 8px rgba(20,
   .sc-sealed-mark { opacity: .3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sc-sealed-noprint { display: none !important; }
 }
+
+/* Passenger profile overlay: a dark, slightly transparent tint plus blur, in both Night and Day. */
+.sc-profile-scrim { background: rgba(7, 16, 31, .52); }
+html[data-theme="light"] .sc-profile-scrim { background: rgba(20, 32, 57, .34); }

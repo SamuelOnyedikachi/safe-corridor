@@ -67,7 +67,7 @@ export default async function AgentApp({ searchParams }: { searchParams: Promise
           <div className="mt-4 border-t border-fg/[0.06] pt-4"><TripControls tripId={b.t.id} status={b.t.status} /></div>
         </section>
         {b.open && <Card icon="UserPlus" title="Add passenger"><AddPassenger tripId={b.t.id} seats={b.veh.seats} taken={taken} modes={b.modes} ai={{ ticket: ai.ticketSnap, id: ai.idSnap }} /></Card>}
-        <Card icon="Users" title="Passengers" hint={`${b.pax.length} on the manifest`} ><PaxList tripId={b.t.id} rows={b.rows} open={b.open} modes={b.modes} /></Card>
+        <Card icon="Users" title="Passengers" hint={`${b.pax.length} on the manifest`} ><PaxList tripId={b.t.id} views={b.views} rows={b.rows} open={b.open} modes={b.modes} /></Card>
       </AppChrome>
     );
   }

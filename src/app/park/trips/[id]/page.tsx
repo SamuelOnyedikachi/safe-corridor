@@ -10,6 +10,7 @@ import { isClerkFor } from "@/lib/permissions";
 import { decrypt, ticketToken } from "@/lib/crypto";
 import { starName, starPhone, starNin } from "@/lib/manifestPii";
 import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
+import { manifestRowView } from "@/lib/manifestRows";
 import { levelInfo, checksDone } from "@/lib/verification";
 import { getVerificationSettings, effectiveMinLevel } from "@/lib/settings";
 import { StaffHeader } from "@/components/StaffHeader";
@@ -88,7 +89,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
         {row.t.manifestClosedAt && <section className="card p-5"><h2 className="mb-3 font-semibold">Cash desk</h2><CashDeskForm tripId={id} expectedNaira={Math.round(cash.expected / 100)} /></section>}
         <section className="card p-5"><h2 className="mb-3 font-semibold">Log an incident for this trip</h2><LogIncidentForm tripId={id} ai={ai.triage} /></section>
         {row.t.status !== "scheduled" && <section id="zones" className="card p-5"><h2 className="mb-3 font-semibold">Zone history</h2><ZoneHistory v={v} filter={{ trip: id }} paging={zonePaging} name="zones" hide={["trip", "vehicle"]} empty="No geofence, advisory or park events on this trip yet." /></section>}
-        <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList tripId={id} rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
+        <section id="manifest" className="card overflow-hidden"><h2 className="border-b border-fg/5 p-4 font-semibold">Manifest</h2><PaxList tripId={id} views={pageSlice(pax, paging).map(manifestRowView)} rows={pageSlice(rows, paging)} open={open} modes={modes} /><div className="p-3"><Pagination total={rows.length} page={paging.page} size={paging.size} /></div></section>
       </main>
     </div>
   );

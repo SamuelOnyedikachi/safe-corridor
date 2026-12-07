@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BadgeCheck, Eye, EyeOff, Fingerprint, PhoneCall, Smartphone } from "lucide-react";
+import { BadgeCheck, Fingerprint, PhoneCall, Smartphone } from "lucide-react";
 import type { LevelBadge, ManifestRowView } from "@/lib/manifestRows";
 
 type Revealed = { name: string; phone: string; nin: string; nokName: string; nokPhone: string };
@@ -48,10 +48,11 @@ function LevelIcon({ b }: { b: LevelBadge }) {
 }
 
 /**
- * Manifest table. Personal fields arrive masked. The header "Show all" and each row's eye reveal whole rows through the
- * audited reveal API (one audit entry per passenger); the eye is struck through while hidden.
+ * Manifest table used by every role that can open a manifest (staff, driver, FRSC, operator, park). Personal fields
+ * arrive masked. "Show all" / "Hide all" and each row's "Show" / "Hide" reveal whole rows through the audited reveal API
+ * (one audit entry per passenger). Verified levels stay as L1–L3 icons.
  */
-export function ManifestTable({ tripId, rows, top, withPaging = false }: { tripId: string; rows: ManifestRowView[]; top?: ReactNode; withPaging?: boolean }) {
+export function ManifestTable({ tripId, rows, top, rowExtra, withPaging = false }: { tripId: string; rows: ManifestRowView[]; top?: ReactNode; rowExtra?: (row: ManifestRowView) => ReactNode; withPaging?: boolean }) {
   void withPaging;
   const [shown, setShown] = useState<Record<string, Revealed>>({});
   const [visible, setVisible] = useState<Set<string>>(new Set());
@@ -97,9 +98,8 @@ export function ManifestTable({ tripId, rows, top, withPaging = false }: { tripI
             <th className="p-3">Seat</th><th className="p-3">Passenger</th><th className="p-3">Phone</th><th className="p-3">Next of kin</th><th className="p-3">NIN</th><th className="p-3">Verified</th><th className="p-3">Boarding</th>
             <th className="p-3">
               <button type="button" role="switch" aria-checked={all} aria-label={all ? "Hide all details" : "Show all details"} onClick={() => void toggleAll()} disabled={anyBusy || !rows.length} data-testid="reveal-all"
-                className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 normal-case tracking-normal text-snow/80 ring-1 ring-fg/15 hover:bg-fg/10 disabled:opacity-50">
-                {all ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
-                <span className="text-xs font-semibold">{all ? "Hide all" : "Show all"}</span>
+                className="inline-flex items-center rounded-lg px-2 py-1 text-xs font-semibold normal-case tracking-normal text-snow/80 ring-1 ring-fg/15 hover:bg-fg/10 disabled:opacity-50">
+                {all ? "Hide all" : "Show all"}
               </button>
             </th>
           </tr>
@@ -109,6 +109,7 @@ export function ManifestTable({ tripId, rows, top, withPaging = false }: { tripI
           {rows.map((r) => {
             const on = visible.has(r.id);
             return (
+              <Fragment key={r.id}>
               <tr key={r.id} className="border-t border-fg/5">
                 <td className="p-3 font-semibold tabular">{r.seatNo}</td>
                 <td className="p-3"><div className="font-semibold tabular" data-testid="pax-name">{val(r, "name")}</div><div className="text-xs text-snow/50">{r.ageBand ?? ""}{r.guardianSeat ? ` · with seat ${r.guardianSeat}` : ""}</div></td>
@@ -118,12 +119,14 @@ export function ManifestTable({ tripId, rows, top, withPaging = false }: { tripI
                 <td className="p-3"><div className="flex items-center gap-1.5" role="group" aria-label="Verification levels">{r.levels.map((b) => <LevelIcon key={b.code} b={b} />)}</div></td>
                 <td className="p-3 capitalize">{r.boarding}</td>
                 <td className="p-3">
-                  <button type="button" onClick={() => void toggleRow(r.id)} disabled={busy.has(r.id)} aria-pressed={on} aria-label={on ? `Hide details for seat ${r.seatNo}` : `Show details for seat ${r.seatNo}`} title={on ? "Hide details" : "Show details"} data-testid="reveal-row"
-                    className="grid h-8 w-8 place-items-center rounded-lg bg-fg/10 text-snow ring-1 ring-fg/20 hover:bg-fg/20 disabled:opacity-50">
-                    {on ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
+                  <button type="button" onClick={() => void toggleRow(r.id)} disabled={busy.has(r.id)} aria-pressed={on} aria-label={on ? `Hide details for seat ${r.seatNo}` : `Show details for seat ${r.seatNo}`} data-testid="reveal-row"
+                    className="inline-flex items-center rounded-lg px-2 py-1 text-xs font-semibold text-snow ring-1 ring-fg/20 hover:bg-fg/20 disabled:opacity-50">
+                    {on ? "Hide" : "Show"}
                   </button>
                 </td>
               </tr>
+              {rowExtra && <tr className="border-t-0"><td colSpan={8} className="px-3 pb-3 pt-0">{rowExtra(r)}</td></tr>}
+              </Fragment>
             );
           })}
           {rows.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-snow/50">No passengers recorded.</td></tr>}

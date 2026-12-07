@@ -73,7 +73,7 @@ export default async function DriverAppPage({ searchParams }: { searchParams: Pr
           <Card icon="MessageSquare" title="Trip update" hint="Family see this on the safety link">
             <TripNoteForm tripId={trip.id} />
           </Card>
-          <Card icon="ClipboardList" title="Passenger manifest" hint="Details stay hidden until you reveal a field">
+          <Card icon="ClipboardList" title="Passenger manifest" hint="Details stay hidden until you show them">
             <div className="flex flex-wrap gap-2">
               <a className="btn btn-soft" href={`/trips/${trip.id}/manifest`}>Open manifest</a>
               <SealedPdfLink tripId={trip.id} closed={closed} />

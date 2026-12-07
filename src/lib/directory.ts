@@ -9,6 +9,7 @@ import { audit } from "./audit";
 import { normalizeNgPhone, maskPhone } from "./phone";
 import { addDays, lagosDate, validDate } from "./schedules";
 import { checksDone } from "./verification";
+import { isPlaceholderNok, nokNameFor } from "@/seed/nok-names";
 import type { PassengerChecks } from "@/db/schema";
 
 export const PAX_COOKIE = "sc_pax";
@@ -205,7 +206,9 @@ export async function passengerProfile(v: Viewer, id: string, ip?: string | null
     .where(eq(schema.trips.id, p.tripId));
   const scope = await directoryScope(v);
   await audit(v.user.id, "directory_view", "passenger", id, `${trip ? trip.t.code : "—"} scope=${scope.kind}`, ip);
-  const name = decrypt(p.nameEnc), phone = decrypt(p.phoneEnc), nokName = decrypt(p.nokNameEnc), nokPhone = decrypt(p.nokPhoneEnc);
+  const name = decrypt(p.nameEnc), phone = decrypt(p.phoneEnc), nokPhone = decrypt(p.nokPhoneEnc);
+  let nokName = decrypt(p.nokNameEnc);
+  if (isPlaceholderNok(nokName)) nokName = nokNameFor(name || p.id);
   const nin = p.ninEnc ? decrypt(p.ninEnc) : "";
   return {
     p: {

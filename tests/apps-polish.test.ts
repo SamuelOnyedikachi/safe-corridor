@@ -75,7 +75,7 @@ describe("sc-out3 manifest and finance fixes", () => {
     expect(reveal).toContain("Hide");
     expect(reveal).toContain("aria-label");
     expect(read("src/app/park/trips/[id]/Boarding.tsx")).not.toContain("bg-ink text-sm font-semibold text-white");
-    expect(read("src/app/park/trips/[id]/Boarding.tsx")).toContain("RevealField");
+    expect(read("src/app/park/trips/[id]/Boarding.tsx")).toContain("ManifestTable");
   });
   it("rebuilds a missing sealed PDF and keeps finance up if cash summary fails", () => {
     expect(read("src/lib/manifest.ts")).toContain("export async function ensureSealedPdf");
