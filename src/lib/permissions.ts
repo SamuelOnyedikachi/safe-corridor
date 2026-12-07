@@ -19,8 +19,10 @@ export type ManifestCtx = {
   activeIncident: boolean;
   agencyGranted: boolean;
   cistechRead?: "always" | "incident_only";
-  /** FRSC officers receive every departed trip's manifest automatically. */
+  /** FRSC officers see every public and private trip's manifest, with or without an incident. */
   isFrsc?: boolean;
+  /** Government convoy (or a government group's trip): FRSC's standing access does not cover it. */
+  govConvoy?: boolean;
   /** Trip has departed or the manifest is already sealed. */
   departed?: boolean;
   /** An approved manifest request for this viewer (CisTech or a non-FRSC agency). */
@@ -29,7 +31,8 @@ export type ManifestCtx = {
 
 /**
  * Who may open a trip's passenger manifest.
- * Automatically: the operator and park on the trip, the assigned driver, and FRSC (after departure).
+ * Automatically: super admin (everything), the operator and park on the trip, the assigned driver, and FRSC (every public
+ * and private trip, any status, no incident needed; government convoys excluded).
  * CisTech and other agencies: during an open incident, with an incident grant, or after an approved request.
  * The "always" CisTech setting remains an audited override. Every view is audited.
  */
@@ -40,7 +43,7 @@ export function canViewManifest(v: Viewer | null, trip: { tenantId: string; dest
   // Destination park manager: the trip is coming to their park (they scan passengers out).
   if (trip.destParkTenantIds?.length && v.memberships.some((m) => m.role === "park_manager" && trip.destParkTenantIds!.includes(m.tenantId))) return true;
   if (trip.driverUserId && v.user?.id && v.user.id === trip.driverUserId && v.memberships.some((m) => m.role === "driver")) return true;
-  if (ctx.isFrsc && (ctx.departed || ctx.activeIncident) && v.memberships.some((m) => m.role === "agency_officer")) return true;
+  if (ctx.isFrsc && !ctx.govConvoy && v.memberships.some((m) => m.role === "agency_officer")) return true;
   const cistech = ctx.cistechRead === "always" || ctx.activeIncident || !!ctx.requestApproved;
   if (isCentral(v) && cistech) return true;
   if (v.memberships.some((m) => m.role === "agency_officer") && (ctx.agencyGranted || ctx.requestApproved)) return true;

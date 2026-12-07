@@ -41,7 +41,7 @@ describe("no wordy copy in the UI", () => {
   it("only legal consent wording runs past 80 characters in JSX text", () => {
     const long: string[] = [];
     for (const f of tsx) fs.readFileSync(f, "utf8").split("\n").forEach((l, i) => { for (const m of l.matchAll(/>\s*([A-Za-z][^<>{}=\n]{80,})</g)) long.push(`${f}:${i + 1}`); });
-    expect(long.sort()).toEqual(["src/app/book/[tripId]/BookForm.tsx:29"]);
+    expect(long.sort()).toEqual(["src/app/book/[tripId]/BookForm.tsx:30"]);
   });
 });
 

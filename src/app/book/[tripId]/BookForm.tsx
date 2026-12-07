@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { holdAndPay } from "../actions";
+import { FrscNotice } from "@/components/frsc/FrscNotice";
 
 export function BookForm({ tripId, seats, taken, holdMinutes }: { tripId: string; seats: number; taken: number[]; holdMinutes: number }) {
   const [state, action, pending] = useActionState(holdAndPay.bind(null, tripId), {} as { error?: string });
@@ -35,6 +36,7 @@ export function BookForm({ tripId, seats, taken, holdMinutes }: { tripId: string
       {state.error && <p role="alert" className="rounded-xl bg-alert/10 px-3 py-2.5 text-sm text-alert ring-1 ring-alert/25">{state.error}</p>}
       <button disabled={pending || seat == null} className="btn btn-primary btn-lg w-full">{pending ? "Holding seat…" : seat ? `Hold seat ${seat} and pay` : "Pick a seat"}</button>
       <p className="text-center text-xs text-snow/50">The seat is held for {holdMinutes} minutes while you pay.</p>
+      <FrscNotice />
     </form>
   );
 }

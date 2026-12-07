@@ -1469,6 +1469,17 @@
    "pages": []
   },
   {
+   "id": "doc:live-map#frsc-corridors",
+   "kind": "doc",
+   "route": "/docs/live-map",
+   "anchor": "frsc-corridors",
+   "title": "FRSC critical corridors",
+   "page": "Live map",
+   "text": "FRSC critical corridors. The 11 FRSC critical corridors (always covered) are drawn as soft blue bands along the real roads, each labelled with its number and towns, for example \"6. Abuja – Kaduna – Kano · Always covered\". Switch them with FRSC corridors under Filters → Layers. Trips and alarms on a corridor carry a small FRSC n badge, and alarms there go to FRSC straight away.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:live-map#hover",
    "kind": "doc",
    "route": "/docs/live-map",
@@ -1604,7 +1615,7 @@
    "anchor": "access",
    "title": "Who can see what",
    "page": "Manifests and privacy",
-   "text": "Who can see what. The operator and park on the trip, the assigned driver, and FRSC (after departure) can open every trip manifest. CisTech and other agencies can open one during an active incident, with an incident grant, or after an approved request. Anyone else who tries is shown a refusal, and the attempt is logged. At departure the sealed manifest is sent in-app to the driver, the operator and FRSC.",
+   "text": "Who can see what. The operator and park on the trip and the assigned driver can open its manifest. FRSC can open every public and private trip's manifest, with or without an incident; government convoys are not included. The super admin can open every manifest, convoys included. Both find them under Manifests (FRSC in the agency app, super admin under Safety), with search, filters and an FRSC corridor badge. Names, phones and next of kin stay masked until you tap Show , and every view and reveal is logged. CisTech and other agencies can open one during an active incident, with an incident grant, or after an approved request. Anyone else who tries is shown a refusal, and the attempt is logged",
    "access": "staff",
    "pages": [
     "/console",
@@ -1662,6 +1673,44 @@
    "title": "Exports",
    "page": "Manifests and privacy",
    "text": "Exports. Report exports contain no passenger names, phone numbers or coordinates. The revenue CSV has trip totals and payment-method counts only. Every export is audited.",
+   "access": "staff",
+   "pages": [
+    "/console",
+    "/park",
+    "/control",
+    "/passengers",
+    "/admin/settings",
+    "/app/agency",
+    "/reports"
+   ]
+  },
+  {
+   "id": "doc:manifests-privacy#frsc",
+   "kind": "doc",
+   "route": "/docs/manifests-privacy",
+   "anchor": "frsc",
+   "title": "Shared with FRSC",
+   "page": "Manifests and privacy",
+   "text": "Shared with FRSC. Booking, park check-in, walk-on join and starting a private trip all say: \"Your trip details are shared with FRSC for road safety.\" Government convoys are the only trips FRSC does not see.",
+   "access": "staff",
+   "pages": [
+    "/console",
+    "/park",
+    "/control",
+    "/passengers",
+    "/admin/settings",
+    "/app/agency",
+    "/reports"
+   ]
+  },
+  {
+   "id": "doc:manifests-privacy#join",
+   "kind": "doc",
+   "route": "/docs/manifests-privacy",
+   "anchor": "join",
+   "title": "Joining a trip from your phone",
+   "page": "Manifests and privacy",
+   "text": "Joining a trip from your phone. If your phone number is on a trip's manifest and you have an account, the passenger app shows \"You're on SC-xxxx, A to B. Join trip?\". Join works only within about 150 m of the bus or its park. The join stays Pending until your phone has moved with the bus for about 2 km, then shows On board . It is dropped if that doesn't happen within about 20 minutes of departure, or if you split off. Pending joins never appear on maps, counts or alerts. If you never tap but travel with the bus, the trip is linked as unconfirmed and you can confirm or leave with one tap. The agent's check-in still decides who boarded. Private travellers can show companions a QR code and a 4",
    "access": "staff",
    "pages": [
     "/console",
@@ -1737,7 +1786,7 @@
    "anchor": "retention",
    "title": "Consent and retention",
    "page": "Manifests and privacy",
-   "text": "Consent and retention. Passengers are told, and clerks read out, that their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them. Records tied to an incident under legal hold are kept regardless. A departed trip that has not arrived raises an overdue alarm once it passes the configured percentage of the route's expected time (default 150%).",
+   "text": "Consent and retention. Passengers are told, and clerks read out, that their details are used for safety on this trip, shared with FRSC for road safety, and deleted after 90 days unless an incident needs them. Records tied to an incident under legal hold are kept regardless. A departed trip that has not arrived raises an overdue alarm once it passes the configured percentage of the route's expected time (default 150%).",
    "access": "staff",
    "pages": [
     "/console",
@@ -2095,7 +2144,7 @@
    "anchor": "protection",
    "title": "How it is protected",
    "page": "Privacy",
-   "text": "How it is protected. Every view of a manifest is logged with who opened it and why. Details are stored encrypted, shown masked, shared only in an emergency, and deleted after 90 days unless an incident needs them. The public map is delayed and shows town-level positions only.",
+   "text": "How it is protected. Every view of a manifest is logged with who opened it and why. Details are stored encrypted and shown masked. Your trip details are shared with FRSC for road safety (government convoys excepted) and with responders in an emergency, and deleted after 90 days unless an incident needs them. The public map is delayed and shows town-level positions only.",
    "access": "public",
    "pages": []
   },
@@ -3773,6 +3822,15 @@
    "title": "Left items",
    "page": "Left items",
    "text": "Left items"
+  },
+  {
+   "id": "page:/manifests",
+   "kind": "page",
+   "route": "/manifests",
+   "anchor": null,
+   "title": "/manifests",
+   "page": "/manifests",
+   "text": "/manifests"
   },
   {
    "id": "page:/my-travels",

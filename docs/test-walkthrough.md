@@ -38,6 +38,13 @@ set up an authenticator app at first sign-in.
 | `police.sc@collab.name.ng` | Agency officer, Nigeria Police, FCT Command (Segun Ogunleye) | Agency app, dispatch and comms |
 | `frsc.sc@collab.name.ng` | Agency officer, FRSC Sector Command, Lokoja (Kelechi Uzor) | Crash alerts |
 | `nema.sc@collab.name.ng` | Agency officer, NEMA North Central Zonal Office (Zainab Abdullahi) | Crash alerts |
+| `govadmin.sc@collab.name.ng` | Convoy admin, Government trips (Bukola Adewale) | Convoys `/control/convoys`, official cars and drivers |
+| `govdesk.sc@collab.name.ng` | Convoy desk, Government trips (Abdullahi Sani) | Convoy control room; Abuja → Lokoja and critical-corridor convoys |
+| `govdriver1.sc@collab.name.ng` | Government driver Peter Okoro (FG-482-A11), convoy to Lokoja | Driver app `/app/driver` |
+| `govdriver2.sc@collab.name.ng` | Government driver Musa Ibrahim (FG-483-A11), second car to Lokoja | Driver app |
+| `govdriver3.sc@collab.name.ng` | Government driver Chidi Anyanwu (FG-528-A11), convoy on Abuja – Kaduna – Kano | Driver app; FRSC critical corridor 6 |
+| `govdriver4.sc@collab.name.ng` | Government driver Yusuf Abubakar (FG-529-A11), second car on Abuja – Kano | Driver app |
+| `frscliaison.sc@collab.name.ng` | FRSC liaison officer, FRSC Sector Command, Lokoja (Aminu Danladi) | Agency app: critical-corridor alarms, **Manifests** feed (convoys excluded) |
 | `passenger1.sc@collab.name.ng` | Passenger Amaka Nnadi (phone 0803 000 9101), riding the trip near Okene | Passenger app `/app/passenger`: ticket, SOS |
 | `passenger2.sc@collab.name.ng` | Passenger Oluwaseun Afolabi (phone 0803 000 9102), has a self-reported travel | `/my-travels`, passenger app |
 | `traveller.sc@collab.name.ng` | Private traveller Chiamaka Obi (phone 0803 000 9401), own car LSD-284-KT, travelling Lagos → Abuja with two companions | Passenger app → **My car**: live track, I'm OK, SOS, share link, trip history |

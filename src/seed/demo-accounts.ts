@@ -53,6 +53,9 @@ export const DEMO_ACCOUNTS: Acc[] = [
   { short: "govdesk", name: "Abdullahi Sani", tenant: "sc-demo-gov", role: "control_operator" },
   { short: "govdriver1", name: "Peter Okoro", tenant: "sc-demo-gov", role: "driver", phone: "2348030009601" },
   { short: "govdriver2", name: "Musa Ibrahim", tenant: "sc-demo-gov", role: "driver", phone: "2348030009602" },
+  { short: "govdriver3", name: "Chidi Anyanwu", tenant: "sc-demo-gov", role: "driver", phone: "2348030009603" },
+  { short: "govdriver4", name: "Yusuf Abubakar", tenant: "sc-demo-gov", role: "driver", phone: "2348030009604" },
+  { short: "frscliaison", name: "Aminu Danladi", tenant: "sc-demo-frsc", role: "agency_officer" },
   { short: "passenger1", name: "Amaka Nnadi", passenger: true, phone: "2348030009101" },
   { short: "passenger2", name: "Oluwaseun Afolabi", passenger: true, phone: "2348030009102" },
 ];
@@ -78,7 +81,7 @@ export const DEMO_NAMES = {
   reportPlate: "ABJ-771-KY",
   riders: ["Amaka Nnadi", "Ifeanyi Ugwu", "Hadiza Lawal", "Bolaji Ojo", "Nkechi Eze", "Musa Garba"],
   shuttleRiders: ["Obinna Okeke", "Kemi Alade", "Uche Nwankwo", "Fatima Sani"],
-  licence: { driver1: "RIV-DL-48213", driver2: "RIV-DL-50927", driver3: "ANA-DL-31644", govdriver1: "FCT-DL-22817", govdriver2: "FCT-DL-23904" },
+  licence: { driver1: "RIV-DL-48213", driver2: "RIV-DL-50927", driver3: "ANA-DL-31644", govdriver1: "FCT-DL-22817", govdriver2: "FCT-DL-23904", govdriver3: "FCT-DL-24561", govdriver4: "FCT-DL-25078" },
 } as const;
 const LEGACY = {
   garrison: "Garrison Park (demo)", utako: "Utako Motor Park (demo)", route: "Garrison – Utako (demo)",
@@ -174,7 +177,7 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
 
   // Driver records. PINs: from DEMO_CANCEL_PIN / DEMO_DURESS_PIN if set; otherwise random, set once on creation and printed once.
   const printed: string[] = [];
-  for (const [short, tenant] of [["driver1", "sc-demo-lines"], ["driver2", "sc-demo-lines"], ["driver3", "sc-demo-shuttle"], ["govdriver1", "sc-demo-gov"], ["govdriver2", "sc-demo-gov"]] as const) {
+  for (const [short, tenant] of [["driver1", "sc-demo-lines"], ["driver2", "sc-demo-lines"], ["driver3", "sc-demo-shuttle"], ["govdriver1", "sc-demo-gov"], ["govdriver2", "sc-demo-gov"], ["govdriver3", "sc-demo-gov"], ["govdriver4", "sc-demo-gov"]] as const) {
     const [hit] = await db.select().from(schema.drivers).where(eq(schema.drivers.userId, uid[short]));
     const envCancel = env.DEMO_CANCEL_PIN, envDuress = env.DEMO_DURESS_PIN;
     for (const p of [envCancel, envDuress]) if (p && !/^\d{4,6}$/.test(p)) throw new Error("DEMO_CANCEL_PIN / DEMO_DURESS_PIN must be 4–6 digits.");
@@ -247,8 +250,9 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   console.log(`[demo-accounts] walkthrough trip ${trip1.code} is boarding at ${DEMO_NAMES.garrison} → ${DEMO_NAMES.utako}. On the road: ${trip2.code} (driver2) and ${trip3.code} (driver3, ~2.5 km behind).`);
   if (printed.length) console.log(`[demo-accounts] driver PINs (shown once; set DEMO_CANCEL_PIN and DEMO_DURESS_PIN to choose them):\n  ${printed.join("\n  ")}`);
   const { seedDemoGov } = await import("./demo-gov");
-  const gov = await seedDemoGov(tid["sc-demo-gov"], { d1: uid.govdriver1, d2: uid.govdriver2, admin: uid.govadmin });
+  const gov = await seedDemoGov(tid["sc-demo-gov"], { d1: uid.govdriver1, d2: uid.govdriver2, d3: uid.govdriver3, d4: uid.govdriver4, admin: uid.govadmin });
   console.log(`[demo-accounts] government trips: convoy ${gov.moving} on the move Abuja → Lokoja (govadmin.sc, govdesk.sc, govdriver1.sc, govdriver2.sc); ${gov.planned} planned.`);
+  console.log(`[demo-accounts] critical corridor convoys: ${gov.corridor.join(", ")} (govdriver3.sc, govdriver4.sc). FRSC liaison: frscliaison.sc.`);
   const { seedDemoGeofences } = await import("./geofences");
   await seedDemoGeofences();
   return { tenants: tid, users: uid, trips: { boarding: trip1.id, onRoad: trip2.id, behind: trip3.id }, codes: { boarding: trip1.code, onRoad: trip2.code, behind: trip3.code } };

@@ -1,4 +1,5 @@
 "use client";
+import { addFrscLayers, setFrscVisible } from "@/components/map/frscLayer";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MlMap, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
@@ -50,7 +51,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const [toolTop, setToolTop] = useState(70);
   useEffect(() => { const f = () => setToolTop(innerWidth < 768 ? 122 : 74); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
-  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true, zones: initial.viewer.staff ? true : undefined });
+  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true, frsc: true, zones: initial.viewer.staff ? true : undefined });
   const filtersRef = useRef(filters); filtersRef.current = filters;
   const [legendHidden, setLegendHidden] = useState<string[]>([]);
   const legendHiddenRef = useRef(legendHidden); legendHiddenRef.current = legendHidden;
@@ -123,6 +124,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     ["sc-gf", "sc-adv", "sc-routes", "sc-sel-done", "sc-sel-todo", "sc-parks", "sc-veh", "sc-veh-leaders", "sc-veh-clusters", "sc-amb", "sc-me"].forEach(src);
     const halo = dark ? "#07101F" : "#ffffff";
     if (!m.hasImage("sc-chev")) m.addImage("sc-chev", dark ? chevronIcon("#E8EEF6", "rgba(7,16,31,.6)") : chevronIcon("#14213A", "rgba(255,255,255,.75)"), { pixelRatio: 2 });
+    addFrscLayers(m, dark);
     // Geofences (staff): a faint fill, a thin dashed outline and a hexagon pin at the centre, coloured by zone type. Under advisories and vehicles.
     m.addLayer({ id: "sc-gf-fill", type: "fill", source: "sc-gf", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.07 } });
     m.addLayer({ id: "sc-gf-line", type: "line", source: "sc-gf", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.8, "line-dasharray": [3, 2] } });
@@ -245,6 +247,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     const hl = new Set([...hlRoutes, ...(sel ? [sel.routeId] : [])]);
     const routeFeats = fl.routes ? Object.values(f.routes).filter((r) => used.has(r.id) || hl.has(r.id)).map((r) => ({ type: "Feature" as const, geometry: { type: "LineString" as const, coordinates: r.path }, properties: { id: r.id, hl: hl.has(r.id) && !sel ? 1 : 0 } })) : [];
     (m.getSource("sc-routes") as GeoJSONSource).setData(fc(routeFeats));
+    setFrscVisible(m, fl.frsc !== false);
     const sev: Record<string, string> = { high: "#FF5A5F", medium: "#F59E3B", low: "#F5B841" };
     const adv: GeoJSON.Feature[] = !fl.advisories ? [] : f.advisories.flatMap((a): GeoJSON.Feature[] => {
       const color = a.color ?? sev[a.severity];

@@ -145,9 +145,10 @@ describe("manifest permissions", () => {
     expect(canViewManifest(drv("u1"), { tenantId: "t1", driverUserId: "u1" }, { activeIncident: false, agencyGranted: false })).toBe(true);
     expect(canViewManifest(drv("u2"), { tenantId: "t1", driverUserId: "u1" }, { activeIncident: false, agencyGranted: false })).toBe(false);
   });
-  it("FRSC after departure, and a request-approved agency, may open a manifest", () => {
+  it("FRSC (any status, no incident, never government convoys), and a request-approved agency, may open a manifest", () => {
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, isFrsc: true, departed: true })).toBe(true);
-    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, isFrsc: true, departed: false })).toBe(false);
+    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, isFrsc: true, departed: false })).toBe(true);
+    expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: true, agencyGranted: false, isFrsc: true, govConvoy: true })).toBe(false);
     expect(canViewManifest(v("agency_officer", "a"), trip, { activeIncident: false, agencyGranted: false, requestApproved: true })).toBe(true);
     expect(canViewManifest(v("central_operator", "p"), trip, { activeIncident: false, agencyGranted: false, requestApproved: true })).toBe(true);
   });

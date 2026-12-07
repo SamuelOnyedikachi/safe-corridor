@@ -5,6 +5,7 @@ import { AiSnap } from "@/components/ai/AiSnap";
 import { ManifestTable } from "@/components/manifest/ManifestTable";
 import type { ManifestRowView } from "@/lib/manifestRows";
 import { addPassenger, confirmNok, departTrip, arriveTrip, sendPassengerOtp, verifyPassengerOtp, setBoarding, smsTicketToNok, verifyPassengerNin, markPhotoId, type FormState } from "../../actions";
+import { FrscNotice } from "@/components/frsc/FrscNotice";
 
 export type StepModes = { nokCall: string; phoneOtp: string; nin: string; ninCapture: string; photoId: string; phonePresent: string; minLevel: number };
 const ID_TYPES: [string, string][] = [["voter_card", "Voter card"], ["drivers_licence", "Driver licence"], ["passport", "International passport"], ["nin_slip", "NIN slip / card"], ["other", "Other photo ID"]];
@@ -49,10 +50,11 @@ export function AddPassenger({ tripId, seats, taken, modes, ai }: { tripId: stri
       )}
       <label className="flex items-start gap-2 text-sm sm:col-span-6"><input type="checkbox" name="consent" required className="mt-1" />
         <span>
-          I read the privacy notice to the passenger. Their details are used for safety on this trip, shared only in an emergency, and deleted after 90 days unless an incident needs them.
+          I read the privacy notice to the passenger. Their details are used for safety on this trip, shared with FRSC for road safety, and deleted after 90 days unless an incident needs them.
         </span></label>
       <div className="flex items-center gap-3 sm:col-span-6">
         <button className="btn btn-ink" disabled={pending}>{pending ? "Saving…" : "Add to manifest"}</button>
+        <FrscNotice className="!justify-start" />
         {state.error && <span className="text-sm font-medium text-alert">{state.error}</span>}
         {state.ok && <span className="text-sm font-medium text-safe">{state.ok}</span>}
       </div>

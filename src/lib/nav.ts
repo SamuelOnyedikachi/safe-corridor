@@ -39,6 +39,7 @@ export const NAV_META: Record<string, { icon: string; tone: NavTone }> = {
   "/control/reports": { icon: "Inbox", tone: "amber" },
   "/control/convoys": { icon: "Flag", tone: "sky" },
   "/lost-items": { icon: "Package", tone: "amber" },
+  "/manifests": { icon: "ClipboardList", tone: "sky" },
   "/cab-rides": { icon: "CarFront", tone: "mint" },
   "/ride": { icon: "CarFront", tone: "mint" },
   "/rides": { icon: "Route", tone: "mint" },
@@ -67,7 +68,7 @@ const GROUP_DEFS: { id: NavGroupId; label: string; icon: string; tone: NavTone; 
   { id: "maps", label: "Maps", icon: "Map", tone: "mint", href: "/", items: ["/", "/control", "/control/convoys"] },
   { id: "operations", label: "Operations", icon: "LayoutDashboard", tone: "sky", href: "/dashboard", items: ["/dashboard", "/departures", "/park", "/finance", "/driver", "/app/agency", "/app/park"] },
   { id: "fleet", label: "Fleet", icon: "Truck", tone: "sky", href: "/console", items: ["/console", "/admin/parks", "/passengers", "/cab-rides", "/lost-items", "/admin/import", "/admin/schedules"] },
-  { id: "safety", label: "Safety", icon: "ShieldAlert", tone: "amber", href: "/admin/corridors", items: ["/admin/corridors", "/admin/geofences", "/admin/landmarks", "/admin/landmarks/review", "/admin/ambulances"] },
+  { id: "safety", label: "Safety", icon: "ShieldAlert", tone: "amber", href: "/admin/corridors", items: ["/manifests", "/admin/corridors", "/admin/geofences", "/admin/landmarks", "/admin/landmarks/review", "/admin/ambulances"] },
   { id: "admin", label: "Admin", icon: "SlidersHorizontal", tone: "mute", href: "/admin/orgs", items: ["/admin/orgs", "/admin/staff", "/reports", "/admin/devices", "/admin/settings", "/admin/audit", "/admin/duplicates", "/admin/ai"] },
 ];
 
@@ -96,6 +97,7 @@ export function navFor(v: Viewer) {
   if (all || r.has("park_clerk") || r.has("owner_admin")) add("/park", "Park");
   if (r.has("driver")) add("/driver", "Driver");
   if (r.has("agency_officer")) add("/app/agency", "Agency room");
+  if (all) add("/manifests", "Manifests");
   if (r.has("park_manager")) add("/app/park", "Arrivals");
   if (all || r.has("finance") || r.has("owner_admin")) add("/finance", "Finance");
   if (all || r.has("owner_admin")) add("/console", "Fleet & routes");

@@ -1,4 +1,5 @@
 import { db, schema } from "@/db";
+import { frscCorridor, routeCorridor } from "./frsc/corridors";
 import { activeAdvisories, ADVISORY_KINDS, type AdvisoryKind } from "./advisories";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Viewer } from "./auth";
@@ -93,7 +94,7 @@ export async function liveSnapshot(v: Viewer) {
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", cab: t.kind === "cab", rideStatus: rideBy.get(t.id) ?? null, tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
+        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", cab: t.kind === "cab", rideStatus: rideBy.get(t.id) ?? null, frsc: t.convoyId ? null : routeFrsc(route.id, route.path as [number, number][]), tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
         path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),
@@ -102,7 +103,7 @@ export async function liveSnapshot(v: Viewer) {
     incidents: incidents.map(({ i, plate, tenant, tripCode }) => ({
       id: i.id, trigger: i.trigger, label: TRIGGER_LABEL[i.trigger as Trigger], severity: i.severity, status: i.status, silent: i.silent,
       owningRoom: i.owningRoom, escalationLevel: i.escalationLevel, ackDeadline: i.ackDeadline.toISOString(), createdAt: i.createdAt.toISOString(),
-      plate, operator: tenant, tripCode, tripId: i.tripId, lat: i.lat, lon: i.lon,
+      plate, operator: tenant, tripCode, tripId: i.tripId, lat: i.lat, lon: i.lon, frsc: frscShort(i.frscCorridor),
     })),
     corridors: corridors.map((c) => ({ id: c.id, name: c.name, severity: c.severity, polygon: c.polygon })),
     advisories: advisories.map((a) => ({ id: a.id, kind: a.kind, title: a.title, severity: a.severity, area: a.area, color: (ADVISORY_KINDS[a.kind as AdvisoryKind] ?? ADVISORY_KINDS.other).color, shapes: a.shapes, expiresAt: a.expiresAt?.toISOString() ?? null })),
@@ -152,3 +153,12 @@ async function liveAi(v: Viewer, opView: boolean, trips: { id: string; routeId: 
     return out;
   } catch (e) { console.error("[ai] live extras failed", (e as Error).message); return empty; }
 }
+
+const frscMemo = new Map<string, string | null>();
+/** "FRSC 6" when the route mostly runs along FRSC critical corridor 6 (memoised per route and path length). */
+function routeFrsc(routeId: string, path: [number, number][]): string | null {
+  const k = `${routeId}:${path.length}`;
+  if (!frscMemo.has(k)) { const c = routeCorridor(path); frscMemo.set(k, c ? c.key : null); if (frscMemo.size > 5000) frscMemo.clear(); }
+  return frscShort(frscMemo.get(k) ?? null);
+}
+function frscShort(key: string | null | undefined) { const c = frscCorridor(key); return c ? `FRSC ${c.n}` : null; }

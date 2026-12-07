@@ -1,4 +1,6 @@
 "use client";
+import { frscLayer } from "@/lib/frsc/corridors";
+import { CorridorBadge } from "@/components/frsc/CorridorBadge";
 import { RIDE_STATUS } from "@/lib/rides.labels";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -27,6 +29,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import ReplayBar from "@/components/replay/ReplayBar";
 import ReplayLayer from "@/components/replay/ReplayLayer";
 import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
+const FRSC_LAYER = frscLayer();
 
 /** Live layers switched off while replaying: vehicles, incident and warning points, advisories and risk zones (parks and routes stay). */
 const HIDE_LIVE = (id: string) => /^sc-(vehicles|vehicle-labels|veh-hover|points|pt-icons|pt-amb|point-labels|shape-|corridor-|lines|gf-|adv-|route-band)/.test(id);
@@ -120,7 +123,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const lpWin = { page: lp.page, size: lp.size, offset: 0 };
   const prefs = useMapPrefs();
   const widgets = useWidgetState("sc.widgets.control.v1");
-  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true });
+  const [filters, setFilters] = useState<Filters>({ kinds: [], statuses: [], operator: "", routes: true, advisories: true, frsc: true });
   const [legendTab, setLegendTab] = useState<"trip" | "alarms">("trip");
   const [legendHidden, setLegendHidden] = useState<string[]>([]);
   const toggleLegend = (key: string) => setLegendHidden((h) => (h.includes(key) ? h.filter((k) => k !== key) : [...h, key]));
@@ -243,7 +246,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
               <div key={i.id} onClick={() => pickInc(i)} className={`cursor-pointer border-b border-line p-3 hover:bg-slate2/40 ${i.status === "open" ? "border-l-4 border-l-alert" : "border-l-4 border-l-amber"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${i.severity === "high" ? "bg-alert" : i.severity === "medium" ? "bg-amber" : "bg-mute"} ${i.status === "open" ? "pulse" : ""}`} /><b className="text-sm">{i.label}</b>{i.silent && <span className="pill bg-slate2 text-snow/70">silent</span>}</div>
+                    <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${i.severity === "high" ? "bg-alert" : i.severity === "medium" ? "bg-amber" : "bg-mute"} ${i.status === "open" ? "pulse" : ""}`} /><b className="text-sm">{i.label}</b><CorridorBadge label={i.frsc} />{i.silent && <span className="pill bg-slate2 text-snow/70">silent</span>}</div>
                     <p className="mt-1 text-xs text-snow/60">{i.tripCode ?? "—"} · {i.plate} · {i.operator}</p>
                   </div>
                   <div className="text-right text-xs">
@@ -264,7 +267,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
             ))
           ) : pageSlice(trips, lpWin).map((t) => (
             <button key={t.id} onClick={() => pick(t)} className={`block w-full border-b border-line p-3 text-left hover:bg-slate2/40 ${sel === t.id ? "bg-slate2/60" : ""}`}>
-              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.cab && <span className="pill bg-mint/15 text-mint" data-testid="cab-pill">Cab{t.rideStatus ? ` · ${RIDE_STATUS[t.rideStatus] ?? t.rideStatus}` : ""}</span>}{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
+              <div className="flex items-center gap-2 text-sm"><span className={`h-2 w-2 rounded-full ${STATE_DOT[t.state]}`} /><b className="tabular">{t.code}</b><span className="text-snow/50">{t.plate}</span>{t.private && <span className="pill bg-sky/15 text-sky" data-testid="private-pill">Private</span>}{t.cab && <span className="pill bg-mint/15 text-mint" data-testid="cab-pill">Cab{t.rideStatus ? ` · ${RIDE_STATUS[t.rideStatus] ?? t.rideStatus}` : ""}</span>}<CorridorBadge label={t.frsc} />{t.warned && <span className="pill bg-[#FF9F43]/20 text-[#FF9F43]">warned</span>}<span className="ml-auto text-xs capitalize text-snow/50">{t.status}</span></div>
               <p className="mt-1 text-xs text-snow/70">{t.origin} → {t.destination} · {t.operator}</p>
               {moveBy.get(t.id) && <p className="mt-1 text-xs text-amber" data-ai="movement-tag"><span className="ai-pill mr-1">AI</span>Unusual movement: {moveBy.get(t.id)!.kind === "stop" ? "unexpected stop" : moveBy.get(t.id)!.kind === "slow" ? "much slower than usual" : "much faster than usual"}</p>}
               <div className="mt-2 flex items-center gap-2 text-xs text-snow/50">
@@ -278,7 +281,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
       </aside>
       <section id="control-map" data-k="Control room map" className="sc-live relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
         <MapView noteTop={64} showNav={false} config={config} data={{
-          vehicles, corridors: (filters.advisories ? snap.corridors : []) as never,
+          vehicles, corridors: (filters.advisories ? snap.corridors : []) as never, frsc: filters.frsc ? FRSC_LAYER : [],
           routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel, title: `${t.origin} → ${t.destination}` })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true, title: `${t.origin} → ${t.destination}` })),
           points: [
             ...(snap.parks ?? []).map((pk) => ({ id: pk.id, lat: pk.lat, lon: pk.lon, label: pk.name, kind: "park" as const })),

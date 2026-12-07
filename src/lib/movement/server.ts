@@ -68,6 +68,7 @@ export async function ingestPoints(userId: string, pts: PointIn[], source: strin
   if (!rows.length) return { accepted: 0 };
   await db.insert(schema.movementPoints).values(rows);
   await processRides(userId).catch((e) => console.error("[movement] detect", e));
+  await import("@/lib/tripJoins").then((m) => m.verifyJoins(userId)).catch((e) => console.error("[movement] joins", e));
   return { accepted: rows.length };
 }
 

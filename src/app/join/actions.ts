@@ -9,6 +9,11 @@ export async function joinTrip(_: { error?: string; ok?: string; url?: string },
     name: String(fd.get("name") ?? ""), phone: String(fd.get("phone") ?? ""),
     nokName: String(fd.get("nokName") ?? ""), nokPhone: String(fd.get("nokPhone") ?? ""),
   };
+  const lat = Number(fd.get("lat")), lon = Number(fd.get("lon"));
+  const at = Number.isFinite(lat) && Number.isFinite(lon) && fd.get("lat") !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+  const { getActiveViewer } = await import("@/lib/guard");
+  const v = await getActiveViewer().catch(() => null);
+  Object.assign(input, { at, userId: v?.user.id ?? null });
   const qr = String(fd.get("qr") ?? "");
   const r = qr
     ? await joinByQr(qr, input, await clientIp())

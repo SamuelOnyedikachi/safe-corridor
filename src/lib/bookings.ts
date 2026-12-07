@@ -111,6 +111,7 @@ export async function confirmBooking(reference: string, amountKobo: number, prov
     balanceDueKobo: isDeposit ? b.amountKobo - amountKobo : 0,
   }).where(eq(schema.bookings.id, b.id));
   await audit(null, "booking_paid", "booking", b.id, `${provider} ${amountKobo}`, null);
+  void import("./tripJoins").then((m) => m.notifyManifestJoins(b.tripId)).catch(() => null);
   return { ok: true as const, passengerId: p.id, already: false };
 }
 

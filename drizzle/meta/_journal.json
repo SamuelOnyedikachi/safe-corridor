@@ -134,6 +134,13 @@
       "when": 1797500000000,
       "tag": "0018_native_app",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0019_frsc_corridors_joins",
+      "breakpoints": true
     }
   ]
 }

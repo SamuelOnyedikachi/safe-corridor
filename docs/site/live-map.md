@@ -80,3 +80,6 @@ These keys work when you are not typing in a field, and letter keys are ignored 
 
 ## Advisories and risk zones {#advisories}
 Live advisories (road closures, floods, security) and standing risk zones are drawn on the map. Public advisories show a rough location only. See [Map data](/docs/map-data).
+
+## FRSC critical corridors {#frsc-corridors}
+The 11 FRSC critical corridors (always covered) are drawn as soft blue bands along the real roads, each labelled with its number and towns, for example "6. Abuja – Kaduna – Kano · Always covered". Switch them with **FRSC corridors** under Filters → Layers. Trips and alarms on a corridor carry a small **FRSC n** badge, and alarms there go to FRSC straight away.

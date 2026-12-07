@@ -6,6 +6,7 @@ import { normalizeNgPhone } from "./phone";
 import { audit } from "./audit";
 import { ensureFamilyLink, familyUrl } from "./familyLinks";
 import { addTripNote } from "./tripNotes";
+import { haversineM } from "./geo";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 export const JOIN_PIN_MS = 10 * 60_000;
@@ -38,7 +39,9 @@ export async function issueJoinCredentials(tripId: string, force = false): Promi
 export const currentJoinPin = (tripId: string) => issueJoinCredentials(tripId, false);
 export const rotateJoinPin = (tripId: string) => issueJoinCredentials(tripId, true);
 
-export type WalkonInput = { name: string; phone: string; nokName: string; nokPhone: string; nokRelationship?: string | null };
+export type WalkonInput = { name: string; phone: string; nokName: string; nokPhone: string; nokRelationship?: string | null; at?: { lat: number; lon: number } | null; userId?: string | null };
+/** Private cars: a companion joins only within this distance of the car's live position. */
+export const WALKON_NEAR_M = 150;
 
 export async function joinByQr(token: string, input: WalkonInput, ip?: string | null) {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return { error: "That join code is not valid." };
@@ -62,6 +65,12 @@ export async function joinByPlatePin(plate: string, pin: string, input: WalkonIn
 async function walkOn(tripId: string, input: WalkonInput, how: "qr" | "pin", ip?: string | null) {
   const [t] = await db.select().from(schema.trips).where(eq(schema.trips.id, tripId));
   if (!t || !["boarding", "departed"].includes(t.status)) return { error: "This trip is not open to walk-on passengers." };
+  if (t.convoyId) return { error: "This trip is not open to walk-on passengers." };
+  if (t.kind === "private") {
+    // Same check as the one-tap join: you must be at the car (its live position from the traveller's phone).
+    const fresh = t.lastLat != null && t.lastLon != null && t.lastFixAt && Date.now() - t.lastFixAt.getTime() < 10 * 60_000;
+    if (!input.at || !fresh || haversineM([t.lastLon!, t.lastLat!], [input.at.lon, input.at.lat]) > WALKON_NEAR_M) return { error: "Join when you're at the car, with location on." };
+  }
   const name = input.name.trim();
   if (name.length < 2) return { error: "Give your full name." };
   const phone = normalizeNgPhone(input.phone);
@@ -82,7 +91,9 @@ async function walkOn(tripId: string, input: WalkonInput, how: "qr" | "pin", ip?
       nokNameEnc: encrypt(input.nokName.trim()), nokPhoneEnc: encrypt(nok), nokRelationship: input.nokRelationship?.trim() || null,
       boardingStatus: "boarded", boardedAt: new Date(), source: "walkon", verificationLevel: 0,
     }).returning({ id: schema.passengers.id });
-    await audit(null, "walkon_join", "passenger", p.id, how, ip ?? null);
+    await audit(input.userId ?? null, "walkon_join", "passenger", p.id, how, ip ?? null);
+    // Signed in: the phone is linked as pending and confirms once it moves with the vehicle (~2 km), like a one-tap join.
+    if (input.userId) await db.insert(schema.tripJoins).values({ tripId, userId: input.userId, passengerId: p.id, status: "pending", source: "walkon", joinedLat: input.at?.lat ?? null, joinedLon: input.at?.lon ?? null, track: input.at ? [{ at: Date.now(), lat: input.at.lat, lon: input.at.lon }] : [] }).onConflictDoNothing();
     const link = await ensureFamilyLink(tripId, p.id);
     await addTripNote(tripId, "A walk-on passenger joined the trip.", "note", { label: "System" }).catch(() => null);
     return { ok: "You have joined this trip. Share the safety link with your family.", passengerId: p.id, seat, url: link.url, token: link.token };

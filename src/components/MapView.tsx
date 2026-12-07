@@ -29,6 +29,8 @@ export interface MapData {
   shapes?: GeoJSON.FeatureCollection;
   /** Free lines, e.g. a replayed trail and its deviation segments. */
   lines?: MapLine[];
+  /** FRSC critical corridors (always covered): a soft blue road band with a label along the line. */
+  frsc?: { id: string; name: string; path: LngLat[] }[];
 }
 
 if (typeof window !== "undefined") maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -83,6 +85,7 @@ function toGeo(d: MapData) {
       ...d.draft.map((p) => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: p }, properties: {} })),
     ] : []),
     shapes: d.shapes ?? fc([]),
+    frsc: fc((d.frsc ?? []).filter((c) => c.path.length >= 2).map((c) => ({ type: "Feature", geometry: { type: "LineString", coordinates: c.path }, properties: { id: c.id, name: c.name } }))),
     lines: fc((d.lines ?? []).filter((l) => l.path.length >= 2).map((l) => ({ type: "Feature", geometry: { type: "LineString", coordinates: l.path }, properties: { id: l.id, color: l.color, width: l.width ?? 3, dashed: l.dashed ? 1 : 0, opacity: l.opacity ?? 0.95, title: l.title ?? "", kicker: l.kicker ?? "" } }))),
     points: fc((d.points ?? []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { id: p.id, label: p.label, kind: p.kind, ...(pointIcon(p) ? { icon: pointIcon(p) } : {}), ...(p.color ? { color: p.color } : {}), ...(p.kind === "landmark" ? { lmKind: isLandmarkKind(p.lmKind) ? p.lmKind : "other", sel: p.sel ? 1 : 0 } : {}), ...(p.severity ? { severity: p.severity } : {}), ...(p.at ? { at: p.at } : {}), ...(p.plate ? { plate: p.plate } : {}), ...(p.operator ? { operator: p.operator } : {}), ...(p.state ? { state: p.state } : {}), ...(p.lga ? { lga: p.lga } : {}), ...(p.distanceM != null ? { distanceM: p.distanceM } : {}) } }))),
   };
@@ -176,7 +179,10 @@ export default function MapView({
       const real = markersRef.current === "realistic";
       const g = toGeo(dataRef.current);
       const src = (id: string, d: GeoJSON.FeatureCollection) => m.addSource(id, { type: "geojson", data: d });
-      src("sc-shapes", g.shapes); src("sc-lines", g.lines); src("sc-corridors", g.corridors); src("sc-routes", g.routes); src("sc-draft", g.draft); src("sc-points", g.points); src("sc-vehicles", g.vehicles); src("sc-vehicles-leaders", fc([])); src("sc-vehicles-clusters", fc([]));
+      src("sc-shapes", g.shapes); src("sc-frsc", g.frsc); src("sc-lines", g.lines); src("sc-corridors", g.corridors); src("sc-routes", g.routes); src("sc-draft", g.draft); src("sc-points", g.points); src("sc-vehicles", g.vehicles); src("sc-vehicles-leaders", fc([])); src("sc-vehicles-clusters", fc([]));
+      m.addLayer({ id: "sc-frsc-band", type: "line", source: "sc-frsc", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#4C8DFF", "line-opacity": tone === "dark" ? 0.16 : 0.12, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 7, 12, 26] } });
+      m.addLayer({ id: "sc-frsc-line", type: "line", source: "sc-frsc", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#4C8DFF", "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.4, 12, 3], "line-dasharray": [4, 2] } });
+      m.addLayer({ id: "sc-frsc-label", type: "symbol", source: "sc-frsc", minzoom: 5.5, layout: { "text-field": ["get", "name"], "text-size": 11, "text-font": ["Noto Sans Regular"], "symbol-placement": "line", "symbol-spacing": 420, "text-max-angle": 30, "text-optional": true }, paint: { "text-color": tone === "dark" ? "#9DBEFF" : "#2357C6", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.6 } });
       m.addLayer({ id: "sc-corridor-fill", type: "fill", source: "sc-corridors", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } });
       m.addLayer({ id: "sc-corridor-line", type: "line", source: "sc-corridors", paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [3, 2] } });
       m.addLayer({ id: "sc-corridor-label", type: "symbol", source: "sc-corridors", layout: { "text-field": ["get", "name"], "text-size": 11, "text-font": ["Noto Sans Regular"], "symbol-placement": "point" }, paint: { "text-color": "#F2A93B", "text-halo-color": tone === "dark" ? "#0B1426" : "#fff", "text-halo-width": 1.5 } });
@@ -249,6 +255,7 @@ export default function MapView({
     (m.getSource("sc-points") as GeoJSONSource).setData(g.points);
     (m.getSource("sc-shapes") as GeoJSONSource).setData(g.shapes);
     (m.getSource("sc-lines") as GeoJSONSource).setData(g.lines);
+    (m.getSource("sc-frsc") as GeoJSONSource | undefined)?.setData(g.frsc);
   }, [data]);
 
   useEffect(() => {

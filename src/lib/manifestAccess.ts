@@ -15,6 +15,13 @@ export async function isFrscViewer(v: Viewer): Promise<boolean> {
   return rows.some((r) => r.kind === "frsc");
 }
 
+/** A government convoy trip (or any trip of a government group). FRSC's standing manifest access excludes these. */
+export async function isGovTrip(tripId: string): Promise<boolean> {
+  const [r] = await db.select({ convoyId: schema.trips.convoyId, groupKind: schema.tenants.groupKind }).from(schema.trips)
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).where(eq(schema.trips.id, tripId));
+  return !!r && (!!r.convoyId || r.groupKind === "government");
+}
+
 export async function destParkTenantIds(destParkId: string | null | undefined): Promise<string[]> {
   if (!destParkId) return [];
   return (await db.select({ a: schema.parks.authorityTenantId }).from(schema.parks).where(eq(schema.parks.id, destParkId)))
@@ -32,7 +39,9 @@ export async function manifestContext(v: Viewer, trip: { id: string; tenantId: s
   const [req] = await db.select({ id: schema.manifestRequests.id }).from(schema.manifestRequests)
     .where(and(eq(schema.manifestRequests.tripId, trip.id), eq(schema.manifestRequests.requesterUserId, v.user.id), eq(schema.manifestRequests.status, "approved")));
   const { cistechManifestRead } = await getSettings();
+  const govConvoy = await isGovTrip(trip.id);
   const ctx: ManifestCtx = {
+    govConvoy,
     activeIncident: active.length > 0,
     agencyGranted: granted.length > 0,
     cistechRead: cistechManifestRead,
@@ -61,7 +70,7 @@ export async function dispatchManifest(tripId: string) {
     .from(schema.memberships).innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
     .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
     .where(and(eq(schema.tenants.type, "agency"), eq(schema.tenants.agencyKind, "frsc"), eq(schema.memberships.role, "agency_officer"), eq(schema.users.status, "active")));
-  for (const f of frsc) targets.push({ audience: "frsc", userId: f.userId, tenantId: f.tenantId });
+  if (!(await isGovTrip(tripId))) for (const f of frsc) targets.push({ audience: "frsc", userId: f.userId, tenantId: f.tenantId });
   const uniq = new Map<string, { audience: string; userId: string; tenantId: string }>();
   for (const t of targets) if (!uniq.has(t.userId)) uniq.set(t.userId, t);
   const rows = [...uniq.values()];
@@ -211,3 +220,43 @@ export async function agencyManifestList(v: Viewer, limit = 40) {
 
 export { type ManifestPiiField };
 
+
+export type FeedFilters = { q?: string; kind?: string; status?: string; corridor?: string };
+export type FeedRow = { id: string; code: string; kind: "public" | "private" | "convoy"; status: string; at: Date | null; origin: string; destination: string; plate: string; operator: string; pax: number; frsc: string | null; frscName: string | null };
+const FEED_STATUSES: Record<string, string[]> = { live: ["scheduled", "boarding", "departed"], scheduled: ["scheduled"], boarding: ["boarding"], departed: ["departed"], arrived: ["arrived"], all: ["scheduled", "boarding", "departed", "arrived"] };
+
+/**
+ * The standing manifest feed: every public (operator/park) and private trip, with or without an incident.
+ * FRSC officers: government convoys and government groups excluded. Super admin: everything, convoys included.
+ * Rows carry no personal data; the manifest page masks by default and audits every reveal. Null for anyone else.
+ */
+export async function manifestFeed(v: Viewer, f: FeedFilters = {}, limit = 200): Promise<{ who: "super" | "frsc"; rows: FeedRow[] } | null> {
+  const who = v.isSuperAdmin ? "super" as const : (await isFrscViewer(v)) && v.memberships.some((m) => m.role === "agency_officer") ? "frsc" as const : null;
+  if (!who) return null;
+  const { sql: dsql, or, ilike, isNull, ne } = await import("drizzle-orm");
+  const { routeCorridor, frscCorridor } = await import("./frsc/corridors");
+  const statuses = FEED_STATUSES[f.status ?? "live"] ?? FEED_STATUSES.live;
+  const where = [inArray(schema.trips.status, statuses as never)];
+  if (who === "frsc") { where.push(isNull(schema.trips.convoyId)); where.push(ne(schema.tenants.groupKind, "government")); }
+  if (f.kind === "private") where.push(eq(schema.trips.kind, "private"));
+  if (f.kind === "public") { where.push(ne(schema.trips.kind, "private")); where.push(isNull(schema.trips.convoyId)); }
+  if (f.kind === "convoy" && who === "super") where.push(dsql`${schema.trips.convoyId} is not null`);
+  const q = (f.q ?? "").trim().slice(0, 40).replace(/[%_\\]/g, "");
+  if (q) where.push(or(ilike(schema.trips.code, `%${q}%`), ilike(schema.vehicles.plate, `%${q}%`), ilike(schema.routes.origin, `%${q}%`), ilike(schema.routes.destination, `%${q}%`), ilike(schema.tenants.name, `%${q}%`))!);
+  const rows = await db.select({
+    id: schema.trips.id, code: schema.trips.code, kind: schema.trips.kind, convoyId: schema.trips.convoyId, status: schema.trips.status,
+    at: dsql<Date | null>`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt})`, origin: schema.routes.origin, destination: schema.routes.destination,
+    path: schema.routes.path, plate: schema.vehicles.plate, operator: schema.tenants.name,
+    pax: dsql<number>`(select count(*)::int from passengers p where p.trip_id = ${schema.trips.id})`,
+  }).from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
+    .innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId)).innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId))
+    .where(and(...where)).orderBy(desc(dsql`coalesce(${schema.trips.departedAt}, ${schema.trips.scheduledAt})`)).limit(limit);
+  const out: FeedRow[] = [];
+  for (const r of rows) {
+    const c = r.convoyId ? null : routeCorridor(r.path as [number, number][]);
+    if (f.corridor && (f.corridor === "any" ? !c : c?.key !== f.corridor)) continue;
+    const at = r.at ? new Date(r.at) : null;
+    out.push({ id: r.id, code: r.code, kind: r.convoyId ? "convoy" : r.kind === "private" ? "private" : "public", status: r.status, at, origin: r.origin, destination: r.destination, plate: r.kind === "private" ? r.plate : r.plate, operator: r.kind === "private" ? "Private trip" : r.operator, pax: Number(r.pax) || 0, frsc: c ? `FRSC ${c.n}` : null, frscName: c ? frscCorridor(c.key)!.name : null });
+  }
+  return { who, rows: out };
+}

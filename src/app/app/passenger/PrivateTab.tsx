@@ -12,6 +12,8 @@ import { distanceToPath, type LngLat } from "@/lib/geo";
 import { nearestTown } from "@/lib/towns";
 import { activePrivateTrip, myCompanions, myPrivateTrips, myVehicles, travellerProfile } from "@/lib/privateTrips";
 import { PrivateLive } from "./PrivateLive";
+import { PrivateJoinCode } from "./PrivateJoinCode";
+import { FrscNotice } from "@/components/frsc/FrscNotice";
 import { addMyCompanion, addMyVehicle, removeMyCompanion, removeMyVehicle, saveTravellerProfile, startMyTrip } from "./privateActions";
 
 const hm = (d: Date) => new Intl.DateTimeFormat("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -61,6 +63,7 @@ export async function PrivateTab({ phoneHash, paging }: { phoneHash: string; pag
             </div>
           )}
         </section>
+        <PrivateJoinCode tripId={active.t.id} plate={active.v.plate} />
         <Card><PrivateLive tripId={active.t.id} code={active.t.code} dueCheckin={due} shared={!!active.p.shareTokenHash} hasNok={!!prof?.nokPhone} /></Card>
         <EmergencyLine />
         <History rows={history} paging={paging} />
@@ -145,6 +148,7 @@ export async function PrivateTab({ phoneHash, paging }: { phoneHash: string; pag
             )}
             <label className={lbl}>Check-in reminder<select name="checkinEvery" defaultValue="60" className={inp}><option value="30">Every 30 min</option><option value="60">Every hour</option><option value="120">Every 2 hours</option></select></label>
             <button className="btn btn-primary btn-lg" data-testid="private-start">Start trip</button>
+            <FrscNotice />
           </ActionForm>
         </section>
       ) : <Empty icon="CarFront" title="Almost ready">Save your profile and add a car to start a trip.</Empty>}

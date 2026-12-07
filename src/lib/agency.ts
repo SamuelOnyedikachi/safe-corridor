@@ -28,22 +28,41 @@ export function feedTargets<A extends { id: string; agencyKind: string | null; c
 }
 
 export async function autoFeedAgencies(incidentId: string) {
-  if (!(await getSettings()).agencyAutoFeed) return 0;
   const [i] = await db.select().from(schema.incidents).where(eq(schema.incidents.id, incidentId));
   if (!i) return 0;
+  // FRSC critical corridors are always covered: alarms there go to FRSC straight away (government convoys keep their own room).
+  const corridor = await incidentCorridor(i);
+  if (corridor && i.frscCorridor !== corridor.key) await db.update(schema.incidents).set({ frscCorridor: corridor.key }).where(eq(schema.incidents.id, incidentId));
+  const autoFeed = (await getSettings()).agencyAutoFeed;
+  if (!autoFeed && !corridor) return 0;
   const town = i.lat != null && i.lon != null ? nearestTown([i.lon, i.lat]) : null;
   const agencies = await db.select().from(schema.tenants).where(and(eq(schema.tenants.type, "agency"), eq(schema.tenants.status, "active")));
-  const targets = feedTargets(i.trigger, i.severity, town?.state ?? null, agencies);
+  const targets = autoFeed ? feedTargets(i.trigger, i.severity, town?.state ?? null, agencies) : [];
+  if (corridor) for (const a of agencies) if (a.agencyKind === "frsc" && !targets.some((t) => t.id === a.id)) targets.push(a);
   let n = 0;
   for (const a of targets) {
     const ins = await db.insert(schema.agencyGrants).values({ incidentId, agencyTenantId: a.id, grantedBy: null, source: "auto", expiresAt: new Date(Date.now() + 48 * 3_600_000) }).onConflictDoNothing().returning();
     if (!ins.length) continue;
     n++;
     if (!i.agencyTenantId) await db.update(schema.incidents).set({ agencyTenantId: a.id }).where(eq(schema.incidents.id, incidentId));
-    await appendEvent(incidentId, "agency_feed", null, `Automatic alert to ${a.name}`, { agency: a.name, kind: a.agencyKind, near: town ? `${town.name}, ${town.state}` : null });
-    if (a.phone) await enqueue({ to: a.phone, purpose: "agency_feed", incidentId, body: `Safe Corridor ${TRIGGER_LABEL[i.trigger as Trigger]} (high)${town ? ` near ${town.name}, ${town.state}` : ""}. Ref ${incidentId.slice(0, 8)}. Open the agency room.` });
+    const onCorridor = corridor && a.agencyKind === "frsc" ? ` (FRSC critical corridor ${corridor.n}: ${corridor.name})` : "";
+    await appendEvent(incidentId, "agency_feed", null, `Automatic alert to ${a.name}${onCorridor}`, { agency: a.name, kind: a.agencyKind, near: town ? `${town.name}, ${town.state}` : null, corridor: corridor?.key ?? null });
+    if (a.phone) await enqueue({ to: a.phone, purpose: "agency_feed", incidentId, body: `Safe Corridor ${TRIGGER_LABEL[i.trigger as Trigger]} (${i.severity})${town ? ` near ${town.name}, ${town.state}` : ""}${corridor ? ` on critical corridor ${corridor.n}` : ""}. Ref ${incidentId.slice(0, 8)}. Open the agency room.` });
   }
   return n;
+}
+
+/** The FRSC critical corridor an alarm is on: its position first, else its trip's route. Never for government convoys. */
+export async function incidentCorridor(i: { lat: number | null; lon: number | null; tripId: string | null }) {
+  const { corridorAt, routeCorridor } = await import("./frsc/corridors");
+  let path: [number, number][] | null = null;
+  if (i.tripId) {
+    const [t] = await db.select({ convoyId: schema.trips.convoyId, path: schema.routes.path }).from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).where(eq(schema.trips.id, i.tripId));
+    if (t?.convoyId) return null;
+    path = (t?.path as [number, number][] | undefined) ?? null;
+  }
+  if (i.lat != null && i.lon != null) { const c = corridorAt([i.lon, i.lat]); if (c) return c; }
+  return path ? routeCorridor(path) : null;
 }
 
 const sqlAgencyName = sql<string>`(select name from tenants a where a.id = ${schema.agencyGrants.agencyTenantId})`;

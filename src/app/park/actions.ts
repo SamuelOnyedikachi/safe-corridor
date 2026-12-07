@@ -104,6 +104,7 @@ export async function addPassenger(tripId: string, _: FormState, fd: FormData): 
     }).returning({ id: schema.passengers.id });
     await audit(v.user.id, "passenger_add", "passenger", row.id, [nin ? "nin" : null, photo ? `photo_id:${p.data.photoIdType}` : null].filter(Boolean).join(" ") || null, await clientIp());
   } catch { return { error: `Seat ${p.data.seatNo} is already taken.` }; }
+  void import("@/lib/tripJoins").then((m) => m.notifyManifestJoins(tripId)).catch(() => null);
   revalidatePath(`/park/trips/${tripId}`);
   return { ok: `Seat ${p.data.seatNo} added.` };
 }

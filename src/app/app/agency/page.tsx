@@ -6,7 +6,10 @@ import { redirect } from "next/navigation";
 import { WrongRole } from "@/components/app/WrongRole";
 import { gateApp } from "@/lib/appGate";
 import { agencyIncidents } from "@/lib/agency";
-import { agencyManifestList } from "@/lib/manifestAccess";
+import { agencyManifestList, manifestFeed } from "@/lib/manifestAccess";
+import { ManifestFeed } from "@/components/manifest/ManifestFeed";
+import { CorridorBadge } from "@/components/frsc/CorridorBadge";
+import { frscCorridor } from "@/lib/frsc/corridors";
 import { ManifestRequestForm } from "@/components/manifest/RequestForms";
 import { SealedPdfLink } from "@/components/manifest/SealedPdfLink";
 import { TRIGGER_LABEL } from "@/lib/incidents";
@@ -44,6 +47,17 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
   }
 
   if (tab === "manifests") {
+    const filters = { q: sp.q, kind: sp.kind, status: sp.status, corridor: sp.corridor };
+    const feed = await manifestFeed(v, filters);
+    if (feed) {
+      return (
+        <AppChrome slug="agency" tab="manifests" title="Manifests">
+          <p className="text-sm text-snow/60">Every public and private trip, with or without an incident. Convoys excluded.</p>
+          <ManifestFeed rows={pageSlice(feed.rows, paging)} filters={filters} action="/app/agency" hidden={{ tab: "manifests" }} />
+          <Pagination total={feed.rows.length} page={paging.page} size={paging.size} />
+        </AppChrome>
+      );
+    }
     const list = await agencyManifestList(v);
     const pagingM = await pagingFor(v, sp);
     return (
@@ -86,7 +100,7 @@ export default async function AgencyApp({ searchParams }: { searchParams: Promis
             <div className="flex items-start gap-3">
               <NavIcon name="Siren" tint={urgent || high ? "alert" : live ? "amber" : undefined} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-2"><b className="min-w-0 leading-snug">{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><Badge tone={!live ? "mute" : high ? "alert" : "warn"} dot={urgent} className="ml-auto capitalize">{i.status.replace(/_/g, " ")}</Badge></div>
+                <div className="flex items-start gap-2"><b className="min-w-0 leading-snug">{TRIGGER_LABEL[i.trigger as Trigger] ?? i.trigger}</b><CorridorBadge label={frscCorridor(i.frscCorridor) ? `FRSC ${frscCorridor(i.frscCorridor)!.n}` : null} title={frscCorridor(i.frscCorridor)?.name} /><Badge tone={!live ? "mute" : high ? "alert" : "warn"} dot={urgent} className="ml-auto capitalize">{i.status.replace(/_/g, " ")}</Badge></div>
                 <p className="mt-0.5 text-xs text-snow/55">{plate} · {operator} · {i.lat != null && i.lon != null ? `near ${nearestTown([i.lon, i.lat]).name}` : "location pending"}</p>
               </div>
             </div>

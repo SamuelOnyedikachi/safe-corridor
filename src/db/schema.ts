@@ -373,6 +373,8 @@ export const positions = pgTable("positions", {
 export const incidents = pgTable("incidents", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  /** FRSC critical corridor key (frsc-01…frsc-11) when the alarm is on one; routed to FRSC straight away. */
+  frscCorridor: text("frsc_corridor"),
   tripId: uuid("trip_id").references(() => trips.id),
   vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
   trigger: triggerEnum("trigger").notNull(),
@@ -1503,3 +1505,29 @@ export const activityEvents = pgTable("activity_events", {
   activity: text("activity").notNull(),
   entering: boolean("entering").notNull().default(true),
 }, (t) => [index("activity_events_user_at").on(t.userId, t.at)]);
+
+/**
+ * A passenger's own phone linked to a public or private trip. "pending" after a tap near the vehicle; "on_board" once the
+ * phone has moved with the vehicle for about 2 km (or was auto-linked by co-movement, then unconfirmed); "expired" or "left"
+ * otherwise. Pending links never show on maps, counts or alerts; the agent's check-in stays the boarded record.
+ */
+export const tripJoins = pgTable("trip_joins", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  passengerId: uuid("passenger_id").references(() => passengers.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("pending"),
+  source: text("source").notNull().default("tap"),
+  confirmed: boolean("confirmed").notNull().default(false),
+  joinedLat: doublePrecision("joined_lat"),
+  joinedLon: doublePrecision("joined_lon"),
+  coMovedM: doublePrecision("co_moved_m").notNull().default(0),
+  /** Recent phone positions sent while the join card is open (last 60), used only to check co-movement. */
+  track: jsonb("track").$type<{ at: number; lat: number; lon: number }[]>().notNull().default([]),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  onBoardAt: timestamp("on_board_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endReason: text("end_reason"),
+  notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("trip_joins_trip_user").on(t.tripId, t.userId), index("trip_joins_user").on(t.userId, t.status)]);

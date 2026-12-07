@@ -25,6 +25,7 @@ import { getSettings } from "@/lib/settings";
 import { PrivateTab } from "./PrivateTab";
 import { PrivateLive } from "./PrivateLive";
 import { activePrivateTrip } from "@/lib/privateTrips";
+import { JoinCards } from "@/components/joins/JoinCards";
 
 export const dynamic = "force-dynamic";
 export const metadata = appMetadata("passenger");
@@ -114,6 +115,7 @@ export default async function PassengerApp({ searchParams }: { searchParams: Pro
   return (
     <AppChrome extraTabs={helpTabs} slug="passenger" tab="tickets" title="My tickets" badge={{ sos: live.length }}>
       {!phoneHash && <Empty icon="Ticket" title="Add your phone number">Tickets are found by the phone number on your booking.</Empty>}
+      {v && <JoinCards />}
       {ai.ticketSnap && (
         <Link href="/my-travels" className="card sc-lift flex items-center gap-3 p-3.5" data-ai="snap-link">
           <NavIcon name="Sparkles" tint="amber" />
