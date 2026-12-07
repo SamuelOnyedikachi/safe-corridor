@@ -753,6 +753,17 @@
    "pages": []
   },
   {
+   "id": "doc:everyday-rides#app",
+   "kind": "doc",
+   "route": "/docs/everyday-rides",
+   "anchor": "app",
+   "title": "In the Android app",
+   "page": "My rides and left items",
+   "text": "In the Android app. The Safe Corridor app for Android remembers rides with the screen off. It also adds two optional switches on the same screen. Wi-Fi nearby sends scrambled Wi-Fi IDs (never network names), at most 4 scans every 2 minutes. Nearby phones uses Bluetooth IDs that change every 15 minutes. Drivers' ride requests ring like a phone call, even when the phone is locked. On iPhone, Wi-Fi scanning isn't possible.",
+   "access": "public",
+   "pages": []
+  },
+  {
    "id": "doc:everyday-rides#family-eta",
    "kind": "doc",
    "route": "/docs/everyday-rides",

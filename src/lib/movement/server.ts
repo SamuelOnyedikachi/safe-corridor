@@ -16,33 +16,41 @@ export const CONSENT_VERSION = "movement-2026-12";
 export const LOST_WINDOW_MS = 72 * 3_600_000;
 const LOOKBACK_MS = 6 * 3_600_000;
 
-export type Consent = { location: boolean; motion: boolean; consentedAt: Date | null };
+export type Consent = { location: boolean; motion: boolean; wifi: boolean; nearby: boolean; consentedAt: Date | null };
 
 export async function getConsent(userId: string): Promise<Consent> {
   const [c] = await db.select().from(schema.movementConsents).where(eq(schema.movementConsents.userId, userId));
-  return { location: !!c?.location, motion: !!c?.motion, consentedAt: c?.consentedAt ?? null };
+  return { location: !!c?.location, motion: !!c?.motion, wifi: !!c?.wifi, nearby: !!c?.nearby, consentedAt: c?.consentedAt ?? null };
 }
 
-/** Saves the switches and logs one consent event per signal that changed. */
-export async function setConsent(userId: string, next: { location: boolean; motion: boolean }, ip: string | null): Promise<Consent> {
+/** Saves the switches and logs one consent event per signal that changed. Wi-Fi and nearby phones (app only) need location. */
+export async function setConsent(userId: string, next: { location: boolean; motion: boolean; wifi?: boolean; nearby?: boolean }, ip: string | null): Promise<Consent> {
   const before = await getConsent(userId);
   const motion = next.location && next.motion; // motion only helps alongside location
+  const wifi = next.location && (next.wifi ?? before.wifi);
+  const nearby = next.location && (next.nearby ?? before.nearby);
   const now = new Date();
   const on = next.location || motion;
-  await db.insert(schema.movementConsents).values({ userId, location: next.location, motion, version: CONSENT_VERSION, consentedAt: on ? now : null, withdrawnAt: on ? null : now, updatedAt: now })
-    .onConflictDoUpdate({ target: schema.movementConsents.userId, set: { location: next.location, motion, version: CONSENT_VERSION, consentedAt: on ? (before.consentedAt ?? now) : before.consentedAt, withdrawnAt: on ? null : now, updatedAt: now } });
+  const vals = { location: next.location, motion, wifi, nearby, version: CONSENT_VERSION };
+  await db.insert(schema.movementConsents).values({ userId, ...vals, consentedAt: on ? now : null, withdrawnAt: on ? null : now, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.movementConsents.userId, set: { ...vals, consentedAt: on ? (before.consentedAt ?? now) : before.consentedAt, withdrawnAt: on ? null : now, updatedAt: now } });
   const ipHash = ip ? hmac(ip, "consent-ip").slice(0, 32) : null;
-  const events = ([["location", next.location, before.location], ["motion", motion, before.motion]] as const)
+  const events = ([["location", next.location, before.location], ["motion", motion, before.motion], ["wifi", wifi, before.wifi], ["nearby", nearby, before.nearby]] as const)
     .filter(([, n, b]) => n !== b).map(([signal, granted]) => ({ userId, signal, granted, version: CONSENT_VERSION, ipHash }));
   if (events.length) await db.insert(schema.consentEvents).values(events);
   if (events.length) await audit(userId, on ? "movement_consent" : "movement_withdraw", "user", userId, events.map((e) => `${e.signal}:${e.granted ? "on" : "off"}`).join(","), ip);
-  return { location: next.location, motion, consentedAt: on ? (before.consentedAt ?? now) : before.consentedAt };
+  if (!wifi && before.wifi) await db.delete(schema.wifiScans).where(eq(schema.wifiScans.userId, userId));
+  if (!nearby && before.nearby) await db.delete(schema.bleSightings).where(eq(schema.bleSightings.userId, userId));
+  return { location: next.location, motion, wifi, nearby, consentedAt: on ? (before.consentedAt ?? now) : before.consentedAt };
 }
 
 /** Deletes every movement record of mine (points, rides). Lost-item threads stay for the driver and operator until retention. */
 export async function deleteMyMovement(userId: string, ip: string | null) {
   await db.delete(schema.movementPoints).where(eq(schema.movementPoints.userId, userId));
   await db.delete(schema.movementSegments).where(eq(schema.movementSegments.userId, userId));
+  await db.delete(schema.wifiScans).where(eq(schema.wifiScans.userId, userId));
+  await db.delete(schema.bleSightings).where(eq(schema.bleSightings.userId, userId));
+  await db.delete(schema.activityEvents).where(eq(schema.activityEvents.userId, userId));
   await audit(userId, "movement_delete", "user", userId, null, ip);
 }
 

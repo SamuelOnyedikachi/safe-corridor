@@ -1,9 +1,10 @@
 "use client";
 import { useEffect } from "react";
+import { nativeApp, nativeSync } from "./native";
 
 /** Fired by the My rides switches so the tracker starts or stops without a reload. */
 export const MOVEMENT_EVENT = "sc:movement";
-export type MovementPrefs = { location: boolean; motion: boolean };
+export type MovementPrefs = { location: boolean; motion: boolean; wifi?: boolean; nearby?: boolean };
 
 const FLUSH_MS = 30_000, MIN_GAP_MS = 5_000, MAX_BUFFER = 240;
 type Pt = { at: number; lat: number; lon: number; acc: number | null; speed: number | null; heading: number | null; motion: number | null };
@@ -29,6 +30,7 @@ export function MovementTracker({ initial }: { initial: MovementPrefs }) {
       fetch("/api/movement/points", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
     };
     const start = () => {
+      if (nativeApp()) { nativeSync(); return; } // the app's background service records instead
       if (watch != null || !("geolocation" in navigator)) return;
       watch = navigator.geolocation.watchPosition((p) => {
         if (p.timestamp - lastAt < MIN_GAP_MS) return;

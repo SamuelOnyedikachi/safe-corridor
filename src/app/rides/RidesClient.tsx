@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Activity, BadgeCheck, Camera, Car, Check, ChevronRight, MapPin, MoreHorizontal, Package, Route, ShieldCheck, Trash2, X } from "lucide-react";
+import { Activity, BadgeCheck, Bluetooth, Camera, Car, Check, ChevronRight, MapPin, MoreHorizontal, Package, Route, ShieldCheck, Trash2, Wifi, X } from "lucide-react";
+import { nativePlatform, nativeSync } from "@/components/global/native";
 import { MOVEMENT_EVENT, type MovementPrefs } from "@/components/global/MovementTracker";
 import type { RideView } from "@/lib/movement/server";
 import { changeRideMode, confirmRide, deleteMyRides, hideMyRide, reportLostItem } from "./actions";
@@ -46,6 +47,8 @@ export function RidesConsent({ initial, days, compact = false }: { initial: Move
   const [p, setP] = useState(initial.location ? initial : { location: true, motion: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<"android" | "ios" | null>(null);
+  useEffect(() => setPlatform(nativePlatform()), []);
   const save = async (next: MovementPrefs) => {
     setBusy(true); setErr(null);
     try {
@@ -55,6 +58,7 @@ export function RidesConsent({ initial, days, compact = false }: { initial: Move
       if (!r.ok) { setErr("Could not save. Try again."); return; }
       const j = await r.json() as MovementPrefs;
       setP(j);
+      nativeSync();
       window.dispatchEvent(new CustomEvent(MOVEMENT_EVENT, { detail: j }));
       router.refresh();
     } finally { setBusy(false); }
@@ -71,6 +75,20 @@ export function RidesConsent({ initial, days, compact = false }: { initial: Move
         <span className="min-w-0 flex-1"><b className="block text-sm">Motion</b><span className="block text-xs text-snow/55">Helps tell walking from riding. Optional.</span></span>
         <Switch label="Motion" on={p.motion} disabled={busy || !p.location} onChange={(v) => { const n = { ...p, motion: v }; setP(n); if (compact || initial.location) void save(n); }} />
       </label>
+      {platform === "android" && (
+        <label className="flex items-center gap-3 p-4">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint/12 text-mint"><Wifi className="h-4 w-4" aria-hidden /></span>
+          <span className="min-w-0 flex-1"><b className="block text-sm">Wi-Fi nearby</b><span className="block text-xs text-snow/55">Scrambled Wi-Fi IDs make rides more accurate. Optional.</span></span>
+          <Switch label="Wi-Fi nearby" on={!!p.wifi} disabled={busy || !p.location} onChange={(v) => { const n = { ...p, wifi: v }; setP(n); if (compact || initial.location) void save(n); }} />
+        </label>
+      )}
+      {platform && (
+        <label className="flex items-center gap-3 p-4">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint/12 text-mint"><Bluetooth className="h-4 w-4" aria-hidden /></span>
+          <span className="min-w-0 flex-1"><b className="block text-sm">Nearby phones</b><span className="block text-xs text-snow/55">Bluetooth spots the driver's phone. IDs change every 15 min.</span></span>
+          <Switch label="Nearby phones" on={!!p.nearby} disabled={busy || !p.location} onChange={(v) => { const n = { ...p, nearby: v }; setP(n); if (compact || initial.location) void save(n); }} />
+        </label>
+      )}
     </div>
   );
   if (compact) return <div className="grid gap-3">{rows}{err && <p role="alert" className="text-xs text-alert">{err}</p>}</div>;

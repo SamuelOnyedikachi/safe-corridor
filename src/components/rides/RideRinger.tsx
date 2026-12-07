@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { nativeApp, nativeSync } from "@/components/global/native";
 import { BellRing, Check, MapPin, Navigation, Phone, X } from "lucide-react";
 import { enablePush, startRing, stopRing, unlockRing } from "./ring";
 import { dist, naira } from "@/lib/rides.labels";
@@ -61,7 +62,8 @@ export function RideRinger({ initialOn }: { initialOn: boolean }) {
     setBusy(false);
     if (!r.ok) { setErr(j.error ?? "Could not switch."); return; }
     setOn(next);
-    if (next) void enablePush();
+    nativeSync(); // in the app, the background service rings like a call even when locked
+    if (next && !nativeApp()) void enablePush();
   };
   const act = async (url: string, body?: object) => {
     setBusy(true); setErr(null);

@@ -29,3 +29,6 @@ Operators see requests for their vehicles under **Fleet → Left items**, with f
 
 ## Family links: show my way {#family-eta}
 On a family link, **Show my way to {name}** uses your phone's location (not saved) to draw a route to the traveller, or to the arrival point before their first position, and shows a live chip such as *4 min from David*, ending with *Arriving now*. It walks when close (under about 1.5 km) and drives when farther, and only works within about 30 km.
+
+## In the Android app {#app}
+The Safe Corridor app for Android remembers rides with the screen off. It also adds two optional switches on the same screen. **Wi-Fi nearby** sends scrambled Wi-Fi IDs (never network names), at most 4 scans every 2 minutes. **Nearby phones** uses Bluetooth IDs that change every 15 minutes. Drivers' ride requests ring like a phone call, even when the phone is locked. On iPhone, Wi-Fi scanning isn't possible.

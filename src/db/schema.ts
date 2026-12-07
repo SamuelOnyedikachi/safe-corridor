@@ -1276,6 +1276,9 @@ export const movementConsents = pgTable("movement_consents", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   location: boolean("location").notNull().default(false),
   motion: boolean("motion").notNull().default(false),
+  /** Android app only: Wi-Fi scans (hashed BSSIDs) and nearby-phone Bluetooth IDs. Both need location. */
+  wifi: boolean("wifi").notNull().default(false),
+  nearby: boolean("nearby").notNull().default(false),
   version: text("version").notNull(),
   consentedAt: timestamp("consented_at", { withTimezone: true }),
   withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
@@ -1446,3 +1449,57 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
 }, (t) => [index("push_subscriptions_user").on(t.userId)]);
+
+/** Phones running the Safe Corridor app (Android/iOS shell). */
+export const nativeDevices = pgTable("native_devices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  installId: text("install_id").notNull(),
+  platform: text("platform").notNull(),
+  appVersion: text("app_version"),
+  model: text("model"),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("native_devices_user_install").on(t.userId, t.installId)]);
+
+/** Opt-in Wi-Fi scans: one row per access point seen. BSSID is a salted HMAC; the network name is never stored. */
+export const wifiScans = pgTable("wifi_scans", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  scanId: uuid("scan_id").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  accuracyM: doublePrecision("accuracy_m"),
+  bssidHash: text("bssid_hash").notNull(),
+  rssi: integer("rssi"),
+  freqMhz: integer("freq_mhz"),
+}, (t) => [index("wifi_scans_user_at").on(t.userId, t.at), index("wifi_scans_bssid_at").on(t.bssidHash, t.at)]);
+
+/** Rotating Bluetooth IDs the app advertises (15-minute windows); only the server can map one back to a user. */
+export const bleTokens = pgTable("ble_tokens", {
+  token: text("token").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  validFrom: timestamp("valid_from", { withTimezone: true }).notNull(),
+  validTo: timestamp("valid_to", { withTimezone: true }).notNull(),
+}, (t) => [index("ble_tokens_user").on(t.userId, t.validTo)]);
+
+/** Another Safe Corridor phone seen nearby over Bluetooth (co-presence evidence for ride matching). */
+export const bleSightings = pgTable("ble_sightings", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  seenUserId: uuid("seen_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  rssi: integer("rssi"),
+}, (t) => [index("ble_sightings_user_at").on(t.userId, t.at), index("ble_sightings_seen_at").on(t.seenUserId, t.at)]);
+
+/** Activity Recognition transitions from the phone (in_vehicle, walking, still, on_bicycle, running). */
+export const activityEvents = pgTable("activity_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  activity: text("activity").notNull(),
+  entering: boolean("entering").notNull().default(true),
+}, (t) => [index("activity_events_user_at").on(t.userId, t.at)]);

@@ -17,6 +17,10 @@ export async function runRetention() {
   // lost-item report is kept until that report is older than the main period; the 72 h lost-item window is always covered (min 7 days).
   const md = `${Math.max(st.movementRetentionDays, 3)} days`;
   const movePts = await db.execute(sql`delete from movement_points where at < now() - ${md}::interval`);
+  await db.execute(sql`delete from wifi_scans where at < now() - ${md}::interval`);
+  await db.execute(sql`delete from ble_sightings where at < now() - ${md}::interval`);
+  await db.execute(sql`delete from activity_events where at < now() - ${md}::interval`);
+  await db.execute(sql`delete from ble_tokens where valid_to < now() - interval '1 day'`);
   const moveSegs = await db.execute(sql`delete from movement_segments s where s.ended_at < now() - ${md}::interval
     and not exists (select 1 from lost_item_reports r where r.segment_id = s.id and r.created_at >= now() - ${d}::interval)`);
   const lost = await db.execute(sql`delete from lost_item_reports where created_at < now() - ${d}::interval`);

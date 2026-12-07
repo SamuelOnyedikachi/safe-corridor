@@ -1,0 +1,13 @@
+{
+  "appId": "ng.name.collab.sc",
+  "appName": "Safe Corridor",
+  "webDir": "www",
+  "server": {
+    "url": "https://sc.collab.name.ng",
+    "cleartext": false,
+    "allowNavigation": ["sc.collab.name.ng"],
+    "errorPath": "index.html"
+  },
+  "android": { "allowMixedContent": false, "backgroundColor": "#0B1426" },
+  "ios": { "contentInset": "always", "backgroundColor": "#0B1426" }
+}
