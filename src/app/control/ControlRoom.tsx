@@ -100,7 +100,7 @@ function Countdown({ deadline, now }: { deadline: string; now: number }) {
 }
 
 export default function ControlRoom({ config, initial, roomLabel }: { config: MapClientConfig; initial: LiveSnapshot; roomLabel: string }) {
-  const { snap, conn, transport } = useLive(initial);
+  const { snap, conn } = useLive(initial);
   const [now, setNow] = useState(() => Date.now());
   const [tab, setTab] = useState<"alerts" | "trips">(initial.incidents.length ? "alerts" : "trips");
   useEffect(() => {
@@ -194,7 +194,6 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
       {collapsed && (
         <aside id="live-trips" data-k="Live trips and alarms" data-collapsed="1" data-testid="control-sidebar" className="flex w-full shrink-0 items-center gap-2 border-b border-line bg-panel px-3 py-2 text-snow md:w-11 md:flex-col md:items-center md:border-b-0 md:border-r md:px-0 md:py-3">
           <button onClick={toggleSidebar} className="grid h-8 w-8 place-items-center rounded-lg text-snow/70 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Show the trips and alerts list" aria-label="Expand sidebar" aria-expanded={false} data-testid="sidebar-toggle"><ChevronRight className="h-4 w-4" /></button>
-          <span className={`h-2 w-2 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} title={conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"} />
           {snap.incidents.length > 0 && <button onClick={() => { setTab("alerts"); toggleSidebar(); }} className="rounded-full bg-alert px-1.5 text-xs font-semibold" title={`${snap.incidents.length} active alerts`}>{snap.incidents.length}</button>}
           <span className="text-xs text-snow/50 md:mt-1" title={`${snap.trips.length} trips`}>{snap.trips.length}</span>
           <span className="text-xs font-semibold uppercase tracking-wider text-snow/50 md:hidden">{roomLabel}</span>
@@ -204,10 +203,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         <div className="border-b border-line p-3">
           <div className="mb-2 flex items-center justify-between gap-2 text-xs">
             <span className="min-w-0 truncate font-semibold uppercase tracking-wider text-snow/50">{roomLabel}</span>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className={`flex items-center gap-1.5 ${conn === "live" ? "text-safe" : "text-amber"}`}><span className={`h-1.5 w-1.5 rounded-full ${conn === "live" ? "bg-safe" : "bg-amber"}`} />{conn === "live" ? `Live · ${transport === "ws" ? "WebSocket" : "SSE"}` : "Reconnecting"}</span>
-              <button onClick={toggleSidebar} className="grid h-6 w-6 place-items-center rounded-md text-snow/60 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Hide the list (more map)" aria-label="Collapse sidebar" aria-expanded data-testid="sidebar-toggle"><ChevronLeft className="h-3.5 w-3.5" /></button>
-            </span>
+            <button onClick={toggleSidebar} className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-snow/60 ring-1 ring-line hover:bg-slate2 hover:text-snow" title="Hide the list (more map)" aria-label="Collapse sidebar" aria-expanded data-testid="sidebar-toggle"><ChevronLeft className="h-3.5 w-3.5" /></button>
           </div>
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-night p-1 text-sm font-semibold">
             <button onClick={() => setTab("alerts")} className={`rounded-md py-1.5 ${tab === "alerts" ? "bg-slate2" : "text-snow/60"}`}>Alerts {snap.incidents.length > 0 && <span className="ml-1 rounded-full bg-alert px-1.5 text-xs">{snap.incidents.length}</span>}</button>
