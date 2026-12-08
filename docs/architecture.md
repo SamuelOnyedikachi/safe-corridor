@@ -52,7 +52,7 @@ flowchart LR
 |---|---|---|
 | Next.js app (`web`) | All UI, server actions, REST for mobile, payment webhooks, ingest | — (required) |
 | `server.ts` | Serves Next.js and the WebSocket endpoint `/ws/live` on one port (Traefik passes upgrades) | `npm run start:next` serves Next alone; clients use SSE |
-| Worker | Timers and background jobs (one tick every `WORKER_TICK_MS`) | Alarms that depend on time (ack timers, overdue, proximity SMS fallback, missing passenger, settlement) do not run |
+| Worker | Timers and background jobs. Ticks every `WORKER_TICK_MS` (10 s) while someone watches the live map or something real is happening, otherwise every `WORKER_IDLE_TICK_MS` (60 s); see README "Load and tuning" | Alarms that depend on time (ack timers, overdue, proximity SMS fallback, missing passenger, settlement) do not run |
 | PostgreSQL | System of record | — (required) |
 | PostGIS | `ST_DWithin` on indexed `geography` columns for proximity and park radius | TypeScript geometry in `src/lib/geo.ts` (same results, fine for hundreds of live vehicles) |
 | TimescaleDB | `positions` as a hypertable (compression/retention-friendly) | Plain table with the existing indexes |

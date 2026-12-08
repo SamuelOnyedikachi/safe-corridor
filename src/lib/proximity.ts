@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { routePaths } from "@/lib/routePaths";
 import { db, schema } from "@/db";
 import { getSettings, type PlatformSettings } from "./settings";
 import { distanceToPath, haversineM, type LngLat } from "./geo";
@@ -49,10 +50,11 @@ export async function candidatesNear(point: LngLat, maxKm: number): Promise<Cand
   const where = (await hasPostgis())
     ? and(base, sql`ST_DWithin(${sql.raw('"trips"."last_geog"')}, ST_SetSRID(ST_MakePoint(${point[0]}, ${point[1]}), 4326)::geography, ${maxKm * 1000})`)
     : base;
-  const rows = await db.select({ t: schema.trips, path: schema.routes.path, bufferM: schema.routes.bufferM }).from(schema.trips)
+  const rows = await db.select({ t: schema.trips, bufferM: schema.routes.bufferM }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).where(where);
+  const paths = await routePaths(rows.map((r) => r.t.routeId));
   return rows
-    .map(({ t, path, bufferM }) => ({ tripId: t.id, vehicleId: t.vehicleId, driverUserId: t.driverUserId, tenantId: t.tenantId, lon: t.lastLon!, lat: t.lastLat!, path: path as LngLat[], bufferM }))
+    .map(({ t, bufferM }) => ({ tripId: t.id, vehicleId: t.vehicleId, driverUserId: t.driverUserId, tenantId: t.tenantId, lon: t.lastLon!, lat: t.lastLat!, path: paths.get(t.routeId) ?? [], bufferM }))
     .filter((c) => haversineM(point, [c.lon, c.lat]) <= maxKm * 1000 + 1);
 }
 

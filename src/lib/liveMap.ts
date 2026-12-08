@@ -1,4 +1,5 @@
 import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { touchWatch } from "@/lib/watch";
 import { db, schema } from "@/db";
 import type { Viewer } from "./auth";
 import { isStaff } from "./permissions";
@@ -258,6 +259,7 @@ async function loadAmbulances(): Promise<FeedAmbulance[]> {
 }
 
 export async function mapFeed(v: Viewer | null): Promise<Feed> {
+  touchWatch();
   const m = await model();
   const staff = !!v && isStaff(v);
   const scope = staff ? await scopeFor(v!) : null;

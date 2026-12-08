@@ -24,6 +24,10 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PUBLIC_DELAY_MINUTES: ${PUBLIC_DELAY_MINUTES:-30}
+      # Worker pace: WORKER_TICK_MS while someone watches the map or something real is happening; WORKER_IDLE_TICK_MS otherwise.
+      WORKER_TICK_MS: ${WORKER_TICK_MS:-10000}
+      WORKER_IDLE_TICK_MS: ${WORKER_IDLE_TICK_MS:-60000}
+      SIM_HISTORY_HOURS: ${SIM_HISTORY_HOURS:-24}
       DEMO_TIME_SCALE: ${DEMO_TIME_SCALE:-5}
       SEED_ON_START: ${SEED_ON_START:-true}
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
@@ -95,7 +99,11 @@ services:
     build: .
     command: ["worker"]
     restart: unless-stopped
-    environment: *env
+    environment:
+      <<: *env
+      # The worker needs few database connections and little heap; capping both keeps its memory and Postgres backends small.
+      DB_POOL_MAX: "4"
+      NODE_OPTIONS: "--max-old-space-size=256"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
@@ -118,6 +126,8 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Modest, fixed memory and quieter logging (the defaults are sized for a big server). Raise shared_buffers and work_mem with RAM (README, "Load and tuning").
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "effective_cache_size=512MB", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=100", "-c", "wal_compression=on", "-c", "checkpoint_timeout=15min", "-c", "max_wal_size=1GB", "-c", "log_min_duration_statement=2000", "-c", "log_checkpoints=off", "-c", "log_connections=off", "-c", "log_disconnections=off"]
     environment:
       POSTGRES_USER: safecorridor
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}

@@ -9,7 +9,8 @@ import { runProximityTick } from "@/lib/proximity";
 import { runMissingPassengers } from "@/lib/arrival";
 import { expireHolds } from "@/lib/bookings";
 import { runDailySettlement } from "@/lib/settlement";
-import { publishLive } from "@/lib/bus";
+import { onLive, publishLive } from "@/lib/bus";
+import { hasRealWork, isWatched } from "@/lib/watch";
 import { redisConfigured } from "@/lib/redis";
 import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { runAiTick } from "@/lib/ai/worker";
@@ -17,6 +18,10 @@ import { runPrivateTrips } from "@/lib/privateTrips";
 import { escalateTravellerAlerts, pruneZoneState, runGeofenceTick } from "@/lib/geofence";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
+/** Tick length when nobody is watching and nothing real is happening (WORKER_IDLE_TICK_MS, default 60 s, never below TICK_MS). */
+const IDLE_TICK_MS = Math.max(TICK_MS, Number(process.env.WORKER_IDLE_TICK_MS ?? 60_000));
+/** A wake-up from the web (new incident, trip change, message) still lets at least this long pass since the last tick. */
+const MIN_GAP_MS = 4_000;
 let stopping = false;
 let lastRetention = 0;
 let lastSchedules = 0;
@@ -27,7 +32,7 @@ async function step<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
   try { return await fn(); } catch (e) { console.error(`[worker] ${name} failed`, e); return null; }
 }
 
-async function tick() {
+async function tick(watched: boolean) {
   await step("demo", () => advanceDemo());
   const esc = await step("escalations", () => runEscalations());
   const overdue = await step("overdue", () => runOverdue());
@@ -48,17 +53,38 @@ async function tick() {
   if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await step("retention", () => runRetention()); console.log("[worker] retention", r); }
   const ai = await step("ai", () => runAiTick());
   if (ai) console.log("[worker] ai", ai);
-  await step("live push", () => publishLive("tick"));
+  if (watched) await step("live push", () => publishLive("tick"));
   if (esc || overdue || rules || sent || prox?.sent || prox?.sms || missing || stl?.length) console.log(`[worker] escalations=${esc} overdue=${overdue} new_alerts=${rules} proximity=${prox?.sent ?? 0}/${prox?.sms ?? 0}sms missing=${missing} messages=${sent}${stl?.length ? ` settled=${stl.length}` : ""}`);
+}
+
+let wakeNow: (() => void) | null = null;
+/** Sleeps for ms, or less when the web side reports a change (incident, trip, message) over Redis. */
+function nap(ms: number, since: number): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(timer); wakeNow = null; resolve(); };
+    const timer = setTimeout(finish, ms);
+    wakeNow = () => { const wait = Math.max(0, MIN_GAP_MS - (Date.now() - since)); clearTimeout(timer); setTimeout(finish, wait); };
+  });
 }
 
 async function main() {
   const { logReadiness } = await import("../lib/ready");
   logReadiness("worker");
   console.log(`[worker] started, tick ${TICK_MS} ms, sms driver ${process.env.SMS_DRIVER ?? "log"}, redis ${redisConfigured() ? "on" : "off"}, postgis ${await hasPostgis() ? "on" : "off"}, timescaledb ${await hasTimescale() ? "on" : "off"}, payments ${process.env.PAYMENT_PROVIDER ?? "mock"}`);
+  // Wake early on real changes. The worker's own "tick" events are ignored so it does not wake itself.
+  if (redisConfigured()) await onLive((e) => { if (e.kind !== "tick" && e.kind !== "fix" && wakeNow) wakeNow(); }).catch(() => undefined);
+  let mode = "";
   while (!stopping) {
-    try { await tick(); } catch (e) { console.error("[worker] tick failed", e); }
-    await new Promise((r) => setTimeout(r, TICK_MS));
+    const started = Date.now();
+    const watched = await isWatched();
+    try { await tick(watched); } catch (e) { console.error("[worker] tick failed", e); }
+    // Short tick while someone watches or something real is going on; otherwise (no Redis = never) a slow one.
+    const fast = !redisConfigured() || watched || (await hasRealWork());
+    const next = fast ? TICK_MS : IDLE_TICK_MS;
+    const m = fast ? (watched ? "watched" : "active") : "idle";
+    if (m !== mode) { mode = m; console.log(`[worker] mode ${m}, next tick in ${Math.round(next / 1000)} s`); }
+    await nap(next, started);
   }
   await client.end({ timeout: 5 });
 }

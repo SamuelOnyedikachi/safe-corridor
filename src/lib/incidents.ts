@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { db, schema } from "@/db";
-import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { SEVERITY, settingsOf, nextEscalation, type Trigger } from "./rules";
 import { TRIGGER_LABEL, type ReportedBy } from "./incidentMeta";
 export type { Trigger };
@@ -206,9 +206,14 @@ export async function raiseManual(a: {
 /** Worker rule: a departed trip that has gone well past its expected time, and has not arrived, raises an overdue incident. */
 export async function runOverdue(now = new Date()) {
   const { overduePercent } = await getSettings();
-  const rows = await db.select({ t: schema.trips, expected: schema.routes.expectedMinutes }).from(schema.trips)
+  // Only trips already past their limit come back (usually none), instead of every trip on the road on every tick.
+  const rows = await db.select({
+    t: { id: schema.trips.id, vehicleId: schema.trips.vehicleId, tenantId: schema.trips.tenantId, departedAt: schema.trips.departedAt, lastLat: schema.trips.lastLat, lastLon: schema.trips.lastLon },
+    expected: schema.routes.expectedMinutes,
+  }).from(schema.trips)
     .innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
-    .where(and(eq(schema.trips.status, "departed"), eq(schema.trips.kind, "operator")));
+    .where(and(eq(schema.trips.status, "departed"), eq(schema.trips.kind, "operator"),
+      sql`${schema.trips.departedAt} + (${schema.routes.expectedMinutes} * ${overduePercent}::float8 / 100) * interval '1 minute' <= ${now.toISOString()}::timestamptz`));
   let n = 0;
   // Private trips have their own rule (expected arrival + grace, and no signal): runPrivateTrips in lib/privateTrips.
   for (const { t, expected } of rows) {

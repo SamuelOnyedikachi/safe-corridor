@@ -131,7 +131,9 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `AI_TIMEOUT_MS` / `AI_COST_TABLE` | no | Default 60000. Optional JSON price overrides for the cost estimate on `/admin/ai`. |
 | `DISABLE_PGVECTOR` | no | Set to `1` to ignore pgvector even when installed. |
 | `RETENTION_DAYS` | no | Default 90. |
-| `WORKER_TICK_MS` | no | Default 10000. |
+| `WORKER_TICK_MS` | no | Default 10000. Worker tick while someone is watching the live map or something real is happening (open incident, departed real trip, queued text). |
+| `WORKER_IDLE_TICK_MS` | no | Default 60000, never below `WORKER_TICK_MS`. Worker tick when nobody is watching and nothing real is happening. Needs Redis to know who is watching; without Redis the worker always uses `WORKER_TICK_MS`. See "Load and tuning". |
+| `SIM_HISTORY_HOURS` | no | Default 24 (1–72). How long simulated position history is kept for map replay. |
 | `DEFAULT_ACK_SECONDS` | no | Default 120 (30–1800). Acknowledge timer for operators that have not set their own. |
 | `ESCALATE_TO_CENTRAL` / `PAGE_MANAGERS` | no | Default true / true. Escalation ladder steps 1 and 2. |
 | `ESCALATION_REMINDER_MINUTES` | no | Default 5 (1–120). Reminder interval after managers are paged. |
@@ -286,6 +288,24 @@ To switch (one-off, about 10 minutes of downtime):
 5. To roll back, point Docker Compose Location back to `/docker-compose.yml`; the original volume is unchanged.
 
 If you never switch, everything works as before on plain Postgres.
+
+## Load and tuning
+
+Why the worker and Postgres were busy with nobody using the site: with the Simulation switch on, every 10-second worker tick re-read the full road geometry of every simulated trip several times, updated each moving trip with its own statement and wrote a position row per vehicle. Those repeated reads and writes are the steady traffic between the worker and Postgres.
+
+What changed:
+
+- **Route geometry is cached** in the worker and web for 5 minutes, so a tick moves ids and positions, not roads.
+- **One statement per tick** updates all moving simulated trips, simulated history is written every 30 s, and the simulated retention sweep runs every 10 minutes.
+- **Adaptive worker pace.** The live map, the Control room (WebSocket or SSE) and the home-page map feed leave a short "someone is watching" flag in Redis (it expires after 90 s). While that flag is set, or while something real is happening (an open incident, a departed trip that is not from the simulation, a queued text), the worker ticks every `WORKER_TICK_MS` (10 s). Otherwise it ticks every `WORKER_IDLE_TICK_MS` (60 s). A change reported by the web over Redis (incident, trip, message) wakes it early, at most once per 4 s. Without Redis the flag cannot be shared, so the worker keeps the 10 s tick.
+- The worker logs `[worker] mode idle|watched|active` when the pace changes.
+- **Postgres** in both compose files uses modest fixed settings (`shared_buffers` 128 MB, `work_mem` 4 MB, `max_connections` 100, quieter logging). The hybrid file also caps TimescaleDB background workers at 4. The worker container is limited to 4 database connections and a 256 MB Node heap.
+
+Expected idle load with the simulation on and nobody watching drops by roughly 30 times compared with a 10 s tick that re-read the roads (locally, about 100 KB/s of database traffic per tick-second became about 3 KB/s). With the simulation off it was already small.
+
+With many users, cost grows with the number of open live screens times the number of trips on the road: each staff live screen reads about 130 KB from the database per snapshot and receives about 390 KB over the WebSocket every 10 s (at about 120 trips). Sharing one snapshot per scope and trimming the route path from the payload are the next steps if that becomes heavy. Raise `shared_buffers` (about 25% of the Postgres container's RAM) and `work_mem` when the server has more memory, and raise `DB_POOL_MAX` for `web` first.
+
+**Postgres must be recreated for the new settings to apply.** A restart of the container is not enough if Coolify keeps the old container definition: redeploy the resource so the `postgres` service is recreated with the new `command`. The data volume is kept.
 
 ## Decisions taken for the MVP
 

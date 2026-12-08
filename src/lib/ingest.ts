@@ -4,6 +4,7 @@ import { evaluateFix, evaluateTick, settingsOf, type Fix, type CorridorLike } fr
 import { raiseIncident } from "./incidents";
 import type { LngLat } from "./geo";
 import { detour, type TrailPoint } from "./trail";
+import { routePath } from "./routePaths";
 
 /** The trip's fresh (not late) fixes from the last 15 minutes, oldest first. Used by the detour rule. */
 export async function recentTrail(tripId: string, since = new Date(Date.now() - 15 * 60_000)): Promise<TrailPoint[]> {
@@ -68,18 +69,49 @@ export async function loadCorridors(): Promise<CorridorLike[]> {
   return rows.map((c) => ({ ...c, polygon: c.polygon as LngLat[] }));
 }
 
+/** Parks change rarely; the timer rules only need them to tell "stopped at a park" from "stopped on the road". */
+let parksCache: { at: number; rows: (typeof schema.parks.$inferSelect)[] } | null = null;
+async function cachedParks() {
+  if (!parksCache || Date.now() - parksCache.at > 60_000) parksCache = { at: Date.now(), rows: await db.select().from(schema.parks) };
+  return parksCache.rows;
+}
+
+/** Per-operator rule settings, kept for a minute instead of being joined onto every live trip on every tick. */
+const settingsCache = new Map<string, { at: number; settings: unknown }>();
+async function cachedTenantSettings(ids: string[]) {
+  const now = Date.now();
+  const out = new Map<string, unknown>();
+  const missing: string[] = [];
+  for (const id of new Set(ids)) { const c = settingsCache.get(id); if (c && now - c.at < 60_000) out.set(id, c.settings); else missing.push(id); }
+  if (missing.length) {
+    const rows = await db.select({ id: schema.tenants.id, settings: schema.tenants.settings }).from(schema.tenants).where(inArray(schema.tenants.id, missing));
+    for (const r of rows) { settingsCache.set(r.id, { at: now, settings: r.settings }); out.set(r.id, r.settings); }
+  }
+  return out;
+}
+
 /** Timer rules: long stops and signal loss inside risk corridors. */
 export async function runRuleTick(now = new Date()) {
   const corridors = await loadCorridors();
-  const rows = await db.select({ t: schema.trips, settings: schema.tenants.settings, path: schema.routes.path, bufferM: schema.routes.bufferM }).from(schema.trips)
-    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).where(eq(schema.trips.status, "departed"));
-  const allParks = await db.select().from(schema.parks);
+  // The route geometry is only needed for the rare detour check, so it is not read here (it is large); see routePath().
+  const rows = await db.select({
+    t: {
+      id: schema.trips.id, vehicleId: schema.trips.vehicleId, tenantId: schema.trips.tenantId, routeId: schema.trips.routeId, status: schema.trips.status,
+      offRouteM: schema.trips.offRouteM, lastFixAt: schema.trips.lastFixAt, lastLat: schema.trips.lastLat, lastLon: schema.trips.lastLon, stoppedSince: schema.trips.stoppedSince,
+    },
+    bufferM: schema.routes.bufferM,
+  }).from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId)).where(eq(schema.trips.status, "departed"));
+  if (!rows.length) return 0;
+  const allParks = await cachedParks();
+  const tenantSettings = await cachedTenantSettings(rows.map((r) => r.t.tenantId));
   let n = 0;
-  for (const { t, settings, path, bufferM } of rows) {
+  for (const { t, bufferM } of rows) {
+    const settings = tenantSettings.get(t.tenantId) ?? {};
     // Detour rule on the stored route (catches a detour that ingest saw only partly, e.g. fixes arriving in a burst).
     if ((t.offRouteM ?? 0) > bufferM && t.lastFixAt && now.getTime() - t.lastFixAt.getTime() < 15 * 60_000) {
-      const det = detour(await recentTrail(t.id, new Date(now.getTime() - 15 * 60_000)), path as LngLat[], bufferM);
-      if (det.onDetour) {
+      const path = await routePath(t.routeId);
+      const det = path ? detour(await recentTrail(t.id, new Date(now.getTime() - 15 * 60_000)), path, bufferM) : null;
+      if (det?.onDetour) {
         const { created } = await raiseIncident({ tripId: t.id, vehicleId: t.vehicleId, tenantId: t.tenantId, trigger: "deviation", lat: t.lastLat, lon: t.lastLon, data: { offRouteM: det.offRouteM, bufferM, fixes: det.fixes, source: "worker" } });
         if (created) n++;
       }

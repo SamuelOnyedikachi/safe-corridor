@@ -1,4 +1,6 @@
 import { db, schema } from "@/db";
+import { touchWatch } from "@/lib/watch";
+import { routePaths } from "@/lib/routePaths";
 import { frscCorridor, routeCorridor } from "./frsc/corridors";
 import { activeAdvisories, ADVISORY_KINDS, type AdvisoryKind } from "./advisories";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
@@ -27,6 +29,7 @@ export async function scopeFor(v: Viewer): Promise<Scope> {
 const ACTIVE = ["open", "acknowledged", "confirmed"] as const;
 
 export async function liveSnapshot(v: Viewer) {
+  touchWatch();
   const scope = await scopeFor(v);
   const incWhere = [inArray(schema.incidents.status, [...ACTIVE])];
   if (!scope.all) {
@@ -50,11 +53,14 @@ export async function liveSnapshot(v: Viewer) {
     if (!ors.length) ors.push(sql`false`);
     tripWhere.push(ors.length === 1 ? ors[0] : sql`(${sql.join(ors, sql` or `)})`);
   }
-  const trips = await db.select({ t: schema.trips, plate: schema.vehicles.plate, vehicleKind: schema.vehicles.kind, tenant: schema.tenants.name, route: schema.routes })
+  // Route geometry is big and rarely changes: it comes from a short in-memory cache, not from the database on every snapshot.
+  const routeCols = { id: schema.routes.id, name: schema.routes.name, origin: schema.routes.origin, destination: schema.routes.destination, bufferM: schema.routes.bufferM, expectedMinutes: schema.routes.expectedMinutes };
+  const trips = await db.select({ t: schema.trips, plate: schema.vehicles.plate, vehicleKind: schema.vehicles.kind, tenant: schema.tenants.name, route: routeCols })
     .from(schema.trips).innerJoin(schema.vehicles, eq(schema.vehicles.id, schema.trips.vehicleId))
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.trips.tenantId)).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
     .where(and(...tripWhere)).orderBy(schema.trips.scheduledAt).limit(500);
 
+  const routePath = await routePaths(trips.map((x) => x.route.id));
   const counts = trips.length ? await db.select({ tripId: schema.passengers.tripId, n: sql<number>`count(*)::int` }).from(schema.passengers)
     .where(inArray(schema.passengers.tripId, trips.map((x) => x.t.id))).groupBy(schema.passengers.tripId) : [];
   const paxBy = new Map(counts.map((c) => [c.tripId, c.n]));
@@ -94,8 +100,8 @@ export async function liveSnapshot(v: Viewer) {
       const state = incByTrip.get(t.id) ?? (t.status === "departed" && stale ? "stale" : (t.offRouteM ?? 0) > route.bufferM ? "warn" : "ok");
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
-        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", cab: t.kind === "cab", rideStatus: rideBy.get(t.id) ?? null, frsc: t.convoyId ? null : routeFrsc(route.id, route.path as [number, number][]), tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
-        path: route.path, lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
+        id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", cab: t.kind === "cab", rideStatus: rideBy.get(t.id) ?? null, frsc: t.convoyId ? null : routeFrsc(route.id, (routePath.get(route.id) ?? []) as [number, number][]), tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
+        path: routePath.get(route.id) ?? [], lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),
       };

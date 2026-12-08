@@ -73,11 +73,11 @@ server.on("upgrade", async (req, socket, head) => {
 
 async function serve(ws: WebSocket, v: Viewer, req: IncomingMessage) {
   perUser.set(v.user.id, (perUser.get(v.user.id) ?? 0) + 1);
-  let busy = false, again = false, closed = false;
+  let busy = false, again = false, closed = false, lastPush = 0;
   const push = async () => {
     if (closed) return;
     if (busy) { again = true; return; }
-    busy = true;
+    busy = true; lastPush = Date.now();
     try { ws.send(JSON.stringify({ type: "snapshot", data: await liveSnapshot(v) })); } catch { /* socket gone */ }
     busy = false;
     if (again) { again = false; setTimeout(push, 250); }
@@ -85,7 +85,9 @@ async function serve(ws: WebSocket, v: Viewer, req: IncomingMessage) {
   let debounce: ReturnType<typeof setTimeout> | undefined;
   const off = await onLive(() => { clearTimeout(debounce); debounce = setTimeout(push, 400); });
   // Safety net: periodic refresh (countdowns, stale signals); faster when there is no Redis to carry worker events.
-  const timer = setInterval(push, redisConfigured() ? 10_000 : 3_000);
+  // Skipped when an event already pushed a snapshot a moment ago, so a busy room does not build every snapshot twice.
+  const every = redisConfigured() ? 10_000 : 3_000;
+  const timer = setInterval(() => { if (Date.now() - lastPush >= every * 0.9) void push(); }, every);
   // Re-check the session every minute so a revoked or suspended account is cut off.
   const recheck = setInterval(async () => {
     const t = bearerFrom(req.headers.authorization) ?? cookieToken(req);

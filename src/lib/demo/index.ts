@@ -7,6 +7,7 @@ import CORRIDORS from "./routes.json";
 import { getSettings } from "@/lib/settings";
 import { generateScheduledTrips } from "@/lib/schedules";
 import { fillEmptyDemoManifests } from "./fillManifests";
+import { routePaths } from "@/lib/routePaths";
 
 /**
  * One-click demo activity. Everything it creates hangs off tenants with is_demo = true (plus is_demo risk corridors),
@@ -291,33 +292,53 @@ export async function addDemoSchedules(now = new Date()) {
   return generateScheduledTrips(now);
 }
 
-/** Called by the worker every tick: moves demo trips along their roads, lands them, and turns vehicles around. */
+/** Last time simulated positions were written to the history table, and last retention sweep (worker process only). */
+let lastHistoryAt = 0;
+let lastPruneAt = 0;
+/** One position row per vehicle at most this often. The live map reads trips.last_*, so this only sets replay detail. */
+const HISTORY_EVERY_MS = 30_000;
+const PRUNE_EVERY_MS = 10 * 60_000;
+
+/**
+ * Called by the worker every tick: moves demo trips along their roads, lands them, and turns vehicles around.
+ * Cheap by design: route geometry comes from an in-memory cache, all moving trips are updated in one statement, history
+ * rows are written every 30 s (not every tick), and the retention sweep runs every 10 minutes.
+ */
 export async function advanceDemo(now = new Date()) {
   const ids = await demoTenantIds();
   if (!ids.length) return 0;
   const nowMs = now.getTime();
-  const rows = await db.select({ t: schema.trips, path: schema.routes.path, mins: schema.routes.expectedMinutes, origin: schema.routes.origin, destination: schema.routes.destination })
+  const rows = await db.select({
+    t: { id: schema.trips.id, tenantId: schema.trips.tenantId, vehicleId: schema.trips.vehicleId, routeId: schema.trips.routeId, status: schema.trips.status, scheduledAt: schema.trips.scheduledAt, departedAt: schema.trips.departedAt, arrivedAt: schema.trips.arrivedAt },
+    mins: schema.routes.expectedMinutes, origin: schema.routes.origin, destination: schema.routes.destination,
+  })
     .from(schema.trips).innerJoin(schema.routes, eq(schema.routes.id, schema.trips.routeId))
     .where(and(inArray(schema.trips.tenantId, ids), inArray(schema.trips.status, ["boarding", "departed", "arrived"])));
+  const needPath = rows.filter(({ t }) => (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) || t.status === "departed").map(({ t }) => t.routeId);
+  const paths = needPath.length ? await routePaths(needPath) : new Map<string, LngLat[]>();
+  const writeHistory = nowMs - lastHistoryAt >= HISTORY_EVERY_MS;
   const posRows: (typeof schema.positions.$inferInsert)[] = [];
   const busy = new Set(rows.filter((r) => r.t.status !== "arrived").map((r) => r.t.vehicleId));
   let moved = 0;
   const updates: Promise<unknown>[] = [];
+  const moves: { id: string; lat: number; lon: number; hd: number; sp: number; pr: number }[] = [];
   // Scheduled demo departures: start boarding 20 minutes before departure when the vehicle is free, otherwise post a delay.
-  const due = await db.select().from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "scheduled"), lt(schema.trips.scheduledAt, new Date(nowMs + 20 * 60_000))));
+  const due = await db.select({ id: schema.trips.id, vehicleId: schema.trips.vehicleId, scheduledAt: schema.trips.scheduledAt, delayedUntil: schema.trips.delayedUntil }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "scheduled"), lt(schema.trips.scheduledAt, new Date(nowMs + 20 * 60_000))));
   for (const t of due) {
     const at = t.delayedUntil ?? t.scheduledAt;
     if (at.getTime() > nowMs + 20 * 60_000) continue;
     if (!busy.has(t.vehicleId)) { busy.add(t.vehicleId); updates.push(db.update(schema.trips).set({ status: "boarding", scheduledAt: at.getTime() < nowMs ? new Date(nowMs + 10 * 60_000) : at }).where(eq(schema.trips.id, t.id))); }
     else if (!t.delayedUntil || t.delayedUntil.getTime() < nowMs) updates.push(db.update(schema.trips).set({ delayedUntil: new Date(Math.max(nowMs, t.scheduledAt.getTime()) + 45 * 60_000), delayReason: "Vehicle not ready" }).where(eq(schema.trips.id, t.id)));
   }
-  for (const { t, path, mins } of rows) {
-    const p = path as LngLat[];
+  for (const { t, mins, origin, destination } of rows) {
+    const p = paths.get(t.routeId) ?? [];
     if (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) {
+      if (!p.length) continue;
       updates.push(db.update(schema.trips).set({ status: "departed", departedAt: now, progress: 0, lastLat: p[0][1], lastLon: p[0][0], lastFixAt: now }).where(eq(schema.trips.id, t.id)));
       continue;
     }
     if (t.status === "departed" && t.departedAt) {
+      if (!p.length) continue;
       const durMs = mins * 60_000 / paceOf(t.id);
       const f = (nowMs - t.departedAt.getTime()) / durMs;
       if (f >= 1) {
@@ -327,14 +348,14 @@ export async function advanceDemo(now = new Date()) {
       }
       const pos = pointAlong(p, f), ahead = pointAlong(p, Math.min(1, f + 0.005));
       const speed = Math.round(66 + hash01(t.id + Math.floor(nowMs / 60_000)) * 34), hd = bearing(pos, ahead);
-      updates.push(db.update(schema.trips).set({ lastLat: pos[1], lastLon: pos[0], lastHeading: hd, lastSpeedKph: speed, lastFixAt: now, progress: f, offRouteM: 15, stoppedSince: null }).where(eq(schema.trips.id, t.id)));
-      posRows.push({ vehicleId: t.vehicleId, tripId: t.id, at: now, lat: pos[1], lon: pos[0], speedKph: speed, heading: hd, source: "demo" });
+      moves.push({ id: t.id, lat: pos[1], lon: pos[0], hd, sp: speed, pr: f });
+      if (writeHistory) posRows.push({ vehicleId: t.vehicleId, tripId: t.id, at: now, lat: pos[1], lon: pos[0], speedKph: speed, heading: hd, source: "demo" });
       moved++;
       continue;
     }
     if (t.status === "arrived" && t.arrivedAt && nowMs - t.arrivedAt.getTime() > 4 * 60_000 && !busy.has(t.vehicleId)) {
       // Turn the vehicle around on the operator's return route.
-      const [back] = await db.select().from(schema.routes).where(and(eq(schema.routes.tenantId, t.tenantId), eq(schema.routes.origin, rows.find((r) => r.t.id === t.id)!.destination), eq(schema.routes.destination, rows.find((r) => r.t.id === t.id)!.origin))).limit(1);
+      const [back] = await db.select().from(schema.routes).where(and(eq(schema.routes.tenantId, t.tenantId), eq(schema.routes.origin, destination), eq(schema.routes.destination, origin))).limit(1);
       if (!back) continue;
       busy.add(t.vehicleId);
       const [code] = await uniqueCodes(1);
@@ -343,14 +364,25 @@ export async function advanceDemo(now = new Date()) {
     }
   }
   await Promise.all(updates);
-  if (posRows.length) await db.insert(schema.positions).values(posRows);
+  // All moving trips in one statement (was one UPDATE per trip per tick).
+  for (let i = 0; i < moves.length; i += 400) {
+    const chunk = moves.slice(i, i + 400);
+    await db.execute(sql`update trips as t set last_lat = v.lat, last_lon = v.lon, last_heading = v.hd, last_speed_kph = v.sp, last_fix_at = ${now.toISOString()}::timestamptz,
+      progress = v.pr, off_route_m = 15, stopped_since = null
+      from (values ${sql.join(chunk.map((m) => sql`(${m.id}::uuid, ${m.lat}::float8, ${m.lon}::float8, ${m.hd}::float8, ${m.sp}::float8, ${m.pr}::float8)`), sql`, `)}) as v(id, lat, lon, hd, sp, pr)
+      where t.id = v.id`);
+  }
+  if (posRows.length) { lastHistoryAt = nowMs; await db.insert(schema.positions).values(posRows); }
   // Keep simulated history to the replay window (SIM_HISTORY_HOURS, default 24), and drop finished simulated trips after
   // the same time so the tables stay small but map replay still has something to play back.
-  const keepMs = SIM_HISTORY_HOURS() * 3_600_000;
-  const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
-  await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - Math.max(keepMs, ((await PUBLIC_DELAY()) + 60) * 60_000)))));
-  const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - Math.max(3 * 3_600_000, keepMs)))));
-  await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
+  if (nowMs - lastPruneAt >= PRUNE_EVERY_MS) {
+    lastPruneAt = nowMs;
+    const keepMs = SIM_HISTORY_HOURS() * 3_600_000;
+    const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
+    await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - Math.max(keepMs, ((await PUBLIC_DELAY()) + 60) * 60_000)))));
+    const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - Math.max(3 * 3_600_000, keepMs)))));
+    await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
+  }
   // New return legs and scheduled departures that just started boarding arrive with no passengers; fill them now.
   await fillEmptyDemoManifests();
   return moved;
