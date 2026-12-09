@@ -28,9 +28,7 @@ export async function scopeFor(v: Viewer): Promise<Scope> {
 
 const ACTIVE = ["open", "acknowledged", "confirmed"] as const;
 
-export async function liveSnapshot(v: Viewer) {
-  touchWatch();
-  const scope = await scopeFor(v);
+async function computeLive(v: Viewer, scope: Scope) {
   const incWhere = [inArray(schema.incidents.status, [...ACTIVE])];
   if (!scope.all) {
     const ors = [];
@@ -101,7 +99,7 @@ export async function liveSnapshot(v: Viewer) {
       const pos = t.lastLat != null && t.lastLon != null ? ([t.lastLon, t.lastLat] as [number, number]) : null;
       return {
         id: t.id, code: t.code, status: t.status, plate, vehicleKind, operator: t.kind === "private" ? tenant || "Private trips" : tenant, private: t.kind === "private", cab: t.kind === "cab", rideStatus: rideBy.get(t.id) ?? null, frsc: t.convoyId ? null : routeFrsc(route.id, (routePath.get(route.id) ?? []) as [number, number][]), tenantId: t.tenantId, routeId: route.id, route: route.name, origin: route.origin, destination: route.destination,
-        path: routePath.get(route.id) ?? [], lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
+        routeVer: routeVer(routePath.get(route.id)), lat: t.lastLat, lon: t.lastLon, heading: t.lastHeading, speed: t.lastSpeedKph, lastFixAt: t.lastFixAt?.toISOString() ?? null,
         progress: t.progress, offRouteM: t.offRouteM, passengers: paxBy.get(t.id) ?? 0, state, near: pos ? nearestTown(pos).name : route.origin,
         departedAt: t.departedAt?.toISOString() ?? null, expectedMinutes: route.expectedMinutes, driverUserId: t.driverUserId, warned: warned.has(t.id),
       };
@@ -118,7 +116,70 @@ export async function liveSnapshot(v: Viewer) {
     messages: recentMessages.map((m) => ({ id: m.id, body: m.body, scope: m.scope, at: m.createdAt.toISOString(), read: !!m.readAt, fromUserId: m.fromUserId, toUserId: m.toUserId, tripId: m.tripId, tenantId: m.tenantId })),
   };
 }
-export type LiveSnapshot = Awaited<ReturnType<typeof liveSnapshot>>;
+type Lean = Awaited<ReturnType<typeof computeLive>>;
+/** What the Control room works with: the shared snapshot plus each trip's route line (filled in from the route cache). */
+export type LiveSnapshot = Omit<Lean, "trips"> & { trips: (Lean["trips"][number] & { path: [number, number][] })[] };
+
+/** Cheap fingerprint of a route line, so a client re-fetches a line only when it really changed. */
+function routeVer(path: [number, number][] | undefined): string {
+  if (!path || !path.length) return "0";
+  const a = path[0], b = path[path.length - 1];
+  return `${path.length}:${a[0]},${a[1]}:${b[0]},${b[1]}`;
+}
+
+/**
+ * One snapshot per visibility scope. Everything liveSnapshot reads depends only on the viewer's scope (all, or the operator
+ * tenants and agency incident grants), the zones they may see, whether they are a corridor admin, and the AI report count
+ * (itself scope-based). The key holds all of those, so two viewers share a result only when their results are identical,
+ * and a viewer never receives data from a different scope. Entries live LIVE_TTL_MS, concurrent builds are single-flight, and
+ * any live event drops them (invalidateLive) so a new incident is never served from a stale copy.
+ */
+const LIVE_TTL_MS = 1500;
+type Frame = { at: number; json: string; routes: [string, string][]; snap: Lean };
+const frames = new Map<string, { at: number; p: Promise<Frame> }>();
+export const liveStats = { builds: 0, hits: 0 };
+
+export function invalidateLive() { frames.clear(); }
+
+async function snapshotKey(v: Viewer, scope: Scope): Promise<string> {
+  const { zoneTenantIds, seesAllZones } = await import("./geofence/access");
+  const { isCorridorAdmin } = await import("./permissions");
+  const s = scope.all ? { a: 1 } : { a: 0, t: [...scope.tenantIds].sort(), i: [...scope.incidentIds].sort() };
+  return JSON.stringify({ s, zt: [...tenantIdsWith(v, ["owner_admin", "control_operator", "park_clerk"])].sort(), zm: zoneTenantIds(v).length > 0, all: seesAllZones(v), ca: isCorridorAdmin(v) });
+}
+
+/** The shared frame for this viewer's scope: the snapshot (no route lines), its JSON message, and the routes it refers to. */
+export async function liveFrame(v: Viewer): Promise<Frame> {
+  touchWatch();
+  const scope = await scopeFor(v);
+  const key = await snapshotKey(v, scope);
+  const now = Date.now();
+  const hit = frames.get(key);
+  if (hit && now - hit.at < LIVE_TTL_MS) { liveStats.hits++; return hit.p; }
+  liveStats.builds++;
+  const p = computeLive(v, scope).then((snap): Frame => {
+    const seen = new Map<string, string>();
+    for (const tr of snap.trips) if (!seen.has(tr.routeId)) seen.set(tr.routeId, tr.routeVer);
+    return { at: now, snap, json: JSON.stringify({ type: "snapshot", data: snap }), routes: [...seen] };
+  });
+  frames.set(key, { at: now, p });
+  p.catch(() => { if (frames.get(key)?.p === p) frames.delete(key); });
+  if (frames.size > 200) for (const [k, e] of frames) if (now - e.at >= LIVE_TTL_MS) frames.delete(k);
+  return p;
+}
+
+/** The route lines for these ids as one WebSocket message (sent once per connection, then only when a line changes). */
+export async function routesFrame(ids: string[]): Promise<string> {
+  const paths = await routePaths(ids);
+  return JSON.stringify({ type: "routes", data: Object.fromEntries(ids.map((id) => [id, paths.get(id) ?? []])) });
+}
+
+/** Full snapshot with each trip's route line: for the first page render, SSE and /api/live?once=1. WebSockets use liveFrame. */
+export async function liveSnapshot(v: Viewer): Promise<LiveSnapshot> {
+  const f = await liveFrame(v);
+  const paths = await routePaths([...new Set(f.snap.trips.map((x) => x.routeId))]);
+  return { ...f.snap, trips: f.snap.trips.map((x) => ({ ...x, path: (paths.get(x.routeId) ?? []) as [number, number][] })) };
+}
 
 /** Geofence activity worth a glance in the control room: alarms, notifications, driver warnings and departures, last 6 hours. */
 async function recentZoneActivity(v: Viewer) {

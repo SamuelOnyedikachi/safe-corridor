@@ -22,7 +22,7 @@ await app.prepare();
 const { COOKIE, bearerFrom, viewerFromToken } = await import("./src/lib/auth");
 const { activeOnly } = await import("./src/lib/guard");
 const { isStaff } = await import("./src/lib/permissions");
-const { liveSnapshot } = await import("./src/lib/live");
+const { liveFrame, invalidateLive, routesFrame } = await import("./src/lib/live");
 const { onLive } = await import("./src/lib/bus");
 const { redisConfigured } = await import("./src/lib/redis");
 const { canUseMessages, unreadFor } = await import("./src/lib/messages");
@@ -74,16 +74,23 @@ server.on("upgrade", async (req, socket, head) => {
 async function serve(ws: WebSocket, v: Viewer, req: IncomingMessage) {
   perUser.set(v.user.id, (perUser.get(v.user.id) ?? 0) + 1);
   let busy = false, again = false, closed = false, lastPush = 0;
+  const sentRoutes = new Map<string, string>();
   const push = async () => {
     if (closed) return;
     if (busy) { again = true; return; }
     busy = true; lastPush = Date.now();
-    try { ws.send(JSON.stringify({ type: "snapshot", data: await liveSnapshot(v) })); } catch { /* socket gone */ }
+    try {
+      // One snapshot is built per visibility scope and shared by every socket in it. Route lines go out once per connection.
+      const f = await liveFrame(v);
+      const need = f.routes.filter(([id, ver]) => sentRoutes.get(id) !== ver);
+      if (need.length) { ws.send(await routesFrame(need.map(([id]) => id))); for (const [id, ver] of need) sentRoutes.set(id, ver); }
+      ws.send(f.json);
+    } catch { /* socket gone */ }
     busy = false;
     if (again) { again = false; setTimeout(push, 250); }
   };
   let debounce: ReturnType<typeof setTimeout> | undefined;
-  const off = await onLive(() => { clearTimeout(debounce); debounce = setTimeout(push, 400); });
+  const off = await onLive(() => { invalidateLive(); clearTimeout(debounce); debounce = setTimeout(push, 400); });
   // Safety net: periodic refresh (countdowns, stale signals); faster when there is no Redis to carry worker events.
   // Skipped when an event already pushed a snapshot a moment ago, so a busy room does not build every snapshot twice.
   const every = redisConfigured() ? 10_000 : 3_000;

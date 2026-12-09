@@ -303,7 +303,22 @@ What changed:
 
 Expected idle load with the simulation on and nobody watching drops by roughly 30 times compared with a 10 s tick that re-read the roads (locally, about 100 KB/s of database traffic per tick-second became about 3 KB/s). With the simulation off it was already small.
 
-With many users, cost grows with the number of open live screens times the number of trips on the road: each staff live screen reads about 130 KB from the database per snapshot and receives about 390 KB over the WebSocket every 10 s (at about 120 trips). Sharing one snapshot per scope and trimming the route path from the payload are the next steps if that becomes heavy. Raise `shared_buffers` (about 25% of the Postgres container's RAM) and `work_mem` when the server has more memory, and raise `DB_POOL_MAX` for `web` first.
+**One shared live snapshot per area.** The Control room snapshot is built once per visibility scope and sent as the same bytes to every screen in that scope:
+
+- The scope key is the viewer's visibility: all of Nigeria (super admin, central room), or the operator organisations they work for plus the incident grants of an agency, plus the geofence zones they may see and whether they are a corridor admin. Two viewers share a snapshot only when everything they would receive is identical, so one organisation never receives another's trips, drivers, messages, zone activity or report count.
+- A snapshot is kept for 1.5 s, builds are single-flight (20 screens opening at once cause one build), and any live event (incident, trip, message, worker tick) drops it so a new alarm is never served from an old copy. It lives in the web process's memory; each web process builds its own, which is fine because the cost is per scope and not per screen. Phones and NIN are never in it.
+- **Road lines are sent once.** A snapshot no longer carries each trip's route line. Each trip carries a short `routeVer`; a socket receives the lines it has not seen in one `routes` message (first tick, or when a line changes) and the browser caches them by route id. SSE, `/api/live?once=1` and the first page render still include the lines.
+
+Measured locally (simulation on, snapshot bytes as sent, database bytes read per tick):
+
+| Viewers in one scope | Before | After |
+| --- | --- | --- |
+| 1 staff screen, 18 trips | 30 KB DB, 63 KB sent | 30 KB DB, 20 KB sent (34 KB on first connect) |
+| 20 screens, same organisation | 604 KB DB, 1.25 MB sent | 30 KB DB, 395 KB sent |
+| 1 central screen, 120 trips | 110 KB DB, 384 KB sent | 110 KB DB, 93 KB sent (206 KB on first connect) |
+| 20 central screens | 2.19 MB DB, 7.7 MB sent | 110 KB DB, 1.87 MB sent |
+
+Database reads no longer grow with the number of screens, only with the number of different scopes. Bytes sent still grow with screens (each socket receives its copy). Raise `shared_buffers` (about 25% of the Postgres container's RAM) and `work_mem` when the server has more memory, and raise `DB_POOL_MAX` for `web` first.
 
 **Postgres must be recreated for the new settings to apply.** A restart of the container is not enough if Coolify keeps the old container definition: redeploy the resource so the `postgres` service is recreated with the new `command`. The data volume is kept.
 
