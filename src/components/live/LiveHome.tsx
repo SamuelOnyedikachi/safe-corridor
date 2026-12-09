@@ -20,11 +20,12 @@ import { CisAttributionControl } from "@/lib/client/mapAttribution";
 import { persistMapView, readMapView } from "@/lib/client/mapView";
 import { layoutVehicles, projectorFromMap, clusterFeatures, leaderFeatures, clusterFromProps, clusterCamera, clusterCirclePaint, clusterLabelLayout, leaderLinePaint } from "@/lib/map/vehicleLayout";
 import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
+import { isHomeLiveLayer } from "@/lib/replay/liveLayers";
 
 const ReplayLayer = dynamic(() => import("@/components/replay/ReplayLayer"), { ssr: false });
 const ReplayBar = dynamic(() => import("@/components/replay/ReplayBar"), { ssr: false });
-/** Live layers switched off while replaying (vehicles, ambulances, zones, advisories, the selected trip). */
-const HIDE_LIVE = (id: string) => /^sc-(veh|amb|gf|adv|sel)/.test(id);
+/** Live layers switched off while replaying (vehicles, ambulances, zones, advisories, the selected trip, the live route lines). */
+const HIDE_LIVE = isHomeLiveLayer;
 
 const MapToolkit = dynamic(() => import("@/components/map/MapToolkit"), { ssr: false });
 

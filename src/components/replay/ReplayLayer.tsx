@@ -29,14 +29,26 @@ export default function ReplayLayer({ map, hide, dark }: { map: MlMap | null; hi
     const m = map;
     let staticKey = "", lastDraw = 0, fitted = false, disposed = false;
     const hidden = new Set<string>();
+    const before = new Map<string, unknown>();
 
     const hideLive = () => {
       for (const l of m.getStyle()?.layers ?? []) {
         if (l.id.startsWith("rp-") || !hideRef.current(l.id)) continue;
-        if (m.getLayoutProperty(l.id, "visibility") !== "none") { m.setLayoutProperty(l.id, "visibility", "none"); hidden.add(l.id); }
+        if (m.getLayoutProperty(l.id, "visibility") !== "none") {
+          if (!hidden.has(l.id)) before.set(l.id, l.layout?.visibility);
+          m.setLayoutProperty(l.id, "visibility", "none"); hidden.add(l.id);
+        }
       }
     };
-    const showLive = () => { for (const id of hidden) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", "visible"); hidden.clear(); };
+    const showLive = () => {
+      for (const id of hidden) {
+        if (!m.getLayer(id)) continue;
+        const was = before.get(id);
+        // Put back what the layer had before replay (usually the default, i.e. visible).
+        m.setLayoutProperty(id, "visibility", was === "none" ? "none" : "visible");
+      }
+      hidden.clear(); before.clear();
+    };
 
     const add = () => {
       if (!m.isStyleLoaded() && !m.getStyle()) return;
@@ -126,11 +138,22 @@ export default function ReplayLayer({ map, hide, dark }: { map: MlMap | null; hi
       setData("rp-inc", fc(f.incidents.map((i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [i.lon, i.lat] }, properties: { id: i.id, icon: entityImageId(i.severity === "high" ? "incident" : "alert"), phase: i.phase, fresh: i.fresh ? 1 : 0, pulse: ((st.t - i.at) % 20_000) / 20_000 } }))));
     };
 
-    const onStyle = () => add();
-    const onStyleData = () => { if (getReplay().active) hideLive(); };
-    if (m.isStyleLoaded()) add(); else m.once("load", add);
+    // The map may be handed over before or after its style has loaded (the Control room passes it from its own style.load
+    // handler), and isStyleLoaded() is also false while tiles load. So `add` is safe to call repeatedly (it only adds what is
+    // missing) and is retried on every style event and when the map goes idle, until the replay sources exist.
+    const ready = () => REPLAY_LAYERS.every((id) => !!m.getLayer(id));
+    const tryAdd = () => {
+      if (disposed) return;
+      if (!ready()) { try { add(); } catch { /* style not ready yet: the next style / idle event retries */ } }
+      if (getReplay().active) hideLive();
+    };
+    const onStyle = () => tryAdd();
+    const onStyleData = () => tryAdd();
+    tryAdd();
+    m.once("load", tryAdd);
     m.on("style.load", onStyle);
     m.on("styledata", onStyleData);
+    m.on("idle", tryAdd);
     const unsub = subscribeReplay(() => draw(false));
     let layoutRaf = 0;
     const relayout = () => { if (layoutRaf) return; layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; if (getReplay().active) draw(true); }); };
@@ -181,7 +204,8 @@ export default function ReplayLayer({ map, hide, dark }: { map: MlMap | null; hi
       disposed = true;
       unsub(); unhover();
       cancelAnimationFrame(layoutRaf);
-      m.off("style.load", onStyle); m.off("styledata", onStyleData); m.off("move", relayout); m.off("zoom", relayout); m.off("rotate", relayout); m.off("click", "rp-veh-clusters", onCluster as never);
+      m.off("load", tryAdd);
+      m.off("style.load", onStyle); m.off("styledata", onStyleData); m.off("idle", tryAdd); m.off("move", relayout); m.off("zoom", relayout); m.off("rotate", relayout); m.off("click", "rp-veh-clusters", onCluster as never);
       try {
         for (const id of [...REPLAY_LAYERS].reverse()) if (m.getLayer(id)) m.removeLayer(id);
         for (const id of SRC) if (m.getSource(id)) m.removeSource(id);

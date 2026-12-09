@@ -280,7 +280,7 @@ export default function MapView({
     let last = 0;
     const frame = (ts: number) => {
       driveRaf.current = 0;
-      if (document.visibilityState !== "visible" || !map.current) return; // paused in a background tab; resumed on return
+      if (document.visibilityState !== "visible" || !map.current || !glideRef.current) return; // paused in a background tab or during replay
       if (ts - last < 40) { driveRaf.current = requestAnimationFrame(frame); return; } // about 25 frames a second
       last = ts;
       const now = performance.now();
@@ -298,6 +298,13 @@ export default function MapView({
     };
     driveRaf.current = requestAnimationFrame(frame);
   };
+  const glideRef = useRef(glide); glideRef.current = glide;
+  useEffect(() => {
+    if (glide) return;
+    // Replay turned driving off: stop the frame loop and show the latest positions.
+    cancelAnimationFrame(driveRaf.current); driveRaf.current = 0;
+    driveRef.current.clear(); lastDataAt.current = 0;
+  }, [glide]);
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState !== "visible") return;

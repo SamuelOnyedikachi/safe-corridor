@@ -28,11 +28,12 @@ import { MapLegend, TRIP_STATUS_ITEMS, ALARM_ITEMS, tripLegendStatus } from "@/c
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ReplayBar from "@/components/replay/ReplayBar";
 import ReplayLayer from "@/components/replay/ReplayLayer";
+import { isControlLiveLayer } from "@/lib/replay/liveLayers";
 import { replay, replayFromUrl, useReplayField } from "@/lib/client/replayStore";
 const FRSC_LAYER = frscLayer();
 
-/** Live layers switched off while replaying: vehicles, incident and warning points, advisories and risk zones (parks and routes stay). */
-const HIDE_LIVE = (id: string) => /^sc-(vehicles|vehicle-labels|veh-hover|points|pt-icons|pt-amb|point-labels|shape-|corridor-|lines|gf-|adv-|route-band)/.test(id);
+/** Live layers switched off while replaying: vehicles, their clusters and leaders, the live trip route lines, incident and warning points, advisories and risk zones (parks and landmarks stay). */
+const HIDE_LIVE = isControlLiveLayer;
 
 const CONTROL_STATES: Record<string, string> = { ok: "Normal", warn: "Warning", alert: "Alarm", stale: "No signal" };
 const CONTROL_WIDGETS = [...WIDGETS, { id: "legend", title: "Map legend", icon: "layers" }] as const;
@@ -280,7 +281,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         </div>
       </aside>
       <section id="control-map" data-k="Control room map" className="sc-live relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
-        <MapView noteTop={64} showNav={false} glide config={config} data={{
+        <MapView noteTop={64} showNav={false} glide={!replaying} config={config} data={{
           vehicles, corridors: (filters.advisories ? snap.corridors : []) as never, frsc: filters.frsc ? FRSC_LAYER : [],
           routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel, title: `${t.origin} → ${t.destination}` })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true, title: `${t.origin} → ${t.destination}` })),
           points: [
