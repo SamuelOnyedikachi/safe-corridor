@@ -13,12 +13,13 @@ import { attachHoverSink, MAPVIEW_HOVER_LAYERS, registerHoverSource, resolveMapV
 import MapHoverCard from "@/components/map/MapHoverCard";
 import { CisAttributionControl } from "@/lib/client/mapAttribution";
 import { focusOn, persistMapView, readMapView } from "@/lib/client/mapView";
+import { clampDur, moving, plan, step, type DriveState } from "@/lib/map/drive";
 import { layoutVehicles, projectorFromMap, clusterFeatures, leaderFeatures, clusterFromProps, clusterCamera, clusterCirclePaint, clusterLabelLayout, leaderLinePaint } from "@/lib/map/vehicleLayout";
 
 export type LngLat = [number, number];
 export type VehicleState = "ok" | "warn" | "alert" | "stale";
 export interface MapVehicleHover { plate?: string; code?: string; operator?: string; route?: string; origin?: string; destination?: string; status?: string; speedKph?: number | null; lastFixAt?: string | null; private?: boolean }
-export interface MapVehicle { id: string; label: string; lon: number; lat: number; heading: number | null; state: VehicleState; tripId?: string; kind?: string; hover?: MapVehicleHover }
+export interface MapVehicle { id: string; label: string; lon: number; lat: number; /** The vehicle's route line, so it can drive along the road between updates (needs `glide`). */ path?: LngLat[]; heading: number | null; state: VehicleState; tripId?: string; kind?: string; hover?: MapVehicleHover }
 export interface MapRoute { id: string; path: LngLat[]; highlight?: boolean; title?: string }
 export interface MapCorridor { id: string; name: string; severity: "low" | "medium" | "high"; polygon: LngLat[] }
 export interface MapLine { id: string; path: LngLat[]; color: string; width?: number; dashed?: boolean; opacity?: number; title?: string; kicker?: string }
@@ -109,8 +110,10 @@ function paintVehicles(m: MlMap, d: MapData) {
 }
 
 export default function MapView({
-  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, showNav = true, onReady, noteTop = 12, persistView = true,
+  config, data, variant, style: styleProp, markers: markersProp, center = [6.2, 7.9], zoom = 5.6, onVehicleClick, onMapClick, fitTo, className = "", showToggle = true, showNav = true, onReady, noteTop = 12, persistView = true, glide = false,
 }: {
+  /** Vehicles drive (follow the road, or glide) to each new position instead of jumping. Only vehicles in view are animated. */
+  glide?: boolean;
   /** Start from (and keep) the tab's shared map view, so moving between map pages keeps the same place and zoom. */
   persistView?: boolean;
   /** Distance of the map-provider note from the top (px), so it clears a page's own top strip. */
@@ -132,6 +135,16 @@ export default function MapView({
   const map = useRef<MlMap | null>(null);
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const dataRef = useRef(data); dataRef.current = data;
+  // Driving between updates (browser only): per-vehicle state, the animation frame and when data last changed.
+  const driveRef = useRef(new Map<string, DriveState>());
+  const driveRaf = useRef(0);
+  const lastDataAt = useRef(0);
+  const shownRef = useRef<() => MapData>(() => dataRef.current);
+  shownRef.current = () => {
+    const d = dataRef.current;
+    if (!glide) return d;
+    return { ...d, vehicles: (d.vehicles ?? []).map((v) => { const s = driveRef.current.get(v.id); return s ? { ...v, lon: s.shown[0], lat: s.shown[1], heading: s.heading ?? v.heading } : v; }) };
+  };
   const fitRef = useRef(fitTo); fitRef.current = fitTo;
   const cbRef = useRef({ onVehicleClick, onMapClick, onReady }); cbRef.current = { onVehicleClick, onMapClick, onReady };
   const [provider, setProvider] = useState<"company" | "osm-public" | "google">("company");
@@ -229,7 +242,7 @@ export default function MapView({
     m.on("mouseleave", "sc-vehicles", () => { m.getCanvas().style.cursor = ""; if (m.getLayer("sc-veh-hover")) m.setFilter("sc-veh-hover", ["==", ["get", "id"], "__none__"]); });
     m.on("click", (e: MapMouseEvent) => cbRef.current.onMapClick?.([e.lngLat.lng, e.lngLat.lat]));
     let layoutRaf = 0;
-    const relayout = () => { if (layoutRaf) return; layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; if (m.getSource("sc-vehicles")) paintVehicles(m, dataRef.current); }); };
+    const relayout = () => { if (layoutRaf) return; layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; if (m.getSource("sc-vehicles")) paintVehicles(m, shownRef.current()); }); };
     m.on("move", relayout); m.on("zoom", relayout); m.on("rotate", relayout);
     return () => { cancelAnimationFrame(layoutRaf); clearTimeout(timer); detachView(); detachHover(); m.remove(); map.current = null; setHoverTip(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,11 +257,63 @@ export default function MapView({
     if (m.getLayer("sc-points")) m.setFilter("sc-points", CIRCLE_POINT_FILTER);
   }, [markers]);
 
+  /** New vehicle positions arrived: plan each vehicle's drive and start the frame loop. */
+  const retargetDrive = (m: MlMap, d: MapData) => {
+    const now = performance.now();
+    const dur = clampDur(lastDataAt.current ? now - lastDataAt.current : null);
+    const next = new Map<string, DriveState>();
+    let changed = false;
+    for (const v of d.vehicles ?? []) {
+      const prev = driveRef.current.get(v.id);
+      // The page re-renders for other reasons too: a vehicle whose position did not change keeps driving where it was.
+      if (prev && prev.to[0] === v.lon && prev.to[1] === v.lat) { next.set(v.id, prev); continue; }
+      changed = true;
+      next.set(v.id, plan(prev, { id: v.id, lon: v.lon, lat: v.lat, path: v.path }, now, dur));
+    }
+    if (changed) lastDataAt.current = now;
+    driveRef.current = next;
+    paintVehicles(m, shownRef.current());
+    if (changed) startDrive(m);
+  };
+  const startDrive = (m: MlMap) => {
+    if (driveRaf.current) return;
+    let last = 0;
+    const frame = (ts: number) => {
+      driveRaf.current = 0;
+      if (document.visibilityState !== "visible" || !map.current) return; // paused in a background tab; resumed on return
+      if (ts - last < 40) { driveRaf.current = requestAnimationFrame(frame); return; } // about 25 frames a second
+      last = ts;
+      const now = performance.now();
+      const b = m.getBounds(), zoomedOut = m.getZoom() < 5.5;
+      const padX = (b.getEast() - b.getWest()) * 0.15, padY = (b.getNorth() - b.getSouth()) * 0.15;
+      let any = false;
+      for (const s of driveRef.current.values()) {
+        if (!moving(s, now)) { s.shown = s.to; continue; }
+        const inView = !zoomedOut && s.to[0] > b.getWest() - padX && s.to[0] < b.getEast() + padX && s.to[1] > b.getSouth() - padY && s.to[1] < b.getNorth() + padY;
+        if (!inView) { s.shown = s.to; continue; } // off screen or far zoomed out: no animation, just the latest place
+        if (!step(s, now)) any = true;
+      }
+      paintVehicles(m, shownRef.current());
+      if (any) driveRaf.current = requestAnimationFrame(frame);
+    };
+    driveRaf.current = requestAnimationFrame(frame);
+  };
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      // Back in the tab: put everything at its latest place, then carry on from the next update.
+      for (const s of driveRef.current.values()) s.shown = s.to;
+      const m = map.current; if (m && glide && m.getSource("sc-vehicles")) paintVehicles(m, shownRef.current());
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { document.removeEventListener("visibilitychange", onVis); cancelAnimationFrame(driveRaf.current); driveRaf.current = 0; };
+  }, [glide]);
+
   useEffect(() => {
     // isStyleLoaded() is false while tiles load, which used to drop updates; our sources existing is the real test.
     const m = map.current; if (!m || !m.getSource("sc-vehicles")) return;
     const g = toGeo(data);
-    paintVehicles(m, data);
+    if (glide) retargetDrive(m, data); else paintVehicles(m, data);
     (m.getSource("sc-routes") as GeoJSONSource).setData(g.routes);
     (m.getSource("sc-corridors") as GeoJSONSource).setData(g.corridors);
     (m.getSource("sc-draft") as GeoJSONSource).setData(g.draft);

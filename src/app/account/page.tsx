@@ -1,4 +1,5 @@
 import { count, eq, and, gt } from "drizzle-orm";
+import { PasswordInput } from "@/components/PasswordInput";
 import { db, schema } from "@/db";
 import { getViewer } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -45,9 +46,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <Panel title="Change password">
           <ActionForm action={changePassword} resetOnOk className="grid gap-3">
             <input type="hidden" name="dest" value={next ?? ""} />
-            <Field label={mustChange ? "Temporary password" : "Current password"}><input name="current" type="password" autoComplete="current-password" required className="dark-field" /></Field>
-            <Field label="New password"><input name="next" type="password" autoComplete="new-password" minLength={10} required className="dark-field" /></Field>
-            <Field label="New password again"><input name="again" type="password" autoComplete="new-password" minLength={10} required className="dark-field" /></Field>
+            <Field label={mustChange ? "Temporary password" : "Current password"}><PasswordInput name="current" autoComplete="current-password" required className="dark-field" /></Field>
+            <Field label="New password"><PasswordInput name="next" autoComplete="new-password" minLength={10} required className="dark-field" /></Field>
+            <Field label="New password again"><PasswordInput name="again" autoComplete="new-password" minLength={10} required className="dark-field" /></Field>
             <div><button className="btn btn-mint btn-sm">Change password</button></div>
           </ActionForm>
           <p className="mt-3 text-xs text-snow/40">Last changed {fmtWat(u.passwordChangedAt)}</p>
@@ -125,7 +126,7 @@ async function TwoFactorPanel({ u, account, required, force, next }: { u: typeof
           {!required && (
             <details className="sc-row"><summary className="cursor-pointer text-sm text-snow/60">Turn off two-step sign-in</summary>
               <ActionForm action={disableTwoFactor} confirm="Turn off two-step sign-in?" className="mt-3 grid gap-2 sm:grid-cols-3">
-                <Field label="Password"><input name="password" type="password" autoComplete="current-password" required className="dark-field" /></Field>
+                <Field label="Password"><PasswordInput name="password" autoComplete="current-password" required className="dark-field" /></Field>
                 <Field label="Code or recovery code"><input name="code" required className="dark-field" /></Field>
                 <div className="flex items-end"><button className="btn btn-ghost btn-sm !text-alert">Turn off</button></div>
               </ActionForm>

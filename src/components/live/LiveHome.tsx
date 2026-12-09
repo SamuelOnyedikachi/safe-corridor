@@ -77,7 +77,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     for (const v of feed.vehicles) {
       const prev = anims.current.get(v.id);
       const shown = prev && prev.routeId === v.routeId ? prev.shown : v.progress;
-      const jump = Math.abs(shown - v.progress) > 0.06;
+      const jump = Math.abs(shown - v.progress) > 0.35; // only a new trip or a reroute snaps; normal gaps are driven
       next.set(v.id, { base: v.progress, rate: v.rate, ageSec: v.ageSec, t0: now, from: jump ? v.progress : shown, shown: jump ? v.progress : shown, routeId: v.routeId });
     }
     anims.current = next;
@@ -277,17 +277,20 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
     const f = feedRef.current;
     const pending: { v: typeof f.vehicles[number]; p: LngLat; bearing: number; sel: boolean }[] = [];
     let selPos: LngLat | null = null, selProg = 0, selRoute: string | null = null;
+    const bb = m.getBounds(), padX = (bb.getEast() - bb.getWest()) * 0.15, padY = (bb.getNorth() - bb.getSouth()) * 0.15;
+    const inView = (p: LngLat) => p[0] > bb.getWest() - padX && p[0] < bb.getEast() + padX && p[1] > bb.getSouth() - padY && p[1] < bb.getNorth() + padY;
     for (const v of f.vehicles) {
       const a = anims.current.get(v.id); if (!a) continue;
       const elapsed = (now - a.t0) / 1000;
       const target = Math.min(1, a.base + a.rate * Math.min(a.ageSec + elapsed, a.ageSec + 120));
-      const k = Math.min(1, (now - a.t0) / 1400), ease = k * (2 - k);
+      const k = Math.min(1, (now - a.t0) / (f.viewer.mode === "delayed" ? 8000 : 3500)), ease = k * (2 - k); // catch up over about one poll
       let p = a.from + (target - a.from) * ease;
       if (p < a.shown && a.shown - p < 0.004) p = a.shown; // never creep backwards
       a.shown = p;
       if (!visible(v) && v.id !== selRef.current) continue;
       const pos = positionOf(v, v.status === "boarding" ? 0 : p); if (!pos) continue;
       const sel = v.id === selRef.current;
+      if (!sel && !inView(pos.p)) continue; // off screen: kept up to date, not drawn
       if (sel) { selPos = pos.p; selProg = p; selRoute = v.routeId; }
       pending.push({ v, p: pos.p, bearing: pos.bearing, sel });
     }
@@ -318,7 +321,7 @@ export default function LiveHome({ config, initial, signedIn, drawTools = false,
 
   useEffect(() => {
     let raf = 0, last = 0;
-    const loop = (t: number) => { if (t - last > 33) { last = t; drawDynamic(t); } raf = requestAnimationFrame(loop); };
+    const loop = (t: number) => { if (document.visibilityState === "visible" && t - last > 40) { last = t; drawDynamic(t); } raf = requestAnimationFrame(loop); }; // about 25 frames a second, paused in a background tab
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [drawDynamic]);

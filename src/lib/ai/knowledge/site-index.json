@@ -3792,10 +3792,6 @@
     {
      "name": "username",
      "label": "username"
-    },
-    {
-     "name": "password",
-     "label": "password"
     }
    ]
   },
@@ -4143,17 +4139,7 @@
    "anchor": "change-password",
    "title": "Change password",
    "page": "My account",
-   "text": "Change password · My account · current · again",
-   "fields": [
-    {
-     "name": "current",
-     "label": "current"
-    },
-    {
-     "name": "again",
-     "label": "again"
-    }
-   ],
+   "text": "Change password · My account",
    "buttons": [
     "Change password"
    ]
@@ -4217,15 +4203,11 @@
    "anchor": "two-step-sign-in",
    "title": "Two-step sign-in",
    "page": "My account",
-   "text": "Two-step sign-in · My account · code · password",
+   "text": "Two-step sign-in · My account · code",
    "fields": [
     {
      "name": "code",
      "label": "code"
-    },
-    {
-     "name": "password",
-     "label": "password"
     }
    ],
    "buttons": [

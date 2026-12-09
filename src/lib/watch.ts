@@ -17,7 +17,14 @@ export function touchWatch(): void {
   const now = Date.now();
   if (now - (g.__watchTouched ?? 0) < 15_000) return;
   g.__watchTouched = now;
-  void redis().then((c) => c?.set(KEY, String(now), "EX", TTL_SEC)).catch(() => undefined);
+  // The first touch after the flag expired also wakes the worker, so it leaves its slow idle pace within seconds
+  // instead of finishing a 60 s sleep. Later touches only refresh the flag.
+  void redis().then(async (c) => {
+    if (!c) return;
+    const first = await c.set(KEY, String(now), "EX", TTL_SEC, "NX");
+    if (first) { const { publishLive } = await import("./bus"); await publishLive("watch"); }
+    else await c.set(KEY, String(now), "EX", TTL_SEC);
+  }).catch(() => undefined);
 }
 
 export async function isWatched(): Promise<boolean> {

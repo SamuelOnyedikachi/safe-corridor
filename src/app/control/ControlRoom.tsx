@@ -159,7 +159,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
   const aiX = snap.ai ?? { flags: { triage: false, nlSearch: false }, movement: [], eta: {}, reports: 0 };
   const moveBy = new Map(aiX.movement.map((m) => [m.tripId, m]));
   const shownTrip = (t: Trip) => (!filters.kinds.length || filters.kinds.includes(t.vehicleKind ?? "bus")) && (!filters.statuses.length || filters.statuses.includes(t.state)) && (!filters.operator || t.operator === filters.operator) && !legendHidden.includes(tripLegendStatus(t)) && !legendHidden.includes(t.state);
-  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: t.private ? "Private trip" : `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, state: t.state as MapVehicle["state"], kind: t.private ? "car" : (t.vehicleKind ?? "bus"), hover: { plate: t.plate, code: t.private ? undefined : t.code, operator: t.operator, route: `${t.origin} → ${t.destination}`, origin: t.origin, destination: t.destination, status: t.status, speedKph: t.speed, lastFixAt: t.lastFixAt, private: !!t.private } }));
+  const vehicles: MapVehicle[] = snap.trips.filter((t) => t.lat != null && t.lon != null && (shownTrip(t) || t.id === sel)).map((t) => ({ id: t.id, label: t.private ? "Private trip" : `${t.code} · ${t.plate}`, lat: t.lat!, lon: t.lon!, heading: t.heading, path: t.path as LngLat[], state: t.state as MapVehicle["state"], kind: t.private ? "car" : (t.vehicleKind ?? "bus"), hover: { plate: t.plate, code: t.private ? undefined : t.code, operator: t.operator, route: `${t.origin} → ${t.destination}`, origin: t.origin, destination: t.destination, status: t.status, speedKph: t.speed, lastFixAt: t.lastFixAt, private: !!t.private } }));
   const operators = [...new Set(snap.trips.map((t) => t.operator))].sort();
   const openCount = snap.incidents.filter((i) => i.status === "open").length;
   const staleTrips = snap.trips.filter((t) => t.status === "departed" && (!t.lastFixAt || now - new Date(t.lastFixAt).getTime() > 10 * 60_000));
@@ -280,7 +280,7 @@ export default function ControlRoom({ config, initial, roomLabel }: { config: Ma
         </div>
       </aside>
       <section id="control-map" data-k="Control room map" className="sc-live relative min-h-[58vh] min-w-0 flex-1 md:min-h-0">
-        <MapView noteTop={64} showNav={false} config={config} data={{
+        <MapView noteTop={64} showNav={false} glide config={config} data={{
           vehicles, corridors: (filters.advisories ? snap.corridors : []) as never, frsc: filters.frsc ? FRSC_LAYER : [],
           routes: filters.routes ? snap.trips.filter((t) => shownTrip(t) || t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: t.id === sel, title: `${t.origin} → ${t.destination}` })) : snap.trips.filter((t) => t.id === sel).map((t) => ({ id: t.id, path: t.path as LngLat[], highlight: true, title: `${t.origin} → ${t.destination}` })),
           points: [

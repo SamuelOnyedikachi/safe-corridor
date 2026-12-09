@@ -3,7 +3,7 @@ import { runRuleTick } from "@/lib/ingest";
 import { flushOutbox } from "@/lib/sms";
 import { runRetention } from "@/lib/retention";
 import { sql as client } from "@/db";
-import { advanceDemo } from "@/lib/demo";
+import { advanceDemo, advanceWalkthrough } from "@/lib/demo";
 import { generateScheduledTrips } from "@/lib/schedules";
 import { runProximityTick } from "@/lib/proximity";
 import { runMissingPassengers } from "@/lib/arrival";
@@ -33,7 +33,8 @@ async function step<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
 }
 
 async function tick(watched: boolean) {
-  await step("demo", () => advanceDemo());
+  await step("demo", () => advanceDemo(new Date(), { watched }));
+  await step("walkthrough trips", () => advanceWalkthrough(new Date(), { watched }));
   const esc = await step("escalations", () => runEscalations());
   const overdue = await step("overdue", () => runOverdue());
   const priv = await step("private trips", () => runPrivateTrips());

@@ -9,7 +9,7 @@ export const LIVE_CHANNEL = "sc:live";
 const g = globalThis as unknown as { __bus?: EventEmitter; __busSub?: boolean };
 const local = (g.__bus ??= new EventEmitter().setMaxListeners(1000));
 
-export type LiveEvent = { kind: "fix" | "incident" | "trip" | "message" | "tick" | "report" | "movement" | "zone"; at: number; [k: string]: unknown };
+export type LiveEvent = { kind: "fix" | "incident" | "trip" | "message" | "tick" | "report" | "movement" | "zone" | "watch"; at: number; [k: string]: unknown };
 
 export async function publishLive(kind: LiveEvent["kind"], data: Record<string, unknown> = {}) {
   const ev: LiveEvent = { ...data, kind, at: Date.now() };

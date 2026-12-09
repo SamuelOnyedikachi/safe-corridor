@@ -292,6 +292,51 @@ export async function addDemoSchedules(now = new Date()) {
   return generateScheduledTrips(now);
 }
 
+/** The walkthrough trips that drive along their road in real time (the hand-driven scenario: panic near Okene, proximity alert). */
+const WALKTHROUGH_MOVERS = ["sc-demo-lines", "sc-demo-shuttle"];
+/** They stop here, so a long session never runs the scenario off the end of its route. */
+const WALKTHROUGH_MAX_PROGRESS = 0.85;
+let lastWalkthroughHistoryAt = 0;
+
+/**
+ * Keeps the walkthrough trips alive over time so map replay has a progressive history for them too: each departed trip
+ * advances at its route's nominal pace from its own last position (both trips move at the same rate, so the gap that triggers
+ * the proximity alert stays the same), and a position row is written every tick while watched, otherwise every 30 s.
+ * A trip with an open alarm stays where the alarm happened (it is written as stopped). Re-running the walkthrough seed puts
+ * the trips back at their starting places.
+ */
+export async function advanceWalkthrough(now = new Date(), opts: { watched?: boolean } = {}) {
+  const nowMs = now.getTime();
+  const rows = await db.execute<{ id: string; vehicle_id: string; route_id: string; progress: number | null; fix: Date | string | null; mins: number; alarm: boolean; last_lat: number | null; last_lon: number | null; heading: number | null }>(sql`
+    select t.id::text, t.vehicle_id::text, t.route_id::text, t.progress, t.last_fix_at as fix, r.expected_minutes as mins,
+      exists (select 1 from incidents i where i.trip_id = t.id and i.status in ('open','acknowledged','confirmed')) as alarm,
+      t.last_lat, t.last_lon, t.last_heading as heading
+    from trips t join tenants tn on tn.id = t.tenant_id join routes r on r.id = t.route_id
+    where t.status = 'departed' and tn.slug in (${sql.join(WALKTHROUGH_MOVERS.map((s) => sql`${s}`), sql`, `)})`);
+  if (!rows.length) return 0;
+  const write = opts.watched === true || nowMs - lastWalkthroughHistoryAt >= HISTORY_EVERY_MS;
+  const paths = await routePaths([...new Set(rows.map((r) => r.route_id))]);
+  const posRows: (typeof schema.positions.$inferInsert)[] = [];
+  let n = 0;
+  for (const r of rows) {
+    const p = paths.get(r.route_id) ?? [];
+    if (p.length < 2 || r.last_lat == null || r.last_lon == null) continue;
+    const fixMs = r.fix ? new Date(r.fix).getTime() : nowMs;
+    let prog = r.progress ?? 0, lat = r.last_lat, lon = r.last_lon, hd = r.heading ?? 0, speed = 0;
+    if (!r.alarm && prog < WALKTHROUGH_MAX_PROGRESS) {
+      const dt = Math.min(3 * 60_000, Math.max(0, nowMs - fixMs));
+      prog = Math.min(WALKTHROUGH_MAX_PROGRESS, prog + dt / (r.mins * 60_000));
+      const pos = pointAlong(p, prog), ahead = pointAlong(p, Math.min(1, prog + 0.004));
+      lat = pos[1]; lon = pos[0]; hd = bearing(pos, ahead); speed = 72;
+      await db.update(schema.trips).set({ lastLat: lat, lastLon: lon, lastHeading: hd, lastSpeedKph: speed, lastFixAt: now, progress: prog }).where(eq(schema.trips.id, r.id));
+      n++;
+    }
+    if (write) posRows.push({ vehicleId: r.vehicle_id, tripId: r.id, at: now, lat, lon, speedKph: speed, heading: hd, source: "phone" });
+  }
+  if (posRows.length) { lastWalkthroughHistoryAt = nowMs; await db.insert(schema.positions).values(posRows); }
+  return n;
+}
+
 /** Last time simulated positions were written to the history table, and last retention sweep (worker process only). */
 let lastHistoryAt = 0;
 let lastPruneAt = 0;
@@ -302,9 +347,9 @@ const PRUNE_EVERY_MS = 10 * 60_000;
 /**
  * Called by the worker every tick: moves demo trips along their roads, lands them, and turns vehicles around.
  * Cheap by design: route geometry comes from an in-memory cache, all moving trips are updated in one statement, history
- * rows are written every 30 s (not every tick), and the retention sweep runs every 10 minutes.
+ * rows are written every tick while someone watches and every 30 s otherwise, and the retention sweep runs every 10 minutes.
  */
-export async function advanceDemo(now = new Date()) {
+export async function advanceDemo(now = new Date(), opts: { watched?: boolean } = {}) {
   const ids = await demoTenantIds();
   if (!ids.length) return 0;
   const nowMs = now.getTime();
@@ -316,7 +361,8 @@ export async function advanceDemo(now = new Date()) {
     .where(and(inArray(schema.trips.tenantId, ids), inArray(schema.trips.status, ["boarding", "departed", "arrived"])));
   const needPath = rows.filter(({ t }) => (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) || t.status === "departed").map(({ t }) => t.routeId);
   const paths = needPath.length ? await routePaths(needPath) : new Map<string, LngLat[]>();
-  const writeHistory = nowMs - lastHistoryAt >= HISTORY_EVERY_MS;
+  // Someone has a map open: a position row every tick so vehicles can drive and replay stays smooth. Unwatched: thinned.
+  const writeHistory = opts.watched === true || nowMs - lastHistoryAt >= HISTORY_EVERY_MS;
   const posRows: (typeof schema.positions.$inferInsert)[] = [];
   const busy = new Set(rows.filter((r) => r.t.status !== "arrived").map((r) => r.t.vehicleId));
   let moved = 0;

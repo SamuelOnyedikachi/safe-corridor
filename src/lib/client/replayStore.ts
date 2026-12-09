@@ -125,7 +125,8 @@ export const replay = {
     set({ ...INITIAL, speed: s.speed, spanH, active: true, t, ...windowAround(t, spanH), geofenceId: opts.geofenceId ?? null, playing: false });
     syncUrl();
     void ensureLoaded();
-    if (opts.play) replay.play();
+    // Opens already playing, unless a shared link or a page asked for a particular moment (those stay paused).
+    if (opts.play ?? opts.t == null) replay.play();
   },
   /** Back to live. `keepUrl` when the page is going away (navigation), so the next page's address is left alone. */
   exit(opts: { keepUrl?: boolean } = {}) { epoch++; inflight.clear(); failed.clear(); if (raf) cancelAnimationFrame(raf); raf = 0; clearTimeout(urlTimer); set({ ...INITIAL, speed: s.speed, spanH: s.spanH }); if (!opts.keepUrl) syncUrl(); },

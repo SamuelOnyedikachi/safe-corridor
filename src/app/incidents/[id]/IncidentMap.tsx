@@ -16,15 +16,28 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
 }) {
   const frames = replay?.frames ?? [];
   const startAt = useMemo(() => { const i = frames.findIndex((f) => f.t >= raisedAt); return i < 0 ? frames.length - 1 : i; }, [frames, raisedAt]);
-  const [i, setI] = useState(Math.max(0, startAt));
+  // The playhead is fractional, so the vehicle glides between fixes instead of hopping from one to the next.
+  const [fi, setFi] = useState(Math.max(0, startAt));
+  const i = Math.max(0, Math.min(frames.length - 1, Math.floor(fi)));
+  const setI = (n: number) => setFi(n);
   const [playing, setPlaying] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   useEffect(() => {
     if (!playing) return;
-    const t = setInterval(() => setI((x) => { if (x >= frames.length - 1) { setPlaying(false); return x; } return x + 1; }), 120);
-    return () => clearInterval(t);
+    let raf = 0, last = 0;
+    const loop = (ts: number) => {
+      const dt = last ? Math.min(100, ts - last) : 0; last = ts;
+      let done = false;
+      setFi((x) => { const n = x + dt / 120; if (n >= frames.length - 1) { done = true; return frames.length - 1; } return n; });
+      if (done) setPlaying(false); else raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
   }, [playing, frames.length]);
   const f = frames[i];
+  const g = frames[Math.min(frames.length - 1, i + 1)];
+  const frac = Math.max(0, Math.min(1, fi - i));
+  const here = f ? { lon: f.lon + ((g?.lon ?? f.lon) - f.lon) * frac, lat: f.lat + ((g?.lat ?? f.lat) - f.lat) * frac } : null;
   const [fit] = useState<LngLat[]>(() => (replay?.clean.length ? replay.clean : point ? [point, ...nearby.map((n) => [n.lon, n.lat] as LngLat)] : route));
   const lines: MapLine[] = [];
   if (replay) {
@@ -40,7 +53,7 @@ export default function IncidentMap({ config, route, point, replay, landmarks, r
           ...landmarks.map((l) => ({ id: l.id, lon: l.lon, lat: l.lat, label: l.name, kind: "landmark" as const, lmKind: l.kind, color: LANDMARK_ICON[isLandmarkKind(l.kind) ? l.kind : "other"].color })),
           ...nearby.map((n) => ({ id: `n-${n.id}`, lon: n.lon, lat: n.lat, label: n.name, kind: "nearby" as const })),
           ...(point ? [{ id: "i", lon: point[0], lat: point[1], label: "Alert", kind: "incident" as const }] : []),
-          ...(f ? [{ id: "replay", lon: f.lon, lat: f.lat, label: "Vehicle", kind: "replay" as const }] : []),
+          ...(here ? [{ id: "replay", lon: here.lon, lat: here.lat, label: "Vehicle", kind: "replay" as const }] : []),
         ],
       }} />
       {replay && frames.length > 1 && (
